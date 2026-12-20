@@ -14,13 +14,18 @@ do $$ begin
     alter role windsor login password 'CHOOSE_A_PASSWORD';
   end if;
 end $$;
-create schema if not exists windsor authorization windsor;
-grant usage, create on schema windsor to windsor;
-revoke all on schema public from windsor;
 -- let our functions (owned by postgres) read the tables Windsor makes
 do $$ begin
-  begin grant windsor to postgres; exception when others then null; end;
-  begin alter default privileges for role windsor in schema windsor grant select on tables to postgres; exception when others then null; end;
+  begin execute format('grant windsor to %I with inherit true, set true', current_user);
+  exception when others then
+    begin execute format('grant windsor to %I', current_user); exception when others then null; end;
+  end;
+end $$;
+create schema if not exists windsor;
+grant usage, create on schema windsor to windsor;
+revoke all on schema public from windsor;
+do $$ begin
+  begin execute format('alter default privileges for role windsor in schema windsor grant select on tables to %I', current_user); exception when others then null; end;
 end $$;
 
 -- read whatever columns Windsor created (names may vary a little), as json
