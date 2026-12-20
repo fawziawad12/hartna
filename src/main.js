@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildCity, buildStreetGraph, createMaterials, R } from './city.js';
+import { buildCity, buildStreetGraph, createMaterials, R, build } from './city.js';
 import { Minaret } from './minaret.js';
 import { Residents } from './residents.js';
 import { createSky } from './sky.js';
@@ -315,6 +315,7 @@ const toggleUI = () => isAdmin && document.body.classList.toggle('clean');
 $('btn-night').onclick = toggleNight;
 $('btn-reels').onclick = toggleReels;
 $('btn-clean').onclick = toggleUI;
+$('btn-build').onclick = startBuild;
 $('exit-clean').onclick = () => document.body.classList.remove('clean');
 $('btn-names').onclick = () => (residents.labelsVisible = !residents.labelsVisible);
 $('card-close').onclick = () => {
@@ -359,6 +360,7 @@ addEventListener('keydown', (e) => {
     $('acct').classList.remove('show');
   }
   if (k === 'h') toggleUI();
+  if (k === 'b') startBuild();
   if (k === 'n') toggleNight();
   if (k === 'r') toggleReels();
   if (k === 'c') setMode('cinema');
@@ -403,11 +405,44 @@ $('btn-shop').onclick = () => {
 };
 $('shop-close').onclick = () => $('shop').classList.remove('show');
 
+// ---- Build-up show (admin): the empty city fills with its houses, one after another ----------
+// Button 🏗️ or key B. Residents step out once the last house stands.
+const BUILD_SECONDS = Number(params.get('buildtime')) || 8;
+let buildT = null;
+const showPeople = (on) => residents.list.forEach((w) => (w.body.group.visible = on));
+function setBuild(v) {
+  build.value = v;
+}
+function startBuild() {
+  if (!isAdmin) return;
+  buildT = -1; // one second of empty land first
+  setBuild(0);
+  showPeople(false);
+  showHome(null);
+}
+function updateBuild(dt) {
+  if (buildT === null) return;
+  buildT += dt;
+  const lots = city ? city.plots.filter((p) => p.lot).length : 100;
+  setBuild(Math.max(0, (buildT / BUILD_SECONDS) * (lots + 6)));
+  if (buildT > BUILD_SECONDS + 0.5) {
+    buildT = null;
+    setBuild(1e6);
+    showPeople(true);
+  }
+}
+if (isAdmin && params.has('empty')) setBuild(0); // open on bare land, press B to build
+
 // ---- Loop -----------------------------------------------------------------------------------------
+// ?manual (admin): the page stops its own clock and draws a frame only when told to,
+// via hartna.step(dt), so a recording can take every frame at an exact time.
+const manual = isAdmin && params.has('manual');
+let manualDt = null;
 const clock = new THREE.Clock();
 const camGoal = new THREE.Vector3();
 function frame() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const dt = manualDt ?? Math.min(clock.getDelta(), 0.05);
+  updateBuild(dt);
   if (Math.abs(night - nightTarget) > 0.001) {
     night += Math.sign(nightTarget - night) * Math.min(Math.abs(nightTarget - night), dt * 0.5);
     applyTime(night);
@@ -432,7 +467,7 @@ function frame() {
     camera.lookAt(lookNow);
   }
   composer.render();
-  requestAnimationFrame(frame);
+  if (!manual) requestAnimationFrame(frame);
 }
 
 // ---- City data: from Supabase when connected, else from data/residents.json -------------------------------
@@ -776,7 +811,11 @@ if (isAdmin && online) {
   }
   if (params.get('mode')) setMode(params.get('mode'));
   $('loading').classList.add('done');
-  window.hartna = { scene, camera, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = {
+    scene, camera, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; },
+    startBuild, setBuild, showPeople, setNight: (t) => { manualTime = nightTarget = night = t; applyTime(t); },
+    step: (dt) => { manualDt = dt; frame(); manualDt = null; },
+  };
   frame();
   loadMe();
   if (online) setInterval(() => refreshCity().catch(() => {}), 20000);

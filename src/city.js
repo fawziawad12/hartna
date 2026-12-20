@@ -59,14 +59,39 @@ function archGeometry(width, height, openW, springY, depth) {
   return g;
 }
 
+// Build-up animation: every piece of house lot L rises out of the ground while
+// build.value goes from L-1 to L+5 (with a little overshoot), so about six rise at once. Pieces with lot 0 never move.
+// build.value is huge by default, so the city normally shows fully built.
+export const build = { value: 1e6 };
+function rising(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uBuild = build;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float lot;\nuniform float uBuild;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        if (lot > 0.5) {
+          float p = clamp((uBuild - (lot - 1.0)) / 6.0, 0.0, 1.0);
+          float q = p - 1.0;
+          float e = 1.0 + 2.70158 * q * q * q + 1.70158 * q * q;
+          transformed.y = transformed.y * e - (1.0 - p) * 0.3;
+        }`,
+      );
+  };
+  return m;
+}
+
 export function createMaterials() {
   return {
-    solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }),
-    gold: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.85 }),
-    water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.3 }),
+    solid: rising(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 })),
+    gold: rising(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.85 })),
+    water: rising(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.3 })),
     // Basic (unlit) so they glow; their brightness is driven by day/night.
-    lantern: new THREE.MeshBasicMaterial({ vertexColors: true }),
-    window: new THREE.MeshBasicMaterial({ vertexColors: true }),
+    lantern: rising(new THREE.MeshBasicMaterial({ vertexColors: true })),
+    window: rising(new THREE.MeshBasicMaterial({ vertexColors: true })),
+    // shadows follow the rising houses too
+    depth: rising(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })),
   };
 }
 
@@ -354,7 +379,9 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
   const sorted = [...lots].sort((a, b) => a.d - b.d || a.id.localeCompare(b.id));
   const built = new Set();
   sorted.slice(0, buildings).forEach((l, k) => {
+    batch.tag = k + 1;
     house(l.bx, l.bz, l.rc, l.id, owners[k]);
+    batch.tag = 0;
     plots[plots.length - 1].lot = k + 1;
     built.add(`${l.bx},${l.bz}`);
   });

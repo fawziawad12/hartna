@@ -3,11 +3,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 // Collects thousands of small static pieces (walls, windows, domes...) and merges them
 // into one mesh per material, so the whole city draws in a handful of calls.
-const KEEP = ['position', 'normal', 'uv', 'color'];
+const KEEP = ['position', 'normal', 'uv', 'color', 'lot'];
 
 export class Batch {
   constructor() {
     this.groups = new Map();
+    // pieces added while tag > 0 belong to house lot `tag` (used by the build-up animation)
+    this.tag = 0;
   }
 
   add(key, geo, matrix, color = 0xffffff) {
@@ -23,6 +25,7 @@ export class Batch {
       col[i * 3 + 2] = c.b;
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('lot', new THREE.Float32BufferAttribute(new Float32Array(n).fill(this.tag), 1));
     g.clearGroups();
     g.morphAttributes = {};
     if (matrix) g.applyMatrix4(matrix);
@@ -38,6 +41,7 @@ export class Batch {
       merged.computeBoundingSphere();
       const mesh = new THREE.Mesh(merged, materials[key]);
       if (shadows.includes(key)) {
+        if (materials.depth) mesh.customDepthMaterial = materials.depth;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
       }
