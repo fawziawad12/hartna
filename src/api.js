@@ -15,6 +15,7 @@ const ERRORS = {
   'not admin': 'كلمة سر الأدمن غلط',
   'unknown item': 'هاد الغرض مش موجود',
   'name too long': 'الاسم طويل كتير',
+  'password too short': 'كلمة السر لازم تكون 6 حروف أو أكثر',
 };
 
 export async function rpc(fn, args = {}) {

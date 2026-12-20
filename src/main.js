@@ -509,7 +509,18 @@ async function refreshCity() {
 // ---- Account (login by commenting a code), profile, buying ------------------------------------------------
 let token = store.get('hartna_token');
 let me = null;
-let pendingLogin = null;
+// a login in progress survives closing the site (comments reach us about once a day)
+let pendingLogin = (() => {
+  try {
+    return JSON.parse(store.get('hartna_pending')) || null;
+  } catch {
+    return null;
+  }
+})();
+const setPending = (v) => {
+  pendingLogin = v;
+  store.set('hartna_pending', v ? JSON.stringify(v) : null);
+};
 const toast = (msg, bad) => {
   const t = $('toast');
   t.textContent = msg;
@@ -565,10 +576,11 @@ function renderAccount() {
     if (pendingLogin) {
       el.innerHTML = `<p>علّق هالكود على أي بوست بحساب <b>@${esc(cityInstagram())}</b>:</p>
         <div class="code">${esc(pendingLogin.code)}</div>
-        <p class="muted">⏳ عم نستنى تعليقك… بياخد كم دقيقة. خلّي الصفحة مفتوحة.</p>
+        <p>✅ ولا يهمّك، اسمك انحجز. بعد ما تعلّق، <b>بتنضاف على المدينة خلال ساعات</b>، وأول ما تنضاف شخصيتك بتبلّش تجمع مصاري لحالها 🪙</p>
+        <p class="muted">عادي تسكّر الموقع وترجع بعدين: منتذكّر الكود، ولما ترجع بتلاقي حالك داخل لحالك. بعدها فيك تحط كلمة سر للمرات الجاية. الكود صالح 3 أيام.</p>
         <button class="ghost" id="acct-cancel">إلغاء</button>`;
       $('acct-cancel').onclick = () => {
-        pendingLogin = null;
+        setPending(null);
         renderAccount();
       };
       return;
@@ -576,12 +588,29 @@ function renderAccount() {
     el.innerHTML = `<p>اكتب اسمك بالإنستغرام:</p>
       <input id="acct-user" placeholder="@username" autocomplete="off" dir="ltr" />
       <button class="gold" id="acct-go">جيب الكود</button>
-      <p class="muted">ما في باسوورد. بنعطيك كود، وبتعلّقه على بوست، وخلص.</p>`;
+      <p class="muted">أول مرة؟ بنعطيك كود، بتعلّقه على بوست، وخلص.</p>
+      <h3>🔑 عندك كلمة سر؟</h3>
+      <input id="acct-pw" type="password" placeholder="كلمة السر" autocomplete="current-password" dir="ltr" />
+      <button class="ghost" id="acct-login">ادخل</button>`;
+    $('acct-login').onclick = async () => {
+      try {
+        const r = await rpc('login_password', { p_username: $('acct-user').value, p_password: $('acct-pw').value });
+        if (r.status === 'locked') return toast('جرّبت كتير، استنّى ربع ساعة وجرّب كمان مرة', true);
+        if (r.status !== 'ok') return toast('الاسم أو كلمة السر غلط', true);
+        token = r.token;
+        store.set('hartna_token', token);
+        setPending(null);
+        toast('أهلاً فيك من جديد 🎉');
+        await loadMe();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    };
     $('acct-go').onclick = async () => {
       const u = $('acct-user').value;
       try {
         const r = await rpc('request_code', { p_username: u });
-        pendingLogin = { username: u, code: r.code };
+        setPending({ username: u, code: r.code });
         renderAccount();
         pollLogin();
       } catch (e) {
@@ -620,7 +649,12 @@ function renderAccount() {
       })
       .join('')}</div>
     <p class="muted">اشتري أواعي وبيوت وأغراض من 🛍️ المتجر.</p>
+    <h3>🔑 كلمة السر</h3>
+    <p class="muted">${me.hasPassword ? 'محطوطة ✅ بتقدر تدخل فيها من أي جهاز. فيك تغيّرها:' : 'حط كلمة سر عشان تدخل من أي جهاز بدون كود:'}</p>
+    <input id="me-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="new-password" dir="ltr" />
+    <button class="gold" id="me-pw-save">${me.hasPassword ? 'غيّر كلمة السر' : 'احفظ كلمة السر'}</button>
     <button class="ghost" id="me-logout">تسجيل خروج</button>`;
+  $('me-pw-save').onclick = () => act('set_password', { p_password: $('me-pw').value }, 'انحفظت كلمة السر 🔑');
   updateMyMoney();
   $('me-save').onclick = () => act('update_profile', { p_name: $('me-name').value, p_age: Number($('me-age').value) || null }, 'انحفظ ✅');
   $('me-logout').onclick = async () => {
@@ -653,30 +687,35 @@ function updateMyMoney() {
 setInterval(updateMyMoney, 1000);
 
 async function pollLogin() {
-  const started = Date.now();
-  while (pendingLogin && Date.now() - started < 30 * 60000) {
-    await new Promise((r) => setTimeout(r, 5000));
+  if (pollLogin.running) return;
+  pollLogin.running = true;
+  let first = true;
+  while (pendingLogin) {
+    if (!first) await new Promise((r) => setTimeout(r, 60000));
+    first = false;
     if (!pendingLogin) return;
     try {
       const r = await rpc('check_code', { p_username: pendingLogin.username, p_code: pendingLogin.code });
       if (r.status === 'ok') {
         token = r.token;
         store.set('hartna_token', token);
-        pendingLogin = null;
+        setPending(null);
         toast('أهلاً فيك بمدينتنا 🎉');
         await loadMe();
         refreshCity();
-        return;
+        break;
       }
       if (r.status === 'expired') {
-        pendingLogin = null;
+        setPending(null);
         toast('الكود خلص وقته، جيب كود جديد', true);
         renderAccount();
-        return;
+        break;
       }
     } catch {}
   }
+  pollLogin.running = false;
 }
+if (online && pendingLogin && !token) pollLogin();
 
 const cityInstagram = () => INSTAGRAM;
 
