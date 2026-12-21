@@ -125,3 +125,4 @@ body.reels .ig { display: none; }
 .gold.sm:disabled { background: rgba(155,226,155,.25); color: var(--ink); }
 #acct .row input { margin: 2px 0; }
 body.touring .find { display: none; }
+.ig.reel { background: linear-gradient(90deg, #ff9a5a, #e8546f); margin-inline-start: 6px; }
