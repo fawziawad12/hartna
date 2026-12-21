@@ -192,14 +192,11 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
     const d = rc.z1 - rc.z0;
     const cx = bx + (rc.x0 + rc.x1) / 2;
     const cz = bz + (rc.z0 + rc.z1) / 2;
-    let floors = 1 + Math.floor(r() * 2);
-    let h = floors * 3.2 + r() * 0.5;
+    // every house is the same: one floor. "كبّر بيتك" adds one floor to the owner's home.
+    const floors = owner ? 1 + (owner.floors || 0) : 1;
+    const h = floors * 3.2 + 0.3;
     let stone = pick(rng, STONE);
-    if (owner) {
-      floors = 2;
-      h = floors * 3.2 + 0.3;
-      stone = '#f3e4c4';
-    }
+    if (owner) stone = '#f3e4c4';
     box('solid', mat(cx, h / 2, cz, w, h, d), stone);
     box('solid', mat(cx, 0.25, cz, w + 0.06, 0.5, d + 0.06), shade(stone, 0.78));
     box('solid', mat(cx, h - 0.55, cz, w + 0.18, 0.22, d + 0.18), shade(stone, 0.86));
@@ -241,8 +238,57 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
       box('lantern', mat(cx, h - 0.95, cz, w + 0.08, 0.12, d + 0.08), owner.color);
       top = h + 5.5;
     }
-    plots.push({ id, type: owner ? 'building' : 'house', x: cx, z: cz, w, d, h, top, owner: owner ? owner.username : null });
+    // the owner's stall (cart in the street in front of the door) and shop (annex beside the house)
+    const extras = {};
+    if (owner && faces.length) {
+      // not on the souq street (its stalls are already there): use a quiet side street if the house has one
+      const quiet = faces.filter((g) => Math.abs(g.z - SOUQ_Z) > W);
+      const fs = [...quiet, ...faces.filter((g) => !quiet.includes(g))];
+      faces.length = 0;
+      faces.push(...fs);
+      const f = faces[0];
+      const F = frame(f.x, f.z, f.yaw);
+      if (owner.shop) extras.shop = shopAnnex(faces[1] ? frame(faces[1].x, faces[1].z, faces[1].yaw) : F, faces[1] ? 0 : -f.L / 2 + 1.3, owner.color);
+      if (owner.stall) extras.stall = cart(F, faces[1] || !owner.shop ? 0 : 1.3);
+    }
+    plots.push({ id, type: owner ? 'building' : 'house', x: cx, z: cz, w, d, h, top, labelY: h + 1.4, ...extras, owner: owner ? owner.username : null });
     rng = mainRng;
+  }
+
+  // a small wooden market cart (بسطة) standing in the street, `along` metres along the facade
+  function cart(F, along) {
+    const wood = '#7a4b2a';
+    const fab = FABRIC[Math.floor(r() * FABRIC.length)];
+    const z = 1.35;
+    box('solid', inF(F, along, 0.85, z, 1.7, 0.12, 0.95), shade(wood, 1.2));
+    box('solid', inF(F, along, 0.62, z, 1.6, 0.4, 0.85), wood);
+    for (const sx of [-1, 1]) batch.add('solid', G.cyl, inF(F, along + sx * 0.55, 0.32, z + 0.48, 0.3, 0.08, 0.3, 0, 0, Math.PI / 2), METAL);
+    for (const [px, pz] of [[-0.78, -0.4], [0.78, -0.4], [-0.78, 0.4], [0.78, 0.4]]) box('solid', inF(F, along + px, 1.45, z + pz, 0.06, 1.2, 0.06), wood);
+    box('solid', inF(F, along, 2.08, z, 1.9, 0.06, 1.15, 0.12, 0, 0), fab);
+    box('solid', inF(F, along, 2.085, z, 0.4, 0.065, 1.15, 0.12, 0, 0), '#f6ead2');
+    for (let g = 0; g < 3; g++) batch.add('solid', G.cone, inF(F, along - 0.5 + g * 0.5, 1.05, z, 0.2, 0.28, 0.2), pick(rng, SPICE));
+    const p = new THREE.Vector3(along, 2.6, z).applyMatrix4(F);
+    return { x: p.x, y: p.y, z: p.z };
+  }
+
+  // the owner's دكان: a little one-room shop with an awning, built out from the house wall
+  function shopAnnex(F, along, color) {
+    const stone = '#ead7b3';
+    const sw = 2.4;
+    const sd = 1.9;
+    const sh = 2.7;
+    box('solid', inF(F, along, sh / 2, sd / 2, sw, sh, sd), stone);
+    box('solid', inF(F, along, sh + 0.12, sd / 2, sw + 0.15, 0.24, sd + 0.1), shade(stone, 0.85));
+    // open shop front with goods inside
+    box('window', inF(F, along, 1.15, sd + 0.01, 1.7, 1.5, 0.04), '#ffcf8a');
+    box('solid', inF(F, along, 0.45, sd + 0.15, 1.9, 0.9, 0.3), '#6b4226');
+    for (let g = 0; g < 4; g++) box('solid', inF(F, along - 0.6 + g * 0.4, 1.0, sd + 0.15, 0.25, 0.2, 0.22), pick(rng, SPICE));
+    // striped awning in the owner's colour + sign board
+    box('solid', inF(F, along, 2.2, sd + 0.45, sw + 0.1, 0.06, 0.95, 0.35, 0, 0), color);
+    box('solid', inF(F, along, 2.205, sd + 0.45, 0.5, 0.065, 0.95, 0.35, 0, 0), '#f6ead2');
+    box('solid', inF(F, along, sh - 0.25, sd + 0.03, 1.9, 0.38, 0.06), '#5a3820');
+    const p = new THREE.Vector3(along, sh + 0.9, sd / 2).applyMatrix4(F);
+    return { x: p.x, y: p.y, z: p.z };
   }
 
   function emptyLot(l) {

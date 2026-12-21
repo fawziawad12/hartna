@@ -13,7 +13,7 @@ import { makeLabel } from './labels.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM } from './config.js';
-import { CURRENCY, SHOP, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents } from './economy.js';
+import { CURRENCY, MENTION_REWARD, SHOP, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -94,8 +94,21 @@ let followed = null;
 const lookNow = new THREE.Vector3(0, 10, 0);
 
 function setMode(m) {
+  const wasTour = mode === 'cinema';
   mode = m;
   controls.enabled = m === 'orbit';
+  document.body.classList.toggle('touring', m === 'cinema');
+  if (m === 'cinema') {
+    // the tour needs the whole screen: close the panels that were open
+    $('shop').classList.remove('show');
+    $('acct').classList.remove('show');
+    showHome(null);
+  }
+  if (wasTour && m === 'orbit') {
+    // come back from the tour to the normal view over the city, not wherever the tour was
+    camera.position.set(120, 85, 140);
+    lookNow.set(0, 10, 0);
+  }
   if (m === 'orbit') {
     controls.target.copy(lookNow);
   }
@@ -183,13 +196,31 @@ async function loadData() {
   return res.json();
 }
 
+let labelsSig = null;
 function placeOwnerLabels() {
-  ownerLabels.forEach((l) => scene.remove(l));
-  ownerLabels.length = 0;
+  const rebuild = labelsSig !== ownersSig;
+  labelsSig = ownersSig;
+  if (rebuild) {
+    ownerLabels.forEach((l) => {
+      scene.remove(l);
+      l.material.map.dispose();
+      l.material.dispose();
+    });
+    ownerLabels.length = 0;
+  }
   for (const w of residents.list) w.home = null;
   for (const plot of city.plots) {
     if (!plot.owner) continue;
-    // no tag over houses: the name is shown on the person walking around; the house keeps its flag
+    // the owner's @name in small letters over their house, and "دكان @name" over their shop
+    const tag = (text, p, opts) => {
+      const l = makeLabel(text, { height: 0.42, size: 40, ...opts });
+      l.position.set(p.x, p.y, p.z);
+      l.visible = residents.labelsVisible;
+      scene.add(l);
+      ownerLabels.push(l);
+    };
+    if (rebuild) tag('@' + plot.owner, { x: plot.x, y: plot.labelY, z: plot.z }, { bg: 'rgba(28,16,8,0.5)' });
+    if (rebuild && plot.shop) tag(`🏪 دكان @${plot.owner}`, plot.shop, { bg: 'rgba(90,40,10,0.72)' });
     const w = residents.list.find((r) => r.data.username === plot.owner);
     if (!w) continue;
     const homeLot = w.data.assets.find((a) => a.type === 'home')?.plotIndex;
@@ -228,7 +259,7 @@ function showCard(w) {
   $('card-has').textContent = '📱 موبايل' + (owns.length ? ' · ' + owns.join(' · ') : '');
   $('card-home').style.display = w.home ? '' : 'none';
   $('card-home').textContent = highlightPlot && w.home && highlightPlot.lot === w.home.lot ? '💡 طفّي الضو' : '🏠 وين بيته؟';
-  const next = SHOP.find((i) => !d.assets.some((a) => a.type === i.key));
+  const next = SHOP.find((i) => !i.soon && !d.assets.some((a) => a.type === i.key));
   $('card-next').textContent = next ? `بيقدر يشتري: ${next.emoji} ${next.ar} بـ ${fmt(next.price)} ${CURRENCY.emoji}` : '';
   $('card').classList.add('show');
 }
@@ -316,6 +347,24 @@ $('btn-night').onclick = toggleNight;
 $('btn-reels').onclick = toggleReels;
 $('btn-clean').onclick = toggleUI;
 $('exit-clean').onclick = () => document.body.classList.remove('clean');
+$('exit-reels').onclick = () => {
+  reels = false;
+  resize();
+};
+$('exit-tour').onclick = () => {
+  setMode('orbit');
+  controls.autoRotate = true;
+};
+// while recording, the back button hides itself after 3 s; any touch / mouse move brings it back
+let idleT = null;
+const wake = () => {
+  document.body.classList.remove('idle');
+  clearTimeout(idleT);
+  idleT = setTimeout(() => document.body.classList.contains('clean') && document.body.classList.add('idle'), 3000);
+};
+addEventListener('pointermove', wake);
+addEventListener('pointerdown', wake);
+$('btn-clean').addEventListener('click', wake);
 $('btn-names').onclick = () => (residents.labelsVisible = !residents.labelsVisible);
 $('card-close').onclick = () => {
   setMode('orbit');
@@ -369,9 +418,9 @@ addEventListener('keydown', (e) => {
 
 // ---- Shop -----------------------------------------------------------------------------------------
 $('shop-items').innerHTML = SHOP.map(
-  (i) => `<div class="item"><div class="ic">${i.emoji}</div><div class="tx"><b>${i.ar}</b><span>${i.desc}</span>${i.incomePerHour ? `<em>+${fmt(i.incomePerHour)} ${CURRENCY.emoji} بالساعة</em>` : ''}</div><div class="pr">${fmt(i.price)} ${CURRENCY.emoji}</div><button class="gold sm" data-buy="${i.key}" hidden>اشتري</button></div>`,
+  (i) => `<div class="item${i.soon ? ' soon-item' : ''}"><div class="ic">${i.emoji}</div><div class="tx"><b>${i.ar}</b><span>${i.desc}${i.once ? ' · مرة وحدة' : ''}</span>${i.incomePerHour && !i.soon ? `<em>+${fmt(i.incomePerHour)} ${CURRENCY.emoji} بالساعة</em>` : ''}</div><div class="pr">${i.soon ? 'قريباً' : `${fmt(i.price)} ${CURRENCY.emoji}`}</div>${i.soon ? '' : `<button class="gold sm" data-buy="${i.key}" hidden>اشتري</button>`}</div>`,
 ).join('');
-$('shop-earn').innerHTML = EARN_RULES.map((r) => `<div class="rule"><span>${r.emoji} ${r.ar}</span><b>+${fmt(r.amount)} ${CURRENCY.emoji}${r.perHour ? ' بالساعة' : ''}</b>${r.live ? '' : '<i>قريباً</i>'}</div>`).join('');
+$('shop-earn').innerHTML = EARN_RULES.map((r) => `<div class="rule"><span>${r.emoji} ${r.ar}${r.note ? `<small> (${r.note})</small>` : ''}</span><b>+${fmt(r.amount)} ${CURRENCY.emoji}${r.perHour ? ' بالساعة' : ''}</b>${r.live ? '' : '<i>قريباً</i>'}</div>`).join('');
 $('shop-spend').innerHTML = EXPENSE_RULES.map((r) => `<div class="rule spend"><span>${r.emoji} ${r.ar}<small> (${r.note})</small></span><b>−${fmt(r.amount)} ${CURRENCY.emoji} باليوم</b></div>`).join('');
 $('shop-clothes').innerHTML = OUTFITS.map(
   (o) => `<div class="item"><div class="ic swatch" style="background:${o.cloth}"></div><div class="tx"><b>${o.ar}</b>${o.price ? '' : '<span>اللبس الموحّد لكل الساكنين</span>'}</div><div class="pr">${o.price ? fmt(o.price) + ' ' + CURRENCY.emoji : 'مجاني'}</div><button class="gold sm" data-buy-outfit="${o.key}" hidden>اشتري</button></div>`,
@@ -414,7 +463,8 @@ function frame() {
   }
   residents.update(dt, camera);
   for (const l of ownerLabels) {
-    const k = THREE.MathUtils.clamp(camera.position.distanceTo(l.position) / 30, 1, 2.6);
+    l.visible = residents.labelsVisible;
+    const k = THREE.MathUtils.clamp(camera.position.distanceTo(l.position) / 30, 1, 2.2);
     l.scale.set(l.userData.baseScale.x * k, l.userData.baseScale.y * k, 1);
   }
   minaret.update(dt);
@@ -443,9 +493,15 @@ let shownFollowers = null;
 
 function buildTheCity(list) {
   const owners = [];
-  for (const r of list)
-    for (const a of r.assets) if ((a.type === 'home' || a.type === 'house') && a.plotIndex) owners[a.plotIndex - 1] = { username: r.username, color: colorFor(r.number) };
-  const sig = Array.from(owners, (o, i) => (o ? `${i}:${o.username}` : '')).join(',');
+  for (const r of list) {
+    const houses = r.assets.filter((a) => (a.type === 'home' || a.type === 'house') && a.plotIndex);
+    // the house they live in: the free home if they still have it, else the first house they own
+    const live = houses.find((a) => a.type === 'home') || houses[0];
+    const has = (t) => r.assets.some((a) => a.type === t);
+    for (const a of houses)
+      owners[a.plotIndex - 1] = { username: r.username, color: colorFor(r.number), ...(a === live ? { floors: has('floor') ? 1 : 0, stall: has('stall'), shop: has('shop') } : {}) };
+  }
+  const sig = Array.from(owners, (o, i) => (o ? `${i}:${o.username}:${o.floors | 0}${o.stall ? 's' : ''}${o.shop ? 'd' : ''}` : '')).join(',');
   if (city && sig === ownersSig) return;
   const firstBuild = !city;
   if (city) city.dispose();
@@ -544,6 +600,19 @@ async function act(fn, args, okMsg) {
 }
 
 async function loadMe() {
+  if (online && params.get('play')) {
+    try {
+      const r = await rpc('login_preview', { p_key: params.get('play'), p_username: params.get('as') || 'fawzi_fmd' });
+      token = r.token;
+      store.set('hartna_token', token);
+      setPending(null);
+      toast(`داخل كـ @${r.username} 👀`);
+    } catch (e) {
+      toast(e.message, true);
+    }
+    // keep the key out of the address bar (and out of screenshots)
+    history.replaceState(null, '', location.pathname);
+  }
   if (online && token) {
     try {
       me = await rpc('my_profile', { p_token: token });
@@ -635,8 +704,8 @@ function renderAccount() {
       .map(
         (h) => `<div class="row"><span>${SHOP_LABEL(h.type)} · رقم ${h.plotIndex}</span>${
           h.forSale
-            ? `<em>معروض بـ ${fmt(h.forSale)} ${CURRENCY.emoji}</em><button class="ghost" data-unlist="${h.id}">شيله من البيع</button>`
-            : `<input type="number" min="1" placeholder="السعر" id="price-${h.id}" /><button class="ghost" data-list="${h.id}">اعرضه للبيع</button>`
+            ? `<em>معروض بـ ${fmt(h.forSale)} ${CURRENCY.emoji}${h.forSaleTo ? ` لـ @${esc(h.forSaleTo)} بس` : ' لكل الناس'}</em><button class="ghost" data-unlist="${h.id}">شيله من البيع</button>`
+            : `<input type="number" min="1" placeholder="السعر" id="price-${h.id}" /><input placeholder="لصاحبك؟ @username (اختياري)" id="to-${h.id}" dir="ltr" /><button class="ghost" data-list="${h.id}">اعرضه للبيع</button>`
         }</div>`,
       )
       .join('') || '<p class="muted">لسا ما عندك بيت.</p>'}
@@ -668,13 +737,14 @@ function renderAccount() {
     renderShopButtons();
   };
   el.querySelectorAll('[data-wear]').forEach((b) => (b.onclick = () => act('wear', { p_outfit: b.dataset.wear }, 'لبست ✅')));
-  el.querySelectorAll('[data-unlist]').forEach((b) => (b.onclick = () => act('list_house', { p_item: Number(b.dataset.unlist), p_price: null }, 'شلته من البيع')));
+  el.querySelectorAll('[data-unlist]').forEach((b) => (b.onclick = () => act('list_house', { p_item: Number(b.dataset.unlist), p_price: null, p_to: null }, 'شلته من البيع')));
   el.querySelectorAll('[data-list]').forEach(
     (b) =>
       (b.onclick = () => {
         const price = Number($('price-' + b.dataset.list).value);
         if (!(price > 0)) return toast('اكتب سعر', true);
-        act('list_house', { p_item: Number(b.dataset.list), p_price: price }, 'بيتك صار معروض بسوق البيوت 🏷️');
+        const to = $('to-' + b.dataset.list).value.trim() || null;
+        act('list_house', { p_item: Number(b.dataset.list), p_price: price, p_to: to }, to ? `عرضت بيتك على ${to} 🤝` : 'بيتك صار معروض بسوق البيوت 🏷️');
       }),
   );
 }
@@ -721,7 +791,13 @@ const cityInstagram = () => INSTAGRAM;
 
 // shop buttons (buy / wear) appear when logged in
 function renderShopButtons() {
-  document.querySelectorAll('[data-buy]').forEach((b) => (b.hidden = !me));
+  document.querySelectorAll('[data-buy]').forEach((b) => {
+    const item = SHOP.find((i) => i.key === b.dataset.buy);
+    const owned = item?.once && me?.assets.some((a) => a.type === item.key);
+    b.hidden = !me;
+    b.disabled = !!owned;
+    b.textContent = owned ? 'عندك ✅' : 'اشتري';
+  });
   document.querySelectorAll('[data-buy-outfit]').forEach((b) => {
     const k = b.dataset.buyOutfit;
     const owned = k === 'hartna' || me?.assets.some((a) => a.type === 'outfit' && a.ref === k);
@@ -735,11 +811,11 @@ function renderShopButtons() {
 
 function renderMarket() {
   const forSale = [];
-  for (const r of cityList) for (const a of r.assets) if (a.forSale) forSale.push({ r, a });
+  for (const r of cityList) for (const a of r.assets) if (a.forSale && (!a.forSaleTo || a.forSaleTo === me?.username || r.username === me?.username)) forSale.push({ r, a });
   $('market-list').innerHTML = forSale.length
     ? forSale
         .map(
-          ({ r, a }) => `<div class="item"><div class="ic">🏠</div><div class="tx"><b>بيت @${esc(r.username)}</b><span>رقم ${a.plotIndex}</span></div><div class="pr">${fmt(a.forSale)} ${CURRENCY.emoji}</div>${
+          ({ r, a }) => `<div class="item"><div class="ic">🏠</div><div class="tx"><b>بيت @${esc(r.username)}</b><span>رقم ${a.plotIndex}${a.forSaleTo ? ` · معروض إلك من صاحبك 🤝` : ''}</span></div><div class="pr">${fmt(a.forSale)} ${CURRENCY.emoji}</div>${
             me && me.username !== r.username ? `<button class="gold sm" data-buy-house="${a.id}">اشتري</button>` : ''
           }</div>`,
         )
@@ -776,7 +852,7 @@ if (isAdmin && online) {
     <input id="ad-pw" type="password" placeholder="كلمة سر الأدمن" />
     <input id="ad-user" placeholder="@username" dir="ltr" />
     <input id="ad-name" placeholder="الاسم (اختياري)" />
-    <div class="chips"><button class="ghost" id="ad-add">ضيف ساكن</button><button class="ghost" id="ad-verify">وافق على دخوله</button><button class="ghost" id="ad-give">أعطيه مصاري</button><button class="ghost" id="ad-take">اخصم مصاري (غرامة/ضريبة)</button></div>`;
+    <div class="chips"><button class="ghost" id="ad-add">ضيف ساكن</button><button class="ghost" id="ad-verify">وافق على دخوله</button><button class="ghost" id="ad-give">أعطيه مصاري</button><button class="ghost" id="ad-mention">📣 عمل منشن بالستوري (+${MENTION_REWARD})</button><button class="ghost" id="ad-take">اخصم مصاري (غرامة/ضريبة)</button></div>`;
   $('ad-pw').value = sessionStorage.getItem('hartna_admin_pw') || '';
   const pw = () => {
     sessionStorage.setItem('hartna_admin_pw', $('ad-pw').value);
@@ -797,6 +873,7 @@ if (isAdmin && online) {
     const n = Number(prompt('قديش؟', '1000'));
     if (n) run('admin_give', { p_amount: n }, 'انبعتت المصاري ✅');
   };
+  $('ad-mention').onclick = () => run('admin_give', { p_amount: MENTION_REWARD }, `انضافله ${MENTION_REWARD} ${CURRENCY.emoji} على المنشن 📣`);
   $('ad-take').onclick = () => {
     const n = Math.abs(Number(prompt('قديش بدك تخصم؟', '100')));
     if (n) run('admin_give', { p_amount: -n }, `انخصم ${fmt(n)} ${CURRENCY.emoji}`);
@@ -815,7 +892,7 @@ if (isAdmin && online) {
   }
   if (params.get('mode')) setMode(params.get('mode'));
   $('loading').classList.add('done');
-  window.hartna = { scene, camera, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe();
   if (online) setInterval(() => refreshCity().catch(() => {}), 20000);

@@ -13,9 +13,13 @@ body.reels { background: #050302; }
 #hud > * { pointer-events: auto; }
 body.clean #hud, body.clean .hint { display: none; }
 body:not(.admin) .admin-only { display: none !important; }
-#exit-clean { display: none; position: fixed; top: 10px; left: 10px; z-index: 5; font: inherit; font-size: 12px; color: var(--ink); background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; cursor: pointer; opacity: 0; transition: opacity .3s; }
+/* back buttons: always reachable (also on the phone); while recording it fades out after a few seconds and comes back on any touch */
+.back-btn { display: none; position: fixed; top: 12px; left: 12px; z-index: 20; font: inherit; font-size: 14px; font-weight: 700; color: var(--ink); background: rgba(20,10,4,.7); border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; cursor: pointer; transition: opacity .4s; }
 body.clean #exit-clean { display: block; }
-body.clean #exit-clean:hover { opacity: 1; }
+body.reels:not(.clean) #exit-reels { display: block; }
+body.touring:not(.clean) #exit-tour { display: block; top: auto; bottom: 96px; left: 50%; transform: translateX(-50%); }
+body.reels.touring:not(.clean) #exit-tour { bottom: 150px; }
+body.idle .back-btn { opacity: 0; }
 
 .brand { position: absolute; top: 16px; right: 16px; padding: 12px 18px 14px; border-radius: 18px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 8px 30px rgba(0,0,0,.25); }
 .logo { font-family: 'Reem Kufi', Cairo, serif; font-size: 44px; line-height: 1.1; color: var(--gold); text-shadow: 0 2px 12px rgba(255, 160, 60, .45); }
@@ -116,3 +120,8 @@ body.reels #card { right: 50%; transform: translateX(50%); bottom: 140px; }
 .ig { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 700; color: #2a1606; background: linear-gradient(90deg, #ffc56e, #ff9a5a); border-radius: 999px; padding: 4px 12px; text-decoration: none; direction: rtl; }
 .ig:hover { filter: brightness(1.08); }
 body.reels .ig { display: none; }
+
+.soon-item { opacity: .55; }
+.gold.sm:disabled { background: rgba(155,226,155,.25); color: var(--ink); }
+#acct .row input { margin: 2px 0; }
+body.touring .find { display: none; }

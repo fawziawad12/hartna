@@ -86,11 +86,14 @@ export const EXPENSE_RULES = [
   { emoji: '🍞', ar: 'أكل وشرب كل يوم', amount: FOOD_PER_DAY, note: 'بينخصم شوي شوي كل ساعة' },
 ];
 
+export const COMMENT_REWARD = 5;
+export const MENTION_REWARD = 50;
+
 export const EARN_RULES = [
   { emoji: '📱', ar: 'كل ساعة إنت ساكن بالمدينة', amount: BASE_INCOME_PER_HOUR, live: true, perHour: true },
   { emoji: '🏘️', ar: 'أجار كل بيت زيادة بتشتريه', amount: EXTRA_HOUSE_RENT_PER_HOUR, live: true, perHour: true },
-  { emoji: '💬', ar: 'كل تعليق على بوست', amount: 50, live: false },
-  { emoji: '📣', ar: 'تعمل منشن للحساب بالستوري', amount: 200, live: false },
+  { emoji: '💬', ar: 'كل تعليق على بوست أو ريل', amount: COMMENT_REWARD, live: true, note: 'لحد 10 تعليقات باليوم' },
+  { emoji: '📣', ar: 'تعمل منشن للحساب بالستوري', amount: MENTION_REWARD, live: true },
 ];
 
 export function incomePerHour(resident) {
@@ -115,20 +118,20 @@ export function moneyNow(resident, now = Date.now()) {
 
 // ---- The shop --------------------------------------------------------------
 export const SHOP = [
-  { key: 'stall', emoji: '🛒', ar: 'بسطة بالسوق', desc: 'بتبيع عليها وبتجيبلك دخل', price: 500, incomePerHour: 4 },
-  { key: 'shop', emoji: '🏪', ar: 'دكان', desc: 'دخل أكبر من البسطة', price: 3000, incomePerHour: 15 },
-  { key: 'floor', emoji: '🧱', ar: 'كبّر بيتك (طابق زيادة)', desc: 'بيتك بيعلى طابق', price: 8000, incomePerHour: 0 },
+  { key: 'stall', emoji: '🛒', ar: 'بسطة', desc: 'عرباية قدّام بيتك، بتجيبلك دخل', price: 500, incomePerHour: 4, once: true },
+  { key: 'shop', emoji: '🏪', ar: 'دكان', desc: 'دكان جنب بيتك واسمك فوقه، دخل أكبر من البسطة', price: 3000, incomePerHour: 15, once: true },
+  { key: 'floor', emoji: '🧱', ar: 'كبّر بيتك (طابق زيادة)', desc: 'بيتك بيعلى طابق', price: 8000, incomePerHour: 0, once: true },
   { key: 'house', emoji: '🏠', ar: 'بيت تاني', desc: 'بيت زيادة باسمك، بيتأجّر لحاله وبيجيبلك أجار', price: 12000, incomePerHour: 4 },
-  { key: 'car', emoji: '🚗', ar: 'سيارة', desc: 'سيارة بتمشي بشوارع المدينة', price: 30000, incomePerHour: 0 },
-  { key: 'building', emoji: '🏢', ar: 'عمارة', desc: 'عمارة كاملة بشقق للأجار', price: 150000, incomePerHour: 120 },
-  { key: 'tower', emoji: '🏙️', ar: 'برج', desc: 'أعلى شي بالمدينة', price: 1000000, incomePerHour: 600 },
+  { key: 'car', emoji: '🚗', ar: 'سيارة', desc: 'سيارة بتمشي بشوارع المدينة', price: 30000, incomePerHour: 0, soon: true },
+  { key: 'building', emoji: '🏢', ar: 'عمارة', desc: 'عمارة كاملة بشقق للأجار', price: 150000, incomePerHour: 120, soon: true },
+  { key: 'tower', emoji: '🏙️', ar: 'برج', desc: 'أعلى شي بالمدينة', price: 1000000, incomePerHour: 600, soon: true },
 ];
 
 
 // The house market: list your house for sale at your own price, or buy a house a friend listed.
 export const MARKET_RULES = [
   { emoji: '🏷️', ar: 'اعرض بيتك للبيع', desc: 'بتحط السعر اللي بدك ياه، وبيطلع بسوق البيوت' },
-  { emoji: '🤝', ar: 'اشتري بيت صاحبك', desc: 'إذا عارض بيته، بتشتريه وبيصير باسمك' },
+  { emoji: '🤝', ar: 'اشتري بيت صاحبك', desc: 'صاحبك بيعرض بيته إلك (أو لكل الناس)، بتشتريه وبيصير باسمك' },
   { emoji: '🔑', ar: 'البيوت الزيادة بتتأجّر', desc: `بيتك اللي ساكن فيه ما بيتأجّر. كل بيت زيادة بتشتريه بيجيبلك ${EXTRA_HOUSE_RENT_PER_HOUR} 🪙 أجار كل ساعة` },
 ];
 
