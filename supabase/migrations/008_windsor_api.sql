@@ -3,8 +3,10 @@
 
 create or replace function hartna_poll_windsor() returns void
 language plpgsql security definer set search_path = public as $$
-declare k text := (select value from settings where key = 'windsor_api_key'); rid bigint;
+declare v text := (select value from settings where key = 'windsor_api_key'); k text; rid bigint;
 begin
+  -- accepts the bare key or the whole Windsor URL that contains api_key=...
+  k := coalesce(substring(v from 'api_key=([^&]+)'), trim(v));
   if k is null or k = '' then return; end if;
   select net.http_get('https://connectors.windsor.ai/instagram?date_preset=last_7dT'
     || '&fields=comment_id,comment_text,comment_timestamp,comment_username,media_id'
