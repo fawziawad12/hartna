@@ -551,7 +551,7 @@ function syncResidents(list) {
 async function fetchCity() {
   if (online) {
     const c = await rpc('get_city');
-    return { followers: c.followers, instagram: c.instagram, residents: c.residents };
+    return { followers: c.followers, instagram: c.instagram, residents: c.residents, mall: c.mall };
   }
   return loadData();
 }
