@@ -1,5 +1,6 @@
 -- مدينتنا: المجمع التجاري + لوحة أغنى 3 سكان بالأسبوع
---  * 100 شقة: كل واحد يعلّق «شقة» بعد تشغيل هالملف بياخد شقة، لحد ما يمتلي المجمع
+--  * 100 شقة للي ما عندهم بيت: يعلّق «شقة» بعد تشغيل هالملف وبياخد شقة، لحد ما يمتلي المجمع
+--    اللي عنده بيت بياخد بس مكافأة التعليق. وواحد جديد أول تعليق إله «شقة» بياخد شقة بدل البيت (مش الاثنين)
 --    (لو بدنا إياها بمصاري: حط سعر بـ apartment_price تحت، وساعتها بتنشرى من الموقع وما بتنعطى بالتعليق)
 --  * 20 محل بمصاري اللعبة (10,000، +30 بالساعة)، محل واحد لكل ساكن
 --  * اللوحة بتتجدد كل يوم جمعة الساعة 8 المسا بتوقيت الأردن
@@ -10,6 +11,8 @@
 insert into settings values ('mall_open', now()::text) on conflict (key) do nothing;
 -- 0 = free for a comment. Any other number = sold on the site at that price.
 insert into settings values ('apartment_price', '0') on conflict (key) do nothing;
+-- accounts of the city's owner stay off the billboard (comma separated, no spaces)
+insert into settings values ('board_exclude', 'fawzi_1_1') on conflict (key) do nothing;
 
 -- one owner per apartment / shop, and one of each per person (the unit number is in items.ref)
 create unique index if not exists items_mall_unit on items (type, ref) where type in ('apartment', 'mallshop');
@@ -84,19 +87,45 @@ begin
   return my_profile(p_token);
 end $$;
 
+-- a free home goes to whoever joins while one of the 100 lots is empty (before: only while number <= 100),
+-- so a home given up for an apartment goes to the next new resident
+create or replace function hartna_add_resident(p_username text, p_name text default null, p_joined timestamptz default now())
+returns players language plpgsql security definer set search_path = public as $$
+declare u text := hartna_norm(p_username); n int; lot int; r players;
+begin
+  if u = '' then raise exception 'empty username'; end if;
+  select * into r from players where username = u;
+  if found then return r; end if;
+  select coalesce(max(number), 0) + 1 into n from players;
+  insert into players (username, number, display_name, joined_at, balance_at)
+    values (u, n, nullif(trim(p_name), ''), p_joined, p_joined) returning * into r;
+  select g into lot from generate_series(1, 100) g where not exists (select 1 from items where plot_index = g) order by g limit 1;
+  if lot is not null then
+    insert into items (owner, type, plot_index, bought_at) values (u, 'home', lot, p_joined);
+  end if;
+  return r;
+end $$;
+revoke all on function hartna_add_resident(text, text, timestamptz) from public, anon, authenticated;
+
 -- ---------- free apartments for comments with «شقة», earliest first, until the mall is full -----------------------
 create or replace function hartna_give_apartments() returns void
 language plpgsql security definer set search_path = public as $$
-declare u text; n int;
+declare u text; n int; opened timestamptz := (select value::timestamptz from settings where key = 'mall_open');
 begin
   if hartna_price('apartment') is not null then return; end if;
   perform pg_advisory_xact_lock(42);
   for u in select c.username from comments c join players p on p.username = c.username
-            where c.text ~ 'شق[ةه]' and c.created_at >= (select value::timestamptz from settings where key = 'mall_open')
+            where c.text ~ 'شق[ةه]' and c.created_at >= opened
               and not exists (select 1 from items i where i.type = 'apartment' and i.owner = c.username)
+              and (not exists (select 1 from items i where i.type in ('home', 'house') and i.owner = c.username)
+                -- somebody new whose very first comment asks for an apartment: it replaces the free home
+                or (p.joined_at >= opened and c.created_at = p.joined_at
+                    and not exists (select 1 from comments e where e.username = c.username and e.created_at < c.created_at)
+                    and not exists (select 1 from items i where i.owner = c.username and i.type <> 'home')))
             group by c.username order by min(c.created_at), c.username loop
     n := hartna_free_apartment();
     exit when n is null;
+    delete from items where owner = u and type = 'home';
     insert into items (owner, type, ref) values (u, 'apartment', n::text);
   end loop;
 end $$;
@@ -114,7 +143,8 @@ language sql security definer set search_path = public as $$
   insert into weekly_top (closed_at, rank, username, wealth)
   select now(), row_number() over (order by w desc, number), username, w
     from (select p.username, p.number, hartna_wealth(p) w from players p
-           where p.username is distinct from (select value from settings where key = 'instagram')) t
+           where p.username is distinct from (select value from settings where key = 'instagram')
+             and p.username <> all (string_to_array(coalesce((select value from settings where key = 'board_exclude'), ''), ','))) t
    where w > 0 order by w desc, number limit 3
 $$;
 
@@ -150,3 +180,7 @@ begin
     perform cron.schedule('hartna-week', '0 17 * * 5', 'select hartna_close_week()'); -- Friday 20:00 in Amman (UTC+3)
   end if;
 end $$;
+
+select (select json_agg(json_build_object('username', username, 'wealth', wealth) order by rank) from weekly_top) as board,
+       (select count(*) from players) as residents,
+       position('today < 5' in pg_get_functiondef('hartna_ingest_comment(text,text,text,text,timestamptz)'::regprocedure)) > 0 as cap5;
