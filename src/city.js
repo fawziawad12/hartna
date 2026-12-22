@@ -41,7 +41,7 @@ export function mat(x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
 const frame = (x, z, yaw, y = 0) => mat(x, y, z, 1, 1, 1, 0, yaw, 0);
 const inF = (F, ...a) => F.clone().multiply(mat(...a));
 
-function archGeometry(width, height, openW, springY, depth) {
+export function archGeometry(width, height, openW, springY, depth) {
   const a = width / 2;
   const r = openW / 2;
   const s = new THREE.Shape();
