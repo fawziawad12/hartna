@@ -73,7 +73,8 @@ export function createMaterials() {
 // ---- The builder ------------------------------------------------------------
 // owners[k] = { username, color } owns house lot k+1. Lots are counted from the square
 // outwards, so lot 1 is the best spot; lots 1..100 are the free homes, in join order.
-export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100 } = {}) {
+// reserved = blocks [i, j] kept free of houses (the mall); keep them outside lots 1..100.
+export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [] } = {}) {
   const mainRng = mulberry32(seed);
   const added = [];
   const sceneAdd = (o) => {
@@ -397,7 +398,8 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
   }
   // Only `buildings` lots are built (nearest to the square first); owner k gets lot k.
   // The rest of the land stays empty (marked foundations) for the city to grow into.
-  const sorted = [...lots].sort((a, b) => a.d - b.d || a.id.localeCompare(b.id));
+  const taken = new Set(reserved.map(([i, j]) => `${i * S},${j * S}`));
+  const sorted = lots.filter((l) => !taken.has(`${l.bx},${l.bz}`)).sort((a, b) => a.d - b.d || a.id.localeCompare(b.id));
   const built = new Set();
   sorted.slice(0, buildings).forEach((l, k) => {
     house(l.bx, l.bz, l.rc, l.id, owners[k]);

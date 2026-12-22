@@ -12,8 +12,9 @@ import { Cinematic } from './cinematic.js';
 import { makeLabel } from './labels.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
-import { INSTAGRAM } from './config.js';
-import { CURRENCY, MENTION_REWARD, SHOP, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents } from './economy.js';
+import { INSTAGRAM, PREVIEW } from './config.js';
+import { Mall, MALL_BLOCK, MALL_POS, MALL_TOP } from './mall.js';
+import { CURRENCY, MENTION_REWARD, SHOP, MALL, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -66,6 +67,7 @@ const materials = createMaterials();
 let city;
 const graph = buildStreetGraph();
 const minaret = new Minaret(scene, materials);
+let mall = null; // appears when the city data has a mall
 const residents = new Residents(scene, graph);
 const cinema = new Cinematic(Number(params.get('duration')) || 60);
 
@@ -102,6 +104,7 @@ function setMode(m) {
     // the tour needs the whole screen: close the panels that were open
     $('shop').classList.remove('show');
     $('acct').classList.remove('show');
+    $('mall').classList.remove('show');
     showHome(null);
   }
   if (wasTour && m === 'orbit') {
@@ -254,7 +257,7 @@ function showCard(w) {
   if (d.assets.some((a) => a.type === 'home')) owns.push('🏠 بيت هدية (مأجّر)');
   for (const a of d.assets) {
     const item = SHOP.find((i) => i.key === a.type);
-    if (item) owns.push(`${item.emoji} ${item.ar}`);
+    if (item || a.type === 'apartment' || a.type === 'mallshop') owns.push(SHOP_LABEL(a.type, a.ref));
   }
   $('card-has').textContent = '📱 موبايل' + (owns.length ? ' · ' + owns.join(' · ') : '');
   $('card-home').style.display = w.home ? '' : 'none';
@@ -323,7 +326,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (hit) {
     followed = hit.object.userData.resident;
     setMode('follow');
-  }
+  } else if (mall && ray.intersectObject(mall.hit, false)[0]) openMall();
 });
 controls.addEventListener('start', () => (controls.autoRotate = false));
 
@@ -333,7 +336,7 @@ document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('clic
   if (b.dataset.mode === 'orbit') controls.autoRotate = true;
 }));
 const toggleNight = () => {
-  if (!isAdmin) return;
+  if (!isAdmin && !PREVIEW) return;
   manualTime = nightTarget > 0.5 ? 0 : 1;
   nightTarget = manualTime;
 };
@@ -406,6 +409,7 @@ addEventListener('keydown', (e) => {
     document.body.classList.remove('clean');
     $('shop').classList.remove('show');
     $('acct').classList.remove('show');
+    $('mall').classList.remove('show');
   }
   if (k === 'h') toggleUI();
   if (k === 'n') toggleNight();
@@ -447,6 +451,7 @@ addEventListener(
 );
 
 $('btn-shop').onclick = () => {
+  $('mall').classList.remove('show');
   $('acct').classList.remove('show');
   $('shop').classList.toggle('show');
 };
@@ -488,10 +493,11 @@ function frame() {
 // ---- City data: from Supabase when connected, else from data/residents.json -------------------------------
 const colorFor = (n) => '#' + new THREE.Color().setHSL((n * 0.618) % 1, 0.65, 0.5).getHexString();
 let ownersSig = null;
+let cityHasMall = false;
 let cityList = [];
 let shownFollowers = null;
 
-function buildTheCity(list) {
+function buildTheCity(list, hasMall) {
   const owners = [];
   for (const r of list) {
     const houses = r.assets.filter((a) => (a.type === 'home' || a.type === 'house') && a.plotIndex);
@@ -502,11 +508,12 @@ function buildTheCity(list) {
       owners[a.plotIndex - 1] = { username: r.username, color: colorFor(r.number), ...(a === live ? { floors: has('floor') ? 1 : 0, stall: has('stall'), shop: has('shop') } : {}) };
   }
   const sig = Array.from(owners, (o, i) => (o ? `${i}:${o.username}:${o.floors | 0}${o.stall ? 's' : ''}${o.shop ? 'd' : ''}` : '')).join(',');
-  if (city && sig === ownersSig) return;
+  if (city && sig === ownersSig && hasMall === cityHasMall) return;
+  cityHasMall = hasMall;
   const firstBuild = !city;
   if (city) city.dispose();
   ownersSig = sig;
-  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length) });
+  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: hasMall ? [MALL_BLOCK] : [] });
   if (firstBuild) {
     // A few real lights around the square for the night.
     city.lights
@@ -551,7 +558,8 @@ async function refreshCity() {
   const list = normalizeResidents(data.residents || []);
   const followers = Number(params.get('followers')) || data.followers || list.length;
   data.city = { followers };
-  buildTheCity(list);
+  buildTheCity(list, !!data.mall);
+  updateMall(data.mall, list);
   syncResidents(list);
   if (shownFollowers !== followers) minaret.setFollowers(followers, shownFollowers !== null);
   shownFollowers = followers;
@@ -560,6 +568,71 @@ async function refreshCity() {
   audio.setPopulation(residents.list.length);
   renderMarket();
   refreshCard();
+}
+
+// ---- The mall -----------------------------------------------------------------------------------------------
+let mallState = null; // { apartments: {n: username}, shops: {n: username}, top: [...] }
+function updateMall(data, list) {
+  $('btn-mall').hidden = !data;
+  if (!data) return;
+  const owners = (type) => Object.fromEntries(list.flatMap((r) => r.assets.filter((a) => a.type === type).map((a) => [a.ref, r.username])));
+  mallState = { apartments: owners('apartment'), shops: owners('mallshop'), top: data.top || [], apartmentPrice: data.apartmentPrice || 0 };
+  mall ||= new Mall(scene, materials);
+  mall.update(mallState, fmt);
+  renderMall();
+}
+
+function openMall() {
+  setMode('orbit');
+  showHome(null);
+  $('shop').classList.remove('show');
+  $('acct').classList.remove('show');
+  $('mall').classList.add('show');
+  controls.autoRotate = false;
+  // stand in front of it; on a phone step back and leave the lower half to the panel
+  const tall = camera.aspect < 1;
+  controls.target.set(MALL_POS.x, MALL_TOP * (tall ? 0.15 : 0.5), MALL_POS.z);
+  lookNow.copy(controls.target);
+  camera.position.set(MALL_POS.x + (tall ? 14 : 18), tall ? 20 : 19, MALL_POS.z + (tall ? 58 : 40));
+}
+$('btn-mall').onclick = () => ($('mall').classList.contains('show') ? $('mall').classList.remove('show') : openMall());
+// the header would cover the billboard while the mall is open
+new MutationObserver(() => document.body.classList.toggle('at-mall', $('mall').classList.contains('show'))).observe($('mall'), { attributes: true, attributeFilter: ['class'] });
+$('mall-close').onclick = () => $('mall').classList.remove('show');
+
+function renderMall() {
+  if (!mallState) return;
+  const { apartments, shops, top, apartmentPrice } = mallState;
+  const range = (n) => Array.from({ length: n }, (_, k) => k + 1);
+  const taken = Object.keys(apartments);
+  const full = taken.length >= MALL.apartments;
+  const mine = me?.assets.find((a) => a.type === 'apartment');
+  const canBuy = me && !me.assets.some((a) => a.type === 'mallshop');
+  $('mall-body').innerHTML = `
+    <h3>🏆 أغنى 3 سكان هالأسبوع</h3>
+    ${range(3)
+      .map((n) => (top[n - 1] ? `<div class="rule"><span>${n}. <bdi>@${esc(top[n - 1].username)}</bdi></span><b>${fmt(top[n - 1].wealth)} ${CURRENCY.emoji}</b></div>` : `<div class="rule"><span>${n}. لسا فاضي</span></div>`))
+      .join('')}
+    <p class="muted">اللوحة بتتجدد كل يوم جمعة الساعة 8 المسا. الثروة = مصاريك + سعر كل شي اشتريته.</p>
+    <h3>🔑 الشقق</h3>
+    <p>${
+      full
+        ? 'المجمع مليان، كل الشقق صار فيها سكان.'
+        : apartmentPrice
+          ? `سعر الشقة ${fmt(apartmentPrice)} ${CURRENCY.emoji}، واسمك بينكتب عليها.`
+          : `علّق كلمة «${MALL.apartmentWord}» على الريل الجديد وبتاخد شقة باسمك.`
+    }</p>
+    <div class="rule"><span>شقق مسكونة</span><b>${taken.length} من ${MALL.apartments}</b></div>
+    ${mine ? `<p>شقتك رقم ${mine.ref} ✅</p>` : me && apartmentPrice && !full ? '<button class="gold" data-buy-mall="apartment">اشتري شقة</button>' : ''}
+    ${taken.length ? `<div class="units">${taken.map((n) => `<span class="on">${n}<bdi>@${esc(apartments[n])}</bdi></span>`).join('')}</div>` : ''}
+    <h3>🏪 المحلات · ${fmt(MALL.shopPrice)} ${CURRENCY.emoji}</h3>
+    <p>كل محل بيجيبلك ${fmt(MALL.shopIncomePerHour)} ${CURRENCY.emoji} بالساعة واسمك فوقه. محل واحد لكل ساكن.</p>
+    <div class="units">${range(MALL.shops)
+      .map((n) => `<span class="${shops[n] ? 'on' : ''}">${n}<bdi>${shops[n] ? '@' + esc(shops[n]) : 'للبيع'}</bdi>${canBuy && !shops[n] ? `<button class="gold sm" data-buy-mall="${n}">اشتري</button>` : ''}</span>`)
+      .join('')}</div>
+    ${online && !me ? '<button class="gold" id="mall-login">👤 سجّل دخول لتشتري</button>' : ''}`;
+  $('mall-body').querySelectorAll('[data-buy-mall]').forEach((b) => (b.onclick = () => (b.dataset.buyMall === 'apartment' ? act('buy', { p_type: 'apartment', p_ref: null }, 'مبروك الشقة الجديدة 🔑') : act('buy', { p_type: 'mallshop', p_ref: b.dataset.buyMall }, 'مبروك المحل الجديد 🏬'))));
+  if ($('mall-login')) $('mall-login').onclick = () => $('btn-acct').click();
 }
 
 // ---- Account (login by commenting a code), profile, buying ------------------------------------------------
@@ -630,6 +703,8 @@ async function loadMe() {
 
 const SHOP_LABEL = (type, ref) => {
   if (type === 'home') return '🏠 بيت هدية';
+  if (type === 'apartment') return `🔑 شقة ${ref} بالمجمع`;
+  if (type === 'mallshop') return `🏬 محل ${ref} بالمجمع`;
   if (type === 'outfit') return `👕 ${OUTFITS.find((o) => o.key === ref)?.ar || ref}`;
   const i = SHOP.find((x) => x.key === type);
   return i ? `${i.emoji} ${i.ar}` : type;
@@ -709,7 +784,7 @@ function renderAccount() {
         }</div>`,
       )
       .join('') || '<p class="muted">لسا ما عندك بيت.</p>'}
-    ${others.length ? `<h3>أغراضي</h3><p>${others.map((a) => SHOP_LABEL(a.type)).join(' · ')}</p>` : ''}
+    ${others.length ? `<h3>أغراضي</h3><p>${others.map((a) => SHOP_LABEL(a.type, a.ref)).join(' · ')}</p>` : ''}
     <h3>أواعيّ</h3>
     <div class="chips">${outfits
       .map((k) => {
@@ -806,6 +881,7 @@ function renderShopButtons() {
     b.disabled = me?.outfit === k;
   });
   $('shop-login').hidden = !online || !!me;
+  renderMall();
   renderMarket();
 }
 
@@ -835,6 +911,7 @@ document.addEventListener('click', (e) => {
   }
 });
 $('btn-acct').onclick = () => {
+  $('mall').classList.remove('show');
   $('shop').classList.remove('show');
   $('acct').classList.toggle('show');
 };
