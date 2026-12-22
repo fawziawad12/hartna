@@ -134,7 +134,7 @@ export const SHOP = [
 export const MALL = {
   apartments: 100, // given to whoever comments the word, or sold once the server sets a price
   apartmentWord: 'شقة',
-  shops: 20, // bought with game money, one per person
+  shops: 15, // on the three sides without the entrance; bought with game money, one per person
   shopPrice: 10000,
   shopIncomePerHour: 30,
 };

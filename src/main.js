@@ -13,7 +13,7 @@ import { makeLabel } from './labels.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW } from './config.js';
-import { Mall, MALL_BLOCK, MALL_POS, MALL_TOP } from './mall.js';
+import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP } from './mall.js';
 import { CURRENCY, MENTION_REWARD, SHOP, MALL, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents } from './economy.js';
 
 const params = new URLSearchParams(location.search);
@@ -516,7 +516,7 @@ function buildTheCity(list, hasMall) {
   const firstBuild = !city;
   if (city) city.dispose();
   ownersSig = sig;
-  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: hasMall ? [MALL_BLOCK] : [] });
+  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: hasMall ? [MALL_BLOCK, GARDEN_BLOCK] : [] });
   if (firstBuild) {
     // A few real lights around the square for the night.
     city.lights
@@ -588,7 +588,7 @@ function updateMall(data, list) {
 const MALL_VIEWS = {
   mall: { cam: [18, 19, 40], at: [0, MALL_TOP * 0.5, 0], phone: { cam: [14, 20, 58], at: [0, MALL_TOP * 0.15, 0] } },
   board: { cam: [6, MALL_TOP - 2, 24], at: [4, MALL_TOP - 5, 0], phone: { cam: [2, MALL_TOP - 2, 31], at: [0, MALL_TOP - 11, 0] } },
-  doors: { cam: [-3, 9, 24], at: [2, 9, 8], phone: { cam: [-6, 9, 23], at: [-3, 4.5, 8] } },
+  entrance: { cam: [5, 7, 41], at: [3, 6, 8], phone: { cam: [0, 9, 42], at: [0, -7, 8] } },
 };
 function openMall(view = 'mall') {
   setMode('orbit');
@@ -618,7 +618,7 @@ function renderMall() {
   const mine = me?.assets.find((a) => a.type === 'apartment');
   const canBuy = me && !me.assets.some((a) => a.type === 'mallshop');
   $('mall-body').innerHTML = `
-    <div class="chips"><button class="chip" data-view="board">🏆 اللوحة</button><button class="chip" data-view="doors">🚪 الشقق</button><button class="chip" data-view="mall">🏬 كل المجمع</button></div>
+    <div class="chips"><button class="chip" data-view="board">🏆 اللوحة</button><button class="chip" data-view="entrance">🌳 المدخل</button><button class="chip" data-view="mall">🏬 كل المجمع</button></div>
     <h3>🏆 أغنى 3 سكان هالأسبوع</h3>
     ${range(3)
       .map((n) => (top[n - 1] ? `<div class="rule"><span>${n}. <bdi>@${esc(top[n - 1].username)}</bdi></span><b>${fmt(top[n - 1].wealth)} ${CURRENCY.emoji}</b></div>` : `<div class="rule"><span>${n}. لسا فاضي</span></div>`))
