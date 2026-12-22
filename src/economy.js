@@ -92,7 +92,7 @@ export const MENTION_REWARD = 50;
 export const EARN_RULES = [
   { emoji: '📱', ar: 'كل ساعة إنت ساكن بالمدينة', amount: BASE_INCOME_PER_HOUR, live: true, perHour: true },
   { emoji: '🏘️', ar: 'أجار كل بيت زيادة بتشتريه', amount: EXTRA_HOUSE_RENT_PER_HOUR, live: true, perHour: true },
-  { emoji: '💬', ar: 'كل تعليق على بوست أو ريل', amount: COMMENT_REWARD, live: true, note: 'لحد 10 تعليقات باليوم' },
+  { emoji: '💬', ar: 'كل تعليق على بوست أو ريل', amount: COMMENT_REWARD, live: true, note: 'لحد 5 تعليقات باليوم' },
   { emoji: '📣', ar: 'تعمل منشن للحساب بالستوري', amount: MENTION_REWARD, live: true },
 ];
 
