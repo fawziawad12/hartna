@@ -346,6 +346,7 @@ const toggleReels = () => {
   resize();
 };
 const toggleUI = () => isAdmin && document.body.classList.toggle('clean');
+if (PREVIEW) $('btn-night').classList.remove('admin-only');
 $('btn-night').onclick = toggleNight;
 $('btn-reels').onclick = toggleReels;
 $('btn-clean').onclick = toggleUI;

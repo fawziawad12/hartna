@@ -235,7 +235,7 @@ export class Mall {
         for (let g = 0; g < 5; g++) batch.add('solid', G.cone, at(x - 0.8 + g * 0.4, 0.95, 0.35, 0.17, 0.3, 0.17), AWNINGS[(g + n) % 5]);
         box('solid', at(x, 3.0, 0.65, 2.8, 0.07, 1.4, 0.35), col);
         for (const q of [-0.9, 0, 0.9]) box('solid', at(x + q, 3.006, 0.65, 0.4, 0.075, 1.4, 0.35), '#f6ead2');
-        signs.add(owner ? `محل ${ltr('@' + owner)}` : `محل ${n} · للبيع`, at(x, 3.93, 0.2), 2.8, 0.7, owner ? '#7a2e12' : '#3a2a1c', owner ? '#ffe9bd' : '#d9c6a0');
+        signs.add(owner ? `محل ${ltr('@' + owner)}` : `محل ${n} · للبيع`, at(x, 3.93, 0.2), 2.2, 0.55, owner ? '#7a2e12' : '#3a2a1c', owner ? '#ffe9bd' : '#d9c6a0');
       }
 
       // apartments: an open gallery on every floor, one door per bay
