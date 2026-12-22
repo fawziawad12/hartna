@@ -13,6 +13,8 @@ const ERRORS = {
   'buy it first': 'لازم تشتريه أول',
   'bad username': 'اسم المستخدم مش مزبوط',
   'not admin': 'كلمة سر الأدمن غلط',
+  'already sold': 'سبقك حدا وأخد هالمحل',
+  'mall is full': 'المجمع مليان، ما ضل شقق فاضية',
   'unknown item': 'هاد الغرض مش موجود',
   'name too long': 'الاسم طويل كتير',
   'password too short': 'كلمة السر لازم تكون 6 حروف أو أكثر',

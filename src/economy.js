@@ -105,6 +105,7 @@ export function incomePerHour(resident) {
     if (a.type === 'house') continue;
     const item = SHOP.find((i) => i.key === a.type);
     if (item && item.incomePerHour) total += item.incomePerHour;
+    if (a.type === 'mallshop') total += MALL.shopIncomePerHour;
   }
   return total;
 }
@@ -127,6 +128,16 @@ export const SHOP = [
   { key: 'tower', emoji: '🏙️', ar: 'برج', desc: 'أعلى شي بالمدينة', price: 1000000, incomePerHour: 600, soon: true },
 ];
 
+
+// ---- The mall --------------------------------------------------------------
+// Keep in sync with supabase/migrations/010_mall.sql.
+export const MALL = {
+  apartments: 100, // given to whoever comments the word, or sold once the server sets a price
+  apartmentWord: 'شقة',
+  shops: 20, // bought with game money, one per person
+  shopPrice: 10000,
+  shopIncomePerHour: 30,
+};
 
 // The house market: list your house for sale at your own price, or buy a house a friend listed.
 export const MARKET_RULES = [
