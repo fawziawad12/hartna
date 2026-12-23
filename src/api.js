@@ -7,6 +7,7 @@ const ERRORS = {
   'not logged in': 'لازم تسجّل دخول أول',
   'already owned': 'هاد عندك أصلاً',
   'you need a house first': 'لازم يكون عندك بيت أول',
+  'you need a home first': 'لازم يكون عندك بيت أو شقة أول',
   'not your house': 'هاد مش بيتك',
   'not for sale': 'هاد البيت مش معروض للبيع',
   'already yours': 'هاد بيتك أصلاً',

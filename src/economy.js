@@ -119,9 +119,9 @@ export function moneyNow(resident, now = Date.now()) {
 
 // ---- The shop --------------------------------------------------------------
 export const SHOP = [
-  { key: 'stall', emoji: '🛒', ar: 'بسطة', desc: 'عرباية قدّام بيتك، بتجيبلك دخل', price: 500, incomePerHour: 4, once: true },
-  { key: 'shop', emoji: '🏪', ar: 'دكان', desc: 'دكان جنب بيتك واسمك فوقه، دخل أكبر من البسطة', price: 3000, incomePerHour: 15, once: true },
-  { key: 'floor', emoji: '🧱', ar: 'كبّر بيتك (طابق زيادة)', desc: 'بيتك بيعلى طابق', price: 8000, incomePerHour: 0, once: true },
+  { key: 'stall', emoji: '🛒', ar: 'بسطة', desc: 'عرباية قدّام بيتك، أو بالسوق جنب المجمع إذا إنت ساكن بشقة', price: 500, incomePerHour: 4, once: true },
+  { key: 'shop', emoji: '🏪', ar: 'دكان', desc: 'دكان جنب بيتك واسمك فوقه، أو بالسوق جنب المجمع إذا إنت ساكن بشقة. دخله أكبر من البسطة', price: 3000, incomePerHour: 15, once: true },
+  { key: 'floor', emoji: '🧱', ar: 'كبّر بيتك (طابق زيادة)', desc: 'بيتك بيعلى طابق (للي عنده بيت)', price: 8000, incomePerHour: 0, once: true },
   { key: 'house', emoji: '🏠', ar: 'بيت تاني', desc: 'بيت زيادة باسمك، بيتأجّر لحاله وبيجيبلك أجار', price: 12000, incomePerHour: 4 },
   { key: 'car', emoji: '🚗', ar: 'سيارة', desc: 'سيارة بتمشي بشوارع المدينة', price: 30000, incomePerHour: 0, soon: true },
   { key: 'building', emoji: '🏢', ar: 'عمارة', desc: 'عمارة كاملة بشقق للأجار', price: 150000, incomePerHour: 120, soon: true },
@@ -132,8 +132,7 @@ export const SHOP = [
 // ---- The mall --------------------------------------------------------------
 // Keep in sync with supabase/migrations/010_mall.sql.
 export const MALL = {
-  apartments: 100, // given to whoever comments the word, or sold once the server sets a price
-  apartmentWord: 'شقة',
+  apartments: 100, // given to newcomers once the free houses are gone, or sold once the server sets a price
   shops: 15, // on the three sides without the entrance; bought with game money, one per person
   shopPrice: 10000,
   shopIncomePerHour: 30,

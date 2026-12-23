@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Batch } from './batch.js';
 import { mulberry32, hashString, pick } from './rng.js';
+import { Signs, ltr } from './signs.js';
 
 // ---- City layout constants -------------------------------------------------
 export const B = 20; // block size
@@ -73,8 +74,10 @@ export function createMaterials() {
 // ---- The builder ------------------------------------------------------------
 // owners[k] = { username, color } owns house lot k+1. Lots are counted from the square
 // outwards, so lot 1 is the best spot; lots 1..100 are the free homes, in join order.
+// market = [{ username, color, type: 'stall' | 'shop' }], oldest first: what residents of the mall's
+// apartments bought. Each takes one place in the souq, the nearest to `marketX` first.
 // reserved = blocks [i, j] kept free of houses (the mall); keep them outside lots 1..100.
-export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [] } = {}) {
+export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [], market = [], marketX = 0 } = {}) {
   const mainRng = mulberry32(seed);
   const added = [];
   const sceneAdd = (o) => {
@@ -273,7 +276,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
   }
 
   // the owner's دكان: a little one-room shop with an awning, built out from the house wall
-  function shopAnnex(F, along, color) {
+  function shopAnnex(F, along, color, goods) {
     const stone = '#ead7b3';
     const sw = 2.4;
     const sd = 1.9;
@@ -283,7 +286,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
     // open shop front with goods inside
     box('window', inF(F, along, 1.15, sd + 0.01, 1.7, 1.5, 0.04), '#ffcf8a');
     box('solid', inF(F, along, 0.45, sd + 0.15, 1.9, 0.9, 0.3), '#6b4226');
-    for (let g = 0; g < 4; g++) box('solid', inF(F, along - 0.6 + g * 0.4, 1.0, sd + 0.15, 0.25, 0.2, 0.22), pick(rng, SPICE));
+    for (let g = 0; g < 4; g++) box('solid', inF(F, along - 0.6 + g * 0.4, 1.0, sd + 0.15, 0.25, 0.2, 0.22), goods ? goods[g] : pick(rng, SPICE));
     // striped awning in the owner's colour + sign board
     box('solid', inF(F, along, 2.2, sd + 0.45, sw + 0.1, 0.06, 0.95, 0.35, 0, 0), color);
     box('solid', inF(F, along, 2.205, sd + 0.45, 0.5, 0.065, 0.95, 0.35, 0, 0), '#f6ead2');
@@ -357,20 +360,25 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
 
   // ---- Souq stalls (plots for the "بسطة" step) ----------------------------------
   let stallId = 0;
-  function stall(F, wx, wz) {
+  const signs = new Signs();
+  function stall(F, wx, wz, owner) {
+    // always the same random picks, so a purchase never changes the rest of the city
     const fab = pick(rng, FABRIC);
     const wood = pick(rng, WOOD);
+    const spice = Array.from({ length: 4 }, () => pick(rng, SPICE));
+    const id = `stall-${++stallId}`;
+    plots.push({ id, type: 'stall', x: wx, z: wz, top: 3.3, ownerId: owner ? owner.username : null });
+    if (owner) signs.add(`${owner.type === 'shop' ? 'دكان' : 'بسطة'} ${ltr('@' + owner.username)}`, inF(F, 0, 3.05, owner.type === 'shop' ? 1.98 : 1.85), 2.88, 0.72, '#7a2e12', '#ffe9bd');
+    if (owner?.type === 'shop') return void shopAnnex(F, 0, owner.color, spice);
     box('solid', inF(F, 0, 0.5, 0.75, 2.4, 1.0, 0.95), wood);
     box('solid', inF(F, 0, 1.02, 0.75, 2.5, 0.06, 1.05), shade(wood, 1.25));
     for (const [px, pz] of [[-1.2, 0.15], [1.2, 0.15], [-1.2, 1.5], [1.2, 1.5]]) box('solid', inF(F, px, 1.25, pz, 0.1, pz > 1 ? 2.2 : 2.7, 0.1), wood);
-    box('solid', inF(F, 0, 2.5, 0.95, 2.75, 0.07, 2.0, 0.22, 0, 0), fab);
+    box('solid', inF(F, 0, 2.5, 0.95, 2.75, 0.07, 2.0, 0.22, 0, 0), owner ? owner.color : fab);
     // stripes on the awning
     box('solid', inF(F, 0, 2.505, 0.95, 0.5, 0.075, 2.0, 0.22, 0, 0), '#f6ead2');
     for (let g = 0; g < 4; g++) {
-      batch.add('solid', G.cone, inF(F, -0.9 + g * 0.6, 1.2, 0.72, 0.22, 0.32, 0.22), pick(rng, SPICE));
+      batch.add('solid', G.cone, inF(F, -0.9 + g * 0.6, 1.2, 0.72, 0.22, 0.32, 0.22), spice[g]);
     }
-    const id = `stall-${++stallId}`;
-    plots.push({ id, type: 'stall', x: wx, z: wz, top: 3.3, ownerId: null });
   }
 
   // ---- String lights across the souq --------------------------------------------
@@ -410,13 +418,18 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
   for (const c of courtyards) if (built.has(`${c.bx},${c.bz}`)) courtyard(c.bx, c.bz, c.rc);
 
   // Souq stalls on both sides of the main street
+  const places = [];
   for (let i = -N; i <= N; i++) {
     for (let k = 0; k < 6; k++) {
       const x = i * S - B / 2 + 2.9 + k * 3.0;
-      if (i !== 0) stall(frame(x, B / 2, 0), x, B / 2 + 0.8);
-      stall(frame(x, B / 2 + W, Math.PI), x, B / 2 + W - 0.8);
+      if (i !== 0) places.push([frame(x, B / 2, 0), x, B / 2 + 0.8]);
+      places.push([frame(x, B / 2 + W, Math.PI), x, B / 2 + W - 0.8]);
     }
   }
+  // the mall's side of the street fills up first
+  const far = ([, x, z]) => Math.abs(x - marketX) + (z < SOUQ_Z ? 10 : 0);
+  const near = [...places].sort((a, b) => far(a) - far(b) || a[1] - b[1]);
+  for (const p of places) stall(...p, market[near.indexOf(p)]);
   stringLights(-R + 2, R - 2);
 
   // Arches across the souq
@@ -537,6 +550,8 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
 
   const meshes = batch.build(materials, { shadows: ['solid', 'gold'] });
   for (const m of Object.values(meshes)) sceneAdd(m);
+  const signMesh = signs.list.length ? signs.build() : null;
+  if (signMesh) sceneAdd(signMesh);
 
   // Bulbs: one instanced mesh
   const bulbGeo = new THREE.SphereGeometry(0.065, 8, 6);
@@ -554,6 +569,8 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
       scene.remove(o);
       o.geometry?.dispose();
     }
+    signMesh?.material.map.dispose();
+    signMesh?.material.dispose();
   };
   return { plots, lights, meshes, bulbMat, dispose };
 }
