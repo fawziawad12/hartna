@@ -738,7 +738,7 @@ function renderAccount() {
       el.innerHTML = `<p>علّق هالكود على أي بوست بحساب <b>@${esc(cityInstagram())}</b>:</p>
         <div class="code">${esc(pendingLogin.code)}</div>
         <p>✅ ولا يهمّك، اسمك انحجز. بعد ما تعلّق، <b>بتنضاف على المدينة خلال ساعات</b>، وأول ما تنضاف شخصيتك بتبلّش تجمع مصاري لحالها 🪙</p>
-        <p class="muted">عادي تسكّر الموقع وترجع بعدين: منتذكّر الكود، ولما ترجع بتلاقي حالك داخل لحالك. بعدها فيك تحط كلمة سر للمرات الجاية. الكود صالح 3 أيام.</p>
+        <p class="muted">عادي تسكّر الموقع وترجع بعدين من <b>نفس المتصفح</b>: منتذكّر الكود، ولما ترجع بتلاقي حالك داخل لحالك. بعدها فيك تحط كلمة سر للمرات الجاية. الكود صالح 3 أيام.</p>
         <button class="ghost" id="acct-cancel">إلغاء</button>`;
       $('acct-cancel').onclick = () => {
         setPending(null);
@@ -771,7 +771,7 @@ function renderAccount() {
       const u = $('acct-user').value;
       try {
         const r = await rpc('request_code', { p_username: u });
-        setPending({ username: u, code: r.code });
+        setPending({ username: u, code: r.code, secret: r.secret });
         renderAccount();
         pollLogin();
       } catch (e) {
@@ -857,7 +857,7 @@ async function pollLogin() {
     first = false;
     if (!pendingLogin) return;
     try {
-      const r = await rpc('check_code', { p_username: pendingLogin.username, p_code: pendingLogin.code });
+      const r = await rpc('check_code', { p_username: pendingLogin.username, p_code: pendingLogin.code, ...(pendingLogin.secret && { p_secret: pendingLogin.secret }) });
       if (r.status === 'ok') {
         token = r.token;
         store.set('hartna_token', token);
