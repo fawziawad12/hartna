@@ -264,7 +264,8 @@ function showCard(w) {
   $('card-has').textContent = '📱 موبايل' + (owns.length ? ' · ' + owns.join(' · ') : '');
   $('card-home').style.display = w.home ? '' : 'none';
   $('card-home').textContent = highlightPlot && w.home && highlightPlot.lot === w.home.lot ? '💡 طفّي الضو' : '🏠 وين بيته؟';
-  const next = SHOP.find((i) => !i.soon && !d.assets.some((a) => a.type === i.key));
+  const hasHouse = d.assets.some((a) => a.type === 'home' || a.type === 'house');
+  const next = SHOP.find((i) => !i.soon && (i.key !== 'floor' || hasHouse) && !d.assets.some((a) => a.type === i.key));
   $('card-next').textContent = next ? `بيقدر يشتري: ${next.emoji} ${next.ar} بـ ${fmt(next.price)} ${CURRENCY.emoji}` : '';
   $('card').classList.add('show');
 }
@@ -502,21 +503,25 @@ let shownFollowers = null;
 
 function buildTheCity(list, hasMall) {
   const owners = [];
+  const market = []; // people living in an apartment have their stall and shop in the souq by the mall
   for (const r of list) {
     const houses = r.assets.filter((a) => (a.type === 'home' || a.type === 'house') && a.plotIndex);
     // the house they live in: the free home if they still have it, else the first house they own
     const live = houses.find((a) => a.type === 'home') || houses[0];
+    const flat = r.assets.some((a) => a.type === 'apartment');
     const has = (t) => r.assets.some((a) => a.type === t);
+    if (flat) for (const a of r.assets) if (a.type === 'stall' || a.type === 'shop') market.push({ id: a.id, type: a.type, username: r.username, color: colorFor(r.number) });
     for (const a of houses)
-      owners[a.plotIndex - 1] = { username: r.username, color: colorFor(r.number), ...(a === live ? { floors: has('floor') ? 1 : 0, stall: has('stall'), shop: has('shop') } : {}) };
+      owners[a.plotIndex - 1] = { username: r.username, color: colorFor(r.number), ...(a === live ? { floors: has('floor') ? 1 : 0, stall: has('stall') && !flat, shop: has('shop') && !flat } : {}) };
   }
-  const sig = Array.from(owners, (o, i) => (o ? `${i}:${o.username}:${o.floors | 0}${o.stall ? 's' : ''}${o.shop ? 'd' : ''}` : '')).join(',');
+  market.sort((a, b) => a.id - b.id); // by purchase, so nobody's place moves when somebody else buys
+  const sig = Array.from(owners, (o, i) => (o ? `${i}:${o.username}:${o.floors | 0}${o.stall ? 's' : ''}${o.shop ? 'd' : ''}` : '')).join(',') + '|' + market.map((m) => m.type + m.username).join(',');
   if (city && sig === ownersSig && hasMall === cityHasMall) return;
   cityHasMall = hasMall;
   const firstBuild = !city;
   if (city) city.dispose();
   ownersSig = sig;
-  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: hasMall ? [MALL_BLOCK, GARDEN_BLOCK] : [] });
+  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: hasMall ? [MALL_BLOCK, GARDEN_BLOCK] : [], market, marketX: MALL_POS.x });
   if (firstBuild) {
     // A few real lights around the square for the night.
     city.lights
@@ -588,6 +593,7 @@ function updateMall(data, list) {
 const MALL_VIEWS = {
   mall: { cam: [18, 19, 40], at: [0, MALL_TOP * 0.5, 0], phone: { cam: [14, 20, 58], at: [0, MALL_TOP * 0.15, 0] } },
   board: { cam: [6, MALL_TOP - 2, 24], at: [4, MALL_TOP - 5, 0], phone: { cam: [2, MALL_TOP - 2, 31], at: [0, MALL_TOP - 11, 0] } },
+  market: { cam: [-7, 6.5, -20], at: [2.5, 2, -11], phone: { cam: [-10, 10, -26], at: [0, -3.5, -11] } },
   entrance: { cam: [5, 7, 41], at: [3, 6, 8], phone: { cam: [0, 9, 42], at: [0, -7, 8] } },
 };
 function openMall(view = 'mall') {
@@ -618,7 +624,7 @@ function renderMall() {
   const mine = me?.assets.find((a) => a.type === 'apartment');
   const canBuy = me && !me.assets.some((a) => a.type === 'mallshop');
   $('mall-body').innerHTML = `
-    <div class="chips"><button class="chip" data-view="board">🏆 اللوحة</button><button class="chip" data-view="entrance">🌳 المدخل</button><button class="chip" data-view="mall">🏬 كل المجمع</button></div>
+    <div class="chips"><button class="chip" data-view="board">🏆 اللوحة</button><button class="chip" data-view="market">🛒 السوق</button><button class="chip" data-view="entrance">🌳 المدخل</button><button class="chip" data-view="mall">🏬 كل المجمع</button></div>
     <h3>🏆 أغنى 3 سكان هالأسبوع</h3>
     ${range(3)
       .map((n) => (top[n - 1] ? `<div class="rule"><span>${n}. <bdi>@${esc(top[n - 1].username)}</bdi></span><b>${fmt(top[n - 1].wealth)} ${CURRENCY.emoji}</b></div>` : `<div class="rule"><span>${n}. لسا فاضي</span></div>`))
@@ -630,7 +636,7 @@ function renderMall() {
         ? 'المجمع مليان، كل الشقق صار فيها سكان.'
         : apartmentPrice
           ? `سعر الشقة ${fmt(apartmentPrice)} ${CURRENCY.emoji}، واسمك بينكتب عليها.`
-          : `ما عندك بيت بالمدينة؟ علّق كلمة «${MALL.apartmentWord}» على الريل الجديد وبتاخد شقة باسمك. اللي عنده بيت بياخد مكافأة التعليق العادية.`
+          : `البيوت المجانية خلصت؟ علّق اسمك على أي ريل وبتاخد شقة باسمك. اللي عنده بيت بياخد مكافأة التعليق العادية.`
     }</p>
     <div class="rule"><span>شقق مسكونة</span><b>${taken.length} من ${MALL.apartments}</b></div>
     ${mine ? `<p>شقتك رقم ${mine.ref} ✅</p>` : me && apartmentPrice && !full ? '<button class="gold" data-buy-mall="apartment">اشتري شقة</button>' : ''}
@@ -979,7 +985,7 @@ if (isAdmin && online) {
     console.error(e);
   }
   if (params.get('mode')) setMode(params.get('mode'));
-  if (PREVIEW) openMall(); // the preview is about the mall: start there
+  if (PREVIEW) openMall('market'); // the preview is about the souq by the mall: start there
   $('loading').classList.add('done');
   window.hartna = { scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
