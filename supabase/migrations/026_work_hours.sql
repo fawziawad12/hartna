@@ -5,9 +5,10 @@
 --      shift don't count against them, and visiting again starts the 4 hours over (they don't pile up).
 -- The phone pays 4 an hour (was 6 around the clock) and food is 16 a day (was 48), taken out of the shift only (2 an hour):
 -- a day without a visit still ends 16 up, and money never goes down while nobody plays.
--- From zero, somebody who works around the clock and gets paid for 5 comments a day needs 5 days for the stall,
--- 15 for the shop and 25 for a mall shop; without any visit 32, 69 and 100. Prices stay as they were, and what a stall (8),
--- a shop (30), a mall shop (60) and an extra house (8) bring in an hour of work is double what it was an hour before.
+-- An hour of work brings 3 more with a stall, 8 with a shop, 15 with a mall shop, 6 with an extra house. Prices stay as they were.
+-- With a stall that is 40 a day without a visit and 124 with 3 visits (FAWZI: about 40 and 120).
+-- Days from zero to the stall / shop / mall shop: 32 / 107 / 203 without visits, 8 / 33 / 68 with 3 visits a day,
+-- 5 / 22 / 49 working around the clock with 5 paid comments a day.
 -- Keep in sync with src/economy.js (SHIFT_HOURS, OVERTIME_HOURS, FOOD_PER_DAY).
 begin;
 
@@ -20,8 +21,8 @@ alter table players add column if not exists work_until timestamptz;
 create or replace function hartna_income(p_username text) returns numeric
 language sql stable security definer set search_path = public as $$
   select 4
-    + 8 * greatest(count(*) filter (where type in ('home', 'house')) - 1, 0)
-    + coalesce(sum(case type when 'stall' then 8 when 'shop' then 30 when 'mallshop' then 60
+    + 6 * greatest(count(*) filter (where type in ('home', 'house')) - 1, 0)
+    + coalesce(sum(case type when 'stall' then 3 when 'shop' then 8 when 'mallshop' then 15
         when 'building' then 120 when 'tower' then 600 else 0 end), 0)
   from items where owner = p_username
 $$;

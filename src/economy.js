@@ -45,8 +45,8 @@ export function normalizeResidents(list) {
 
 export const LADDER = [
   { key: 'phone', ar: 'موبايل', emoji: '📱', price: 0, incomePerHour: 1 },
-  { key: 'stall', ar: 'بسطة', emoji: '🛒', price: 500, incomePerHour: 8 },
-  { key: 'shop', ar: 'دكان', emoji: '🏪', price: 3000, incomePerHour: 30 },
+  { key: 'stall', ar: 'بسطة', emoji: '🛒', price: 500, incomePerHour: 3 },
+  { key: 'shop', ar: 'دكان', emoji: '🏪', price: 3000, incomePerHour: 8 },
   { key: 'house', ar: 'بيت', emoji: '🏠', price: 12000, incomePerHour: 0 },
   { key: 'car', ar: 'سيارة', emoji: '🚗', price: 30000, incomePerHour: 0 },
   { key: 'building', ar: 'عمارة', emoji: '🏢', price: 150000, incomePerHour: 120 },
@@ -80,7 +80,7 @@ export function ownedPlots(residents) {
 // Money is computed from the times, so it grows even when nobody has the page open.
 export const BASE_INCOME_PER_HOUR = 4; // the phone
 // The home you live in does NOT earn rent. Only extra houses you buy rent themselves out.
-export const EXTRA_HOUSE_RENT_PER_HOUR = 8;
+export const EXTRA_HOUSE_RENT_PER_HOUR = 6;
 export const SHIFT_HOURS = 8;
 const SHIFT_START = 5; // 8:00 in Jordan, as an hour of the UTC day (Jordan is UTC+3 all year)
 export const OVERTIME_HOURS = 4;
@@ -145,10 +145,10 @@ export function moneyNow(resident, now = Date.now()) {
 
 // ---- The shop --------------------------------------------------------------
 export const SHOP = [
-  { key: 'stall', emoji: '🛒', ar: 'بسطة', desc: 'بسطة باسمك بسوق البسطات اللي ورا المجمّعات، سواء ساكن ببيت أو بشقة', price: 500, incomePerHour: 8, once: true },
-  { key: 'shop', emoji: '🏪', ar: 'دكان', desc: 'دكان جنب بيتك واسمك فوقه، أو بالسوق جنب المجمع إذا إنت ساكن بشقة. دخله أكبر من البسطة', price: 3000, incomePerHour: 30, once: true },
+  { key: 'stall', emoji: '🛒', ar: 'بسطة', desc: 'بسطة باسمك بسوق البسطات اللي ورا المجمّعات، سواء ساكن ببيت أو بشقة', price: 500, incomePerHour: 3, once: true },
+  { key: 'shop', emoji: '🏪', ar: 'دكان', desc: 'دكان جنب بيتك واسمك فوقه، أو بالسوق جنب المجمع إذا إنت ساكن بشقة. دخله أكبر من البسطة', price: 3000, incomePerHour: 8, once: true },
   { key: 'floor', emoji: '🧱', ar: 'كبّر بيتك (طابق زيادة)', desc: 'بيتك بيعلى طابق (للي عنده بيت)', price: 8000, incomePerHour: 0, once: true },
-  { key: 'house', emoji: '🏠', ar: 'بيت تاني', desc: 'بيت زيادة باسمك، بيتأجّر لحاله وبيجيبلك أجار', price: 12000, incomePerHour: 8 },
+  { key: 'house', emoji: '🏠', ar: 'بيت تاني', desc: 'بيت زيادة باسمك، بيتأجّر لحاله وبيجيبلك أجار', price: 12000, incomePerHour: 6 },
   { key: 'car', emoji: '🚗', ar: 'سيارة', desc: 'سيارة بتمشي بشوارع المدينة', price: 30000, incomePerHour: 0, soon: true },
   { key: 'building', emoji: '🏢', ar: 'عمارة', desc: 'عمارة كاملة بشقق للأجار', price: 150000, incomePerHour: 120, soon: true },
   { key: 'tower', emoji: '🏙️', ar: 'برج', desc: 'أعلى شي بالمدينة', price: 1000000, incomePerHour: 600, soon: true },
@@ -161,7 +161,7 @@ export const MALL = {
   apartments: 100, // given to newcomers once the free houses are gone, or sold once the server sets a price
   shops: 15, // on the three sides without the entrance; bought with game money, one per person
   shopPrice: 10000,
-  shopIncomePerHour: 60,
+  shopIncomePerHour: 15,
 };
 
 // The two apartment complexes. Apartments are numbered on from the mall's, so a number names one
