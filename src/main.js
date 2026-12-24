@@ -12,7 +12,7 @@ import { Cinematic } from './cinematic.js';
 import { makeLabel } from './labels.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
-import { INSTAGRAM, PREVIEW } from './config.js';
+import { INSTAGRAM, PREVIEW, EMAIL_REQUIRED } from './config.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
@@ -783,6 +783,14 @@ const toast = (msg, bad) => {
 };
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+// Personal login link that we send by DM (#in=…). It works once, so it waits for a tap:
+// a link preview, or opening the page and closing it, must not use it up.
+let linkKey = location.hash.match(/^#in=([0-9a-f]{32})$/)?.[1] || null;
+const dropLink = () => {
+  linkKey = null;
+  history.replaceState(null, '', location.pathname + location.search);
+};
+
 async function act(fn, args, okMsg) {
   try {
     me = await rpc(fn, { p_token: token, ...args });
@@ -820,6 +828,7 @@ async function loadMe() {
       }
     }
   }
+  if (me && linkKey) dropLink(); // already logged in: keep the link for another browser
   renderAccount();
   renderShopButtons();
 }
@@ -840,6 +849,31 @@ function renderAccount() {
     return;
   }
   if (!me) {
+    if (linkKey) {
+      el.innerHTML = `<p>أهلاً فيك! حسابك جاهز 🎉</p>
+        <button class="gold" id="acct-link">ادخل لحسابي</button>`;
+      $('acct-link').onclick = async () => {
+        $('acct-link').disabled = true;
+        try {
+          const r = await rpc('login_link', { p_key: linkKey });
+          dropLink();
+          if (r.status !== 'ok') {
+            toast('هالرابط خلص أو انفتح قبل، ابعتلنا رسالة بالإنستغرام ومنعطيك غيره', true);
+            return renderAccount();
+          }
+          token = r.token;
+          store.set('hartna_token', token);
+          setPending(null);
+          toast(`أهلاً فيك @${r.username} 🎉`);
+          await loadMe();
+          refreshCity();
+        } catch (e) {
+          toast(e.message, true);
+          renderAccount();
+        }
+      };
+      return;
+    }
     if (pendingLogin) {
       el.innerHTML = `<p>علّق هالكود على أي بوست بحساب <b>@${esc(cityInstagram())}</b>:</p>
         <div class="code">${esc(pendingLogin.code)}</div>
@@ -858,6 +892,7 @@ function renderAccount() {
       <button class="gold" id="acct-go">جيب الكود</button>
       <p class="muted">أول مرة؟ بنعطيك كود، بتعلّقه على بوست، وخلص.</p>
       <h3>🔑 عندك كلمة سر؟</h3>
+      <p class="muted">اكتب اسمك أو إيميلك فوق، وكلمة السر هون:</p>
       <input id="acct-pw" type="password" placeholder="كلمة السر" autocomplete="current-password" dir="ltr" />
       <button class="ghost" id="acct-login">ادخل</button>`;
     $('acct-login').onclick = async () => {
@@ -890,10 +925,18 @@ function renderAccount() {
   const houses = me.assets.filter((a) => a.type === 'home' || a.type === 'house');
   const others = me.assets.filter((a) => !['home', 'house', 'outfit'].includes(a.type));
   const outfits = ['hartna', ...me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref)];
+  // without a password the account is lost with this browser, so that box comes first until there is one
+  const pwBox = `<h3>🔑 دخولك</h3>
+    <p class="muted">${me.hasPassword ? 'بتدخل من أي جهاز باسمك أو إيميلك مع كلمة السر.' : 'حط كلمة سر عشان تدخل من أي جهاز بدون كود.'}</p>
+    <label>الإيميل ${EMAIL_REQUIRED ? '' : '(اختياري) '}<input id="me-email" type="email" value="${esc(me.email || '')}" maxlength="254" autocomplete="email" dir="ltr" /></label>
+    <label>كلمة السر <input id="me-pw" type="password" placeholder="${me.hasPassword ? 'فاضي = بتضل نفسها' : '6 حروف أو أكثر'}" autocomplete="new-password" dir="ltr" /></label>
+    <button class="gold" id="me-pw-save">حفظ الدخول</button>
+    <p class="muted">إيميلك ما بيظهر لحدا غيرك.</p>`;
   el.innerHTML = `
     <div class="me-head"><b>@${esc(me.username)}</b><span>ساكن رقم ${me.number}</span></div>
     <div class="money big" id="me-money"></div>
     <div class="muted">بتكسب ${fmt(me.income)} ${CURRENCY.emoji} كل ساعة، بعد ما ينخصم أكلك (${fmt(FOOD_PER_DAY)} ${CURRENCY.emoji} باليوم)</div>
+    ${me.hasPassword ? '' : pwBox}
     <h3>معلوماتي</h3>
     <label>الاسم <input id="me-name" value="${esc(me.name || '')}" maxlength="40" /></label>
     <label>العمر <input id="me-age" type="number" min="5" max="120" value="${esc(me.age || '')}" /></label>
@@ -917,12 +960,13 @@ function renderAccount() {
       })
       .join('')}</div>
     <p class="muted">اشتري أواعي وبيوت وأغراض من 🛍️ المتجر.</p>
-    <h3>🔑 كلمة السر</h3>
-    <p class="muted">${me.hasPassword ? 'محطوطة ✅ بتقدر تدخل فيها من أي جهاز. فيك تغيّرها:' : 'حط كلمة سر عشان تدخل من أي جهاز بدون كود:'}</p>
-    <input id="me-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="new-password" dir="ltr" />
-    <button class="gold" id="me-pw-save">${me.hasPassword ? 'غيّر كلمة السر' : 'احفظ كلمة السر'}</button>
+    ${me.hasPassword ? pwBox : ''}
     <button class="ghost" id="me-logout">تسجيل خروج</button>`;
-  $('me-pw-save').onclick = () => act('set_password', { p_password: $('me-pw').value }, 'انحفظت كلمة السر 🔑');
+  $('me-pw-save').onclick = () => {
+    const email = $('me-email').value.trim();
+    if (EMAIL_REQUIRED && !email) return toast('اكتب إيميلك', true);
+    act('set_login', { p_email: email, p_password: $('me-pw').value }, 'انحفظ دخولك 🔑');
+  };
   updateMyMoney();
   $('me-save').onclick = () => act('update_profile', { p_name: $('me-name').value, p_age: Number($('me-age').value) || null }, 'انحفظ ✅');
   $('me-logout').onclick = async () => {
@@ -962,7 +1006,7 @@ async function pollLogin() {
   while (pendingLogin) {
     if (!first) await new Promise((r) => setTimeout(r, 60000));
     first = false;
-    if (!pendingLogin) return;
+    if (!pendingLogin) break;
     try {
       const r = await rpc('check_code', { p_username: pendingLogin.username, p_code: pendingLogin.code, ...(pendingLogin.secret && { p_secret: pendingLogin.secret }) });
       if (r.status === 'ok') {
@@ -975,6 +1019,7 @@ async function pollLogin() {
         break;
       }
       if (r.status === 'expired') {
+        if (!pendingLogin) break; // logged in by link meanwhile
         setPending(null);
         toast('الكود خلص وقته، جيب كود جديد', true);
         renderAccount();
@@ -1095,6 +1140,9 @@ if (isAdmin && online) {
   $('loading').classList.add('done');
   window.hartna = { scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
-  loadMe();
+  loadMe().then(() => {
+    // came from the DM link, or came back while waiting: show the account box right away
+    if (online && !me && (linkKey || pendingLogin) && !$('acct').classList.contains('show')) $('btn-acct').click();
+  });
   if (online) setInterval(() => refreshCity().catch(() => {}), 20000);
 })();

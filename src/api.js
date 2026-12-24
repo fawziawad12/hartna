@@ -18,6 +18,8 @@ const ERRORS = {
   'mall is full': 'المجمع مليان، ما ضل شقق فاضية',
   'unknown item': 'هاد الغرض مش موجود',
   'name too long': 'الاسم طويل كتير',
+  'bad email': 'الإيميل مش مزبوط',
+  'email taken': 'هالإيميل مستعمل بحساب ثاني',
   'password too short': 'كلمة السر لازم تكون 6 حروف أو أكثر',
 };
 
