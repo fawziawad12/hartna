@@ -209,3 +209,12 @@ body.showing #exit-show { display: block; top: auto; bottom: calc(28px + env(saf
 #acct-link, #acct-link-out { display: block; width: 100%; padding: 11px 16px; font-size: 15px; margin-top: 8px; }
 #acct .ok { color: #9be29b; font-weight: 700; }
 #acct button + .ok { margin-inline-start: 8px; font-size: 13px; }
+.me-btns .ghost { flex: 1; margin: 0; min-height: 40px; font-size: 13.5px; }
+#acct .wide { display: block; width: 100%; margin-top: 12px; min-height: 40px; }
+#acct .show-pw { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; }
+#acct .show-pw input { width: 20px; height: 20px; margin: 0; accent-color: var(--gold); }
+/* looking for my own character or home on a phone: keep the middle of the screen free */
+@media (max-width: 640px) {
+  body:has(#card.mine.show) .brand { display: none; }
+  #card.mine :is(#card-joined, #card-has, #card-rate, #card-next) { display: none; }
+}

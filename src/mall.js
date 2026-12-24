@@ -174,6 +174,15 @@ export function apartmentWall(batch, signs, at, side, apartments, { first = 1, s
   }
 }
 
+// Where the window of the k-th apartment (from 0) of the building at pos is, numbered as in apartmentWall
+export function apartmentSpot(k, pos) {
+  const yaw = SIDES[Math.floor(k / BAYS) % SIDES.length];
+  const out = { x: Math.sin(yaw), z: Math.cos(yaw) };
+  const x = bayX(k % BAYS);
+  const y = GROUND + Math.floor(k / (SIDES.length * BAYS)) * FLOOR;
+  return { x: pos.x + out.x * HALF + out.z * x, z: pos.z + out.z * HALF - out.x * x, y: y + 0.9, w: 2.4, d: 2.4, h: 1.2, top: y + 3, out };
+}
+
 // A building that stands on a block of its own and is built again when its owners change.
 export class Building {
   constructor(scene, materials, pos, top, size = LEN + 2) {
