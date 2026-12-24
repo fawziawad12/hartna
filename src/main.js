@@ -13,7 +13,7 @@ import { makeLabel } from './labels.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW, EMAIL_REQUIRED } from './config.js';
-import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP } from './mall.js';
+import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
 import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents, rankByWealth, LEADERS } from './economy.js';
@@ -597,7 +597,7 @@ async function refreshCity() {
   refreshCard();
 }
 
-// ---- The richest residents right now (the billboard over the mall shows the week's top 3) -------------------
+// ---- The richest residents right now (also on the billboard over the mall) -------------------
 const OWNED_ICONS = { home: '🏠', apartment: '🔑', mallshop: '🏬', ...Object.fromEntries(SHOP.map((i) => [i.key, i.emoji])) };
 function renderRich() {
   const ranked = rankByWealth(cityList, mallState?.apartmentPrice);
@@ -638,7 +638,8 @@ function updateMall(data, list) {
   $('btn-mall').hidden = !data;
   if (!data) return;
   const owners = (type) => Object.fromEntries(list.flatMap((r) => r.assets.filter((a) => a.type === type).map((a) => [a.ref, r.username])));
-  mallState = { apartments: owners('apartment'), shops: owners('mallshop'), top: data.top || [], apartmentPrice: data.apartmentPrice || 0 };
+  mallState = { apartments: owners('apartment'), shops: owners('mallshop'), top: [], apartmentPrice: data.apartmentPrice || 0 };
+  mallState.top = rankByWealth(list, mallState.apartmentPrice).slice(0, LEADERS).map((x) => ({ username: x.resident.username, wealth: x.wealth }));
   mall ||= new Mall(scene, materials);
   mall.update(mallState, fmt);
   if (!complexes.length) complexes = COMPLEXES.map((c) => new Complex(scene, materials, c));
@@ -650,7 +651,7 @@ function updateMall(data, list) {
 
 const MALL_VIEWS = {
   mall: { cam: [18, 19, 40], at: [0, MALL_TOP * 0.5, 0], phone: { cam: [14, 20, 58], at: [0, MALL_TOP * 0.15, 0] } },
-  board: { cam: [6, MALL_TOP - 2, 24], at: [4, MALL_TOP - 5, 0], phone: { cam: [2, MALL_TOP - 2, 31], at: [0, MALL_TOP - 11, 0] } },
+  board: { cam: [6, BOARD_Y + 1, 25], at: [4, BOARD_Y - 0.5, 0], phone: { cam: [0, BOARD_Y + 1, 33.5], at: [0, BOARD_Y - 9, 0] } },
   market: { cam: [-7, 6.5, -20], at: [2.5, 2, -11], phone: { cam: [-10, 10, -26], at: [0, -3.5, -11] } },
   entrance: { cam: [5, 7, 41], at: [3, 6, 8], phone: { cam: [0, 9, 42], at: [0, -7, 8] } },
 };
@@ -740,12 +741,12 @@ function renderMall() {
   const canBuy = me && !me.assets.some((a) => a.type === 'mallshop');
   $('mall-body').innerHTML = `${places}
     <div class="chips"><button class="chip" data-view="board">🏆 اللوحة</button><button class="chip" data-view="market">🏪 الدكاكين</button><button class="chip" data-view="entrance">🌳 المدخل</button></div>
-    <h3>🏆 أغنى 3 سكان هالأسبوع</h3>
+    <h3>🏆 أغنى ${LEADERS} بالمدينة</h3>
     ${range(3)
       .map((n) => (top[n - 1] ? `<div class="rule"><span>${n}. <bdi>@${esc(top[n - 1].username)}</bdi></span><b>${fmt(top[n - 1].wealth)} ${CURRENCY.emoji}</b></div>` : `<div class="rule"><span>${n}. لسا فاضي</span></div>`))
       .join('')}
-    <p class="muted">اللوحة بتتجدد كل يوم جمعة الساعة 8 المسا. الثروة = مصاريك + سعر كل شي اشتريته.</p>
-    <button class="ghost" id="mall-rich">🏆 شوف أغنى ${LEADERS} هلّق</button>
+    <p class="muted">اللوحة الكبيرة بتتجدد لحالها أول بأول. الثروة = مصاريك + سعر كل شي اشتريته.</p>
+    <button class="ghost" id="mall-rich">🏆 شوف كل الـ${LEADERS}</button>
     <h3>🔑 الشقق</h3>
     <p>${howTo}</p>
     ${flats(MALL)}
@@ -1136,7 +1137,7 @@ if (isAdmin && online) {
     console.error(e);
   }
   if (params.get('mode')) setMode(params.get('mode'));
-  if (PREVIEW) openRich(); // the preview is about the leaderboard: start there
+  if (PREVIEW) openMall('board'); // the preview is about the billboard: start there
   $('loading').classList.add('done');
   window.hartna = { scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
