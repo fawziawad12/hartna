@@ -623,7 +623,7 @@ const MALL_VIEWS = {
 };
 const COMPLEX_VIEW = { cam: [13, 17, 42], at: [2, 12.3, 0], phone: { cam: [11, 18, 56], at: [0, 2.9, 0] } };
 const BAZAAR_VIEWS = {
-  bazaar: { cam: [78, 40, -58], at: [4, 0, 2], phone: { cam: [84, 60, -84], at: [2, -20, 0] } },
+  bazaar: { cam: [84, 62, 116], at: [2, 4, 12], phone: { cam: [84, 84, 150], at: [-4, -22, 14] } },
   'bazaar-in': { cam: [1.2, 3.6, 25], at: [0, 2.6, 13], phone: { cam: [1.2, 4, 26], at: [0, -1.5, 14] } },
 };
 let mallView = 'mall'; // which place the panel is about: a view of the mall, a complex's key, or 'bazaar'
@@ -696,7 +696,7 @@ function renderMall() {
     $('mall-body').innerHTML = `${places}
       <div class="chips"><button class="chip" data-view="bazaar">⛺ من برا</button><button class="chip" data-view="bazaar-in">🚶 من جوّا</button></div>
       <h3>${item.emoji} البسطة · ${fmt(item.price)} ${CURRENCY.emoji}</h3>
-      <p>بسطة باسمك بتجيبلك ${fmt(item.incomePerHour)} ${CURRENCY.emoji} بالساعة، وحدة لكل ساكن. اللي بيشتري أول بياخد أقرب مكان لساحة السوق. السوق ورا مجمّع الياسمين والزيتون، وإله باب من سور المدينة 🚪</p>
+      <p>بسطة باسمك بتجيبلك ${fmt(item.incomePerHour)} ${CURRENCY.emoji} بالساعة، وحدة لكل ساكن. اللي بيشتري أول بياخد أقرب مكان لساحة السوق. السوق على يمين المدينة ورا مجمّع الزيتون، وإله باب من سور المدينة 🚪</p>
       <div class="rule"><span>بسطات مباعة</span><b>${stalls.length} من ${PLACES.length}</b></div>
       ${myStall ? `<p>بسطتك رقم ${myStall} · ${kindOf(myStall)} ✅</p>` : ''}
       ${me && !me.assets.some((a) => a.type === 'stall') ? '<button class="gold" data-buy-mall="stall">اشتري بسطة</button>' : ''}
@@ -1057,7 +1057,6 @@ if (isAdmin && online) {
     console.error(e);
   }
   if (params.get('mode')) setMode(params.get('mode'));
-  if (PREVIEW) openMall('bazaar'); // the preview is about the stall market: start there
   $('loading').classList.add('done');
   window.hartna = { scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
