@@ -76,7 +76,8 @@ export function createMaterials() {
 // outwards, so lot 1 is the best spot; lots 1..100 are the free homes, in join order.
 // market = [{ username, color, type: 'stall' | 'shop' }], oldest first: the shops of people who live in
 // an apartment, and the stalls the stall market (bazaar.js) has no place for. Each takes one place in the souq, the nearest to `marketX` first.
-// flat = { x0, x1, z0, z1 }: ground outside the walls kept free of dunes and palms (the stall market).
+// flat = { x0, x1, z0, z1 }: ground outside the walls kept free of dunes and palms (the stall market);
+// it also opens a small door in the middle of the back wall.
 // reserved = blocks [i, j] kept free of houses (the mall); keep them outside lots 1..100.
 export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [], market = [], marketX = 0, flat = null } = {}) {
   const mainRng = mulberry32(seed);
@@ -521,7 +522,12 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
     const Rw = R + T / 2;
     const gz0 = SOUQ_Z - W / 2 - 1.2;
     const gz1 = SOUQ_Z + W / 2 + 1.2;
-    wall(-Rw, -Rw, Rw, -Rw);
+    if (flat) {
+      wall(-Rw, -Rw, -3.4, -Rw);
+      wall(3.4, -Rw, Rw, -Rw);
+      batch.add('solid', archGeometry(8.4, 9.4, 5, 3.6, T + 0.6), mat(0, 0, -Rw), '#c9a576');
+      for (const x of [-3.4, 3.4]) box('lantern', mat(x, 5, -Rw + 1.7, 0.36, 0.5, 0.36), '#ffbe5c');
+    } else wall(-Rw, -Rw, Rw, -Rw);
     wall(-Rw, Rw, Rw, Rw);
     for (const sx of [-1, 1]) {
       wall(sx * Rw, -Rw, sx * Rw, gz0);
@@ -548,7 +554,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
       const a = r() * Math.PI * 2;
       const d = R + 22 + r() * 60;
       const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
-      if (flat && x > flat.x0 - 4 && x < -R && z > flat.z0 - 4 && z < flat.z1 + 4) continue;
+      if (flat && x > flat.x0 - 4 && x < flat.x1 + 4 && z > flat.z0 - 4 && z < flat.z1 + 4) continue;
       palm(x, z, 6 + r() * 4);
     }
   }
@@ -580,9 +586,9 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
   return { plots, lights, meshes, bulbMat, dispose };
 }
 
-// Walking graph: street intersections, connected to their 4 neighbours. `market` = blocks outside the
-// western gate; the streets around them join the city's through the gate.
-export function buildStreetGraph(market = []) {
+// Walking graph: street intersections, connected to their 4 neighbours. `lanes` = the lanes of the stall
+// market behind the back wall ({ xs, zs }, zs[0] beside the wall), reached through the door at x = 0.
+export function buildStreetGraph(lanes = null) {
   const nodes = [];
   const idx = (a, b) => (a + N + 1) * (2 * N + 2) + (b + N + 1);
   for (let a = -N - 1; a <= N; a++) for (let b = -N - 1; b <= N; b++) nodes.push({ p: new THREE.Vector2((a + 0.5) * S, (b + 0.5) * S), n: [] });
@@ -605,13 +611,17 @@ export function buildStreetGraph(market = []) {
     nodes[a].n.push(b);
     nodes[b].n.push(a);
   };
-  for (const [i, j] of market) {
-    const [x0, x1, z0, z1] = [(i - 0.5) * S, (i + 0.5) * S, (j - 0.5) * S, (j + 0.5) * S];
-    join(at(x0, z0), at(x1, z0));
-    join(at(x0, z1), at(x1, z1));
-    join(at(x0, z0), at(x0, z1));
-    join(at(x1, z0), at(x1, z1));
+  if (lanes) {
+    const { xs, zs } = lanes;
+    xs.forEach((x, a) =>
+      zs.forEach((z, b) => {
+        if (a) join(at(xs[a - 1], z), at(x, z));
+        if (b) join(at(x, zs[b - 1]), at(x, z));
+      }),
+    );
+    const wall = (-N - 0.5) * S; // the street along the wall
+    for (const x of [-S / 2, S / 2]) join(at(0, wall), at(x, wall));
+    join(at(0, wall), at(0, zs[0]));
   }
-  if (market.length) join(at((-N - 0.5) * S, SOUQ_Z), at((-N - 1.5) * S, SOUQ_Z));
   return nodes;
 }

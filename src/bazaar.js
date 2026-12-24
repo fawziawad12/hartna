@@ -1,21 +1,26 @@
 import * as THREE from 'three';
 import { Batch } from './batch.js';
 import { Signs, GOLD, ltr } from './signs.js';
-import { mat, R, S, SOUQ_Z } from './city.js';
+import { mat, R, S } from './city.js';
 import { mulberry32, pick } from './rng.js';
 import { Building, G, shade } from './mall.js';
 
-// The stall market (سوق البسطات): an old popular souq outside the western gate, with a road leading to
-// it: crowded rows, narrow alleys, cloths overhead and odds and ends everywhere. Every stall anybody
+// The stall market (سوق البسطات): an old popular souq under tents, against the middle of the city's back
+// wall, away from the gates. It has a wall of its own with gates, and a small door in the city wall
+// leads into it. Inside: crowded rows, narrow alleys and odds and ends everywhere. Every stall anybody
 // buys stands here, whether they live in a house or an apartment.
-// Its blocks continue the city's grid, so the streets between them are lanes residents walk through.
-export const BAZAAR_BLOCKS = [-5, -6].flatMap((i) => [-1, 0, 1, 2].map((j) => [i, j]));
-const HEART = [-5, 1]; // a little square with the lamp mast and tea tables instead of alleys
-export const BAZAAR_POS = { x: -5.5 * S, z: SOUQ_Z };
-// the flat ground it stands on, with the street around it
-export const BAZAAR_AREA = { x0: -7 * S + 7, x1: -4 * S - 9, z0: -2 * S + 7, z1: 3 * S - 7 };
-const MAST = 14;
-const DETAIL = 95; // from further away the goods, signs and odds and ends are not drawn
+export const BAZAAR_BLOCKS = [0, 1, 2, 3].flatMap((i) => [0, 1].map((j) => [i, j])); // 4 along the wall, 2 deep
+const FRONT = -R - 7; // the lane beside the city wall
+const posOf = ([i, j]) => ({ x: (i - 1.5) * S, z: FRONT - (j + 0.5) * S });
+const HEART = [2, 0]; // a little square with tea tables under the biggest tent instead of alleys
+export const BAZAAR_POS = { x: 0, z: FRONT - S };
+// its lanes; residents walk through them
+export const BAZAAR_LANES = { xs: [-2, -1, 0, 1, 2].map((k) => k * S), zs: [0, 1, 2].map((k) => FRONT - k * S) };
+// the ground inside its wall
+export const BAZAAR_AREA = { x0: -2 * S - 4.5, x1: 2 * S + 4.5, z0: FRONT - 2 * S - 4.5, z1: -R - 2.2 };
+const MAST = 14.5; // the pole of the big tent
+const EAVES = 5.3; // the lowest edge of the tents
+const DETAIL = 80; // from further away the goods, signs and odds and ends are not drawn
 
 // ---- The places ---------------------------------------------------------------
 // The rows of one block, seen from its middle: [x, z, yaw]. Two rows on each long side stand back to
@@ -32,17 +37,18 @@ const SQUARE = [0, 1, 2, 3].flatMap((q) => row(6, 8.95, 0).filter((_, k) => k !=
 }));
 
 // Place n is PLACES[n - 1]; `heaps` are the spots left to odds and ends. Places are taken from the
-// mast outwards, in the order people buy.
+// tea square outwards, in the order people buy.
 export const PLACES = [];
 const heaps = [];
 BAZAAR_BLOCKS.forEach(([i, j], block) => {
   const rng = mulberry32(900 + block);
   const heart = i === HEART[0] && j === HEART[1];
+  const [at, middle] = [posOf([i, j]), posOf(HEART)];
   const turn = !heart && (i + j) % 2 !== 0; // every other block is turned, so the alleys make a maze
   for (const [a, b, yaw] of heart ? SQUARE : ROWS) {
     const [x, z] = turn ? [b, -a] : [a, b];
     const place = { block, x: x + (rng() - 0.5) * 0.12, z: z + (rng() - 0.5) * 0.24, yaw: yaw + (turn ? Math.PI / 2 : 0) + (rng() - 0.5) * 0.14, tall: 0.94 + rng() * 0.16 };
-    place.d = Math.hypot(i * S + x - BAZAAR_POS.x, j * S + z - BAZAAR_POS.z);
+    place.d = Math.hypot(at.x + x - middle.x, at.z + z - middle.z);
     (!heart && rng() < 0.12 ? heaps : PLACES).push(place);
   }
 });
@@ -59,6 +65,29 @@ const ringGeo = new THREE.TorusGeometry(1, 0.34, 5, 9);
 const arc = new THREE.CylinderGeometry(1, 1, 1, 8, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).rotateY(Math.PI / 2);
 const jar = new THREE.LatheGeometry([[0, 0], [0.55, 0], [1, 0.8], [0.8, 1.5], [0.38, 1.9], [0.55, 2.2]].map(([x, y]) => new THREE.Vector2(x, y)), 8);
 
+// one stripe of a tent's side: from the top (0, 1, 0) down a hollow curve to the edge at z = 1, y = 0,
+// and a hanging border below it
+const gores = new Map();
+function gore(k, stripes) {
+  const key = `${k}/${stripes}`;
+  if (!gores.has(key)) {
+    const [a, b] = [(2 * k) / stripes - 1, (2 * (k + 1)) / stripes - 1];
+    const line = [0.02, 0.18, 0.4, 0.68, 1].map((t) => [t, (1 - t) ** 1.6]);
+    line.push([1, -0.13]);
+    const v = [];
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [[t, y], [u, h]] = [line[i], line[i + 1]];
+      v.push(a * t, y, t, a * u, h, u, b * u, h, u, a * t, y, t, b * u, h, u, b * t, y, t);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    g.computeVertexNormals();
+    gores.set(key, g);
+  }
+  return gores.get(key);
+}
+
+const TENTS = ['#a3282a', '#a3282a', '#c98a2b', '#2f8f86', '#8a4b2a', '#b5742a', '#35618e'];
 const FABRIC = ['#c0392b', '#2e86ab', '#e67e22', '#27ae60', '#8e44ad', '#e0a81c', '#b03a5b', '#2f8f86'];
 const CREAM = '#f6ead2';
 const WOOD = ['#7a4b2a', '#6b4226', '#8a5a34'];
@@ -287,11 +316,10 @@ const teaTable = (p) => {
 // stalls is sold.
 class Quarter extends Building {
   constructor(scene, materials, block) {
-    const [i, j] = BAZAAR_BLOCKS[block];
-    super(scene, { ...materials, goods: materials.solid }, { x: i * S, z: j * S }, 3, S);
+    super(scene, materials, posOf(BAZAAR_BLOCKS[block]), EAVES + 3, S);
     this.group.add(this.hit);
     this.block = block;
-    this.at = [i, j];
+    this.at = BAZAAR_BLOCKS[block];
     this.places = PLACES.filter((p) => p.block === block);
     this.details = [];
   }
@@ -307,16 +335,16 @@ class Quarter extends Building {
     const batch = new Batch();
     const signs = new Signs();
     this._ground(batch);
-    if (this.block === 0) this._road(batch);
+    if (this.block === 0) this._border(batch, signs);
     for (const place of this.places) this._stall(batch, signs, place, stalls[place.n - 1]);
     for (const h of heaps) if (h.block === this.block) for (const x of [-0.65, 0.65]) pick(this.rng, PROPS)(this._put(batch, mat(h.x, 0, h.z, 1, 1, 1, 0, h.yaw).multiply(mat(x, 0, this.rng() * 0.4, 1, 1, 1, 0, this.rng() * 0.8 - 0.4))));
     if (this.at[0] === HEART[0] && this.at[1] === HEART[1]) this._square(batch);
     else this._alleys(batch);
-    this._cloths(batch);
-    this._gates(batch, signs);
+    this._tents(batch);
     // goods and odds and ends are small: they throw no shadow and are left out from far away
     const meshes = batch.build(this.materials, { shadows: ['solid', 'gold'] });
     meshes.goods.receiveShadow = true;
+    meshes.cloth.receiveShadow = true;
     this.details = [meshes.goods, signs.build()];
     this.group.add(...Object.values(meshes), this.details[1], this.hit);
   }
@@ -359,24 +387,53 @@ class Quarter extends Building {
     }
   }
 
-  // the ground of the whole market, and the road from the city gate with lamps along it
-  _road(batch) {
+  // the ground of the whole market, the wall around it with its gates, and the sign over the city door
+  _border(batch, signs) {
     const { x0, x1, z0, z1 } = BAZAAR_AREA;
-    const [ox, oz] = [this.group.position.x, this.group.position.z];
-    const box = (x, y, z, w, h, d, c, key = 'solid') => batch.add(key, G.box, mat(x - ox, y, z - oz, w, h, d), c);
-    box((x0 + x1) / 2, -0.32, (z0 + z1) / 2, x1 - x0, 0.7, z1 - z0, '#dcbd8c');
-    const wall = -R - 1; // under the arch of the gate
-    const len = wall - x1;
-    box((wall + x1) / 2, -0.33, SOUQ_Z, len, 0.7, 8.4, '#b08d62');
-    box((wall + x1) / 2, -0.31, SOUQ_Z, len, 0.7, 7, '#e6d3ae');
-    for (let x = x1 + 1.6; x < wall - 3; x += 5.2)
-      for (const s of [-1, 1]) {
-        box(x, 1.5, SOUQ_Z + s * 3.9, 0.14, 3, 0.14, '#3a2e25');
-        box(x, 3.2, SOUQ_Z + s * 3.9, 0.36, 0.48, 0.36, '#ffbe5c', 'lantern');
-        batch.add('solid', G.cone, mat(x - ox, 3.6, SOUQ_Z + s * 3.9 - oz, 0.3, 0.3, 0.3), '#3a2e25');
-        // people sell and unload along the road too
-        pick(this.rng, PROPS)(this._put(batch, mat(x + 2.4 - ox, 0, SOUQ_Z + s * 5.4 - oz, 1, 1, 1, 0, this.rng() * 6)));
+    const O = mat(-this.group.position.x, 0, -this.group.position.z);
+    const put = (yaw, x, z) => this._put(batch, O.clone().multiply(mat(x, 0, z, 1, 1, 1, 0, yaw)));
+    put(0, (x0 + x1) / 2, (z0 + z1) / 2)('solid', G.box, [0, -0.32, 0, x1 - x0, 0.7, z1 - z0], '#dcbd8c');
+    const STONE = '#d2ae7c';
+    // a side of the wall, seen from outside, with an opening where a lane goes out
+    const side = (cx, cz, yaw, len, gate) => {
+      const p = put(yaw, cx, cz);
+      const parts = gate == null ? [[0, len]] : [[(gate - 3.6 - len / 2) / 2, gate - 3.6 + len / 2], [(gate + 3.6 + len / 2) / 2, len / 2 - gate - 3.6]];
+      for (const [x, l] of parts) {
+        p('solid', G.box, [x, 1.7, 0, l, 3.4, 0.9], STONE);
+        p('solid', G.box, [x, 0.35, 0, l, 0.7, 1.15], shade(STONE, 0.8));
+        p('solid', G.box, [x, 2.75, 0.02, l, 0.34, 0.95], '#a3282a');
+        const n = Math.round(l / 1.7);
+        for (let k = 0; k < n; k++) p('solid', G.box, [x - l / 2 + ((k + 0.5) * l) / n, 3.75, 0, 0.9, 0.7, 0.85], shade(STONE, 0.94));
+        // lanterns on the outside
+        const m = Math.max(1, Math.round(l / 8.7));
+        for (let k = 0; k < m; k++) p('lantern', G.box, [x - l / 2 + ((k + 0.5) * l) / m, 2.1, 0.66, 0.3, 0.42, 0.3], '#ffbe5c');
       }
+      if (gate == null) return;
+      for (const s of [-1, 1]) {
+        p('solid', G.box, [gate + s * 3.9, 3.4, 0, 1.5, 6.8, 1.6], shade(STONE, 1.05));
+        p('solid', G.box, [gate + s * 3.9, 6.9, 0, 1.8, 0.35, 1.9], '#2f8f86');
+        p('lantern', G.box, [gate + s * 3.9, 7.5, 0, 0.55, 0.8, 0.55], '#ffbe5c');
+        p('solid', G.cone, [gate + s * 3.9, 8.2, 0, 0.6, 0.6, 0.6], '#3a2e25');
+      }
+      p('solid', G.box, [gate, 5.6, 0, 6.6, 2, 0.7], '#6b4226');
+      for (const y of [4.55, 6.65]) p('gold', G.box, [gate, y, 0, 6.6, 0.16, 0.85], GOLD);
+      for (const s of [-1, 1]) signs.add('سوق البسطات', O.clone().multiply(mat(cx, 0, cz, 1, 1, 1, 0, yaw)).multiply(mat(gate, 5.6, s * 0.38, 1, 1, 1, 0, s < 0 ? Math.PI : 0)), 6.2, 1.55, '#1d4f4a', '#ffc94d');
+    };
+    const depth = z1 - z0;
+    const cz = (z0 + z1) / 2;
+    const lane = BAZAAR_LANES.zs[1] - cz; // the lane between the two rows of blocks goes out on both ends
+    side(0, z0, Math.PI, x1 - x0, 0);
+    side(x1, cz, Math.PI / 2, depth, -lane);
+    side(x0, cz, -Math.PI / 2, depth, lane);
+    for (const x of [x0, x1]) {
+      const p = put(0, x, z0);
+      p('solid', G.cyl, [0, 2.6, 0, 1.7, 5.2, 1.7], shade(STONE, 0.97));
+      p('solid', G.cyl, [0, 5.3, 0, 1.95, 0.4, 1.95], '#2f8f86');
+      p('solid', G.cone, [0, 6.6, 0, 1.9, 2.4, 1.9], '#a3282a');
+      p('gold', G.sphere, [0, 7.9, 0, 0.2, 0.2, 0.2], GOLD);
+    }
+    // over the door, on the side of the city
+    signs.add('سوق البسطات', O.clone().multiply(mat(0, 7.3, -R + 0.35)), 6.4, 1.6, '#1d4f4a', '#ffc94d');
   }
 
   // things standing about in the two alleys
@@ -390,76 +447,47 @@ class Quarter extends Building {
       }
   }
 
-  // the little square: the lamp mast with strings of lights and flags, and people's tea tables
+  // the little square: people's tea tables around the pole of the big tent
   _square(batch) {
     batch.add('goods', G.oct, mat(0, 0.09, 0, 6.6, 0.06, 6.6, 0, Math.PI / 8), '#c98f62');
     batch.add('goods', G.oct, mat(0, 0.11, 0, 5.9, 0.06, 5.9, 0, Math.PI / 8), '#f0e4cc');
     batch.add('solid', G.oct, mat(0, 0.35, 0, 1.2, 0.7, 1.2, 0, Math.PI / 8), '#e4cfa6');
-    batch.add('solid', G.cyl, mat(0, MAST / 2, 0, 0.2, MAST, 0.2), '#5a3820');
-    batch.add('gold', G.sphere, mat(0, MAST + 0.2, 0, 0.4, 0.4, 0.4), GOLD);
-    for (const [y, s] of [[MAST - 1.3, 1.1], [MAST - 2.9, 0.8]]) {
-      batch.add('gold', G.cone, mat(0, y + s * 0.95, 0, s * 0.8, s * 0.6, s * 0.8), GOLD);
-      batch.add('lantern', G.oct, mat(0, y, 0, s * 0.62, s * 1.3, s * 0.62), '#8a5a24');
-    }
+    for (const a of [0, 1, 2, 3]) batch.add('lantern', G.oct, mat(Math.cos(a * 1.57) * 0.75, 4.6, Math.sin(a * 1.57) * 0.75, 0.3, 0.7, 0.3), '#c98a3c');
     for (let k = 0; k < 7; k++) teaTable(this._put(batch, mat(Math.cos(k * 0.9) * 4.2, 0.12, Math.sin(k * 0.9) * 4.2, 1, 1, 1, 0, k)));
-    const bulbs = ['#ffd27a', '#ff8f6b', '#ffe8a8', '#9fe0ff'];
-    const top = new THREE.Vector3(0, MAST - 0.4, 0);
-    // the ends stand on the corners of the blocks around, beside the lanes
-    for (const [x, z] of [[-10, -36], [10, -36], [-36, -36], [-36, -10], [-36, 10], [-36, 36], [-10, 36], [10, 36]]) {
-      const end = new THREE.Vector3(x, 5.6, z);
-      batch.add('solid', cyl, mat(x, 2.8, z, 0.09, 5.6, 0.09), '#5a3820');
-      const n = Math.round(end.length() / 1.4);
-      for (let k = 1; k < n; k++) {
-        const v = top.clone().lerp(end, k / n);
-        v.y -= Math.sin((k / n) * Math.PI) * 2;
-        if (k % 2) batch.add('lantern', lump, mat(v.x, v.y, v.z, 0.12, 0.12, 0.12), shade(bulbs[(k >> 1) % 4], 0.45));
-        else batch.add('goods', G.cone, mat(v.x, v.y - 0.2, v.z, 0.2, 0.5, 0.03, Math.PI, Math.atan2(z, -x)), FABRIC[(k >> 1) % FABRIC.length]);
-      }
-    }
   }
 
-  // cloths hung over the lanes that run inside the market, with a lantern under some of them
-  _cloths(batch) {
-    const [i, j] = this.at;
-    const inside = (a, b) => BAZAAR_BLOCKS.some(([x, y]) => x === a && y === b);
-    const lanes = [];
-    if (inside(i + 1, j)) lanes.push((t) => mat(S / 2, 0, t, 1, 1, 1));
-    if (inside(i, j + 1)) lanes.push((t) => mat(t, 0, S / 2, 1, 1, 1, 0, Math.PI / 2));
-    for (const lane of lanes)
-      for (let t = -7.6; t < 9; t += 3.9 + this.rng() * 1.2) {
-        const p = this._put(batch, lane(t));
-        const [y, w, c] = [4.1 + this.rng() * 0.7, 1.5 + this.rng() * 0.9, pick(this.rng, FABRIC)];
-        for (const x of [-3.3, 3.3]) p('solid', G.box, [x, y / 2, 0, 0.1, y, 0.1], WOOD[1]);
-        // the cloth sags: two slopes that meet in the middle
-        for (const s of [-1, 1]) p('solid', G.box, [s * 1.65, y - 0.28, 0, 3.4, 0.04, w, 0, 0, s * 0.17], c);
-        for (const s of [-1, 1]) p('solid', G.box, [s * 1.65, y - 0.275, 0, 3.4, 0.045, w * 0.3, 0, 0, s * 0.17], CREAM);
-        if (this.rng() < 0.6) p('lantern', G.box, [0, y - 0.95, 0, 0.26, 0.38, 0.26], '#c98a3c'), p('gold', cone, [0, y - 0.66, 0, 0.22, 0.2, 0.22], GOLD);
+  // the tents over everything: four on a block, one big one over the square
+  _tents(batch) {
+    const heart = this.at[0] === HEART[0] && this.at[1] === HEART[1];
+    const half = heart ? S / 2 : S / 4;
+    for (const x of heart ? [0] : [-half, half])
+      for (const z of heart ? [0] : [-half, half]) {
+        const peak = heart ? MAST - EAVES : 3.6 + this.rng() * 1.5;
+        const color = heart ? '#a3282a' : pick(this.rng, TENTS);
+        const p = this._put(batch, mat(x, 0, z));
+        const [w, stripes] = [half - 0.12, heart ? 12 : 6];
+        for (let q = 0; q < 4; q++)
+          for (let k = 0; k < stripes; k++) p('cloth', gore(k, stripes), [0, EAVES, 0, w, peak, w, 0, (q * Math.PI) / 2], k % 2 ? CREAM : color);
+        // the pole, a gold ball and a little flag on top
+        const top = EAVES + peak;
+        p('solid', cyl, [0, top / 2, 0, heart ? 0.2 : 0.11, top, heart ? 0.2 : 0.11], '#5a3820');
+        p('gold', G.cyl, [0, top + 0.7, 0, 0.05, 1.5, 0.05], GOLD);
+        p('gold', lump, [0, top + 0.1, 0, 0.25, 0.25, 0.25], GOLD);
+        p('solid', G.box, [0.55, top + 1.2, 0, 1, 0.5, 0.05], color);
+        // poles under the corners, lanterns under the eaves
+        for (const [cx, cz] of [[-w, -w], [w, -w], [-w, w], [w, w]]) p('solid', G.box, [cx, EAVES / 2, cz, 0.12, EAVES, 0.12], WOOD[1]);
+        if (!heart) for (const s of [-1, 1]) p('lantern', G.box, [s * 2.6, EAVES - 0.6, 0, 0.28, 0.42, 0.28], '#c98a3c'), p('solid', G.box, [s * 2.6, EAVES + 0.4, 0, 0.03, 1.6, 0.03], '#3a2e25');
       }
-  }
-
-  // the gates where the lanes come in from the city, the name on both faces
-  _gates(batch, signs) {
-    for (const [i, j, x, z, yaw] of GATES) {
-      if (i !== this.at[0] || j !== this.at[1]) continue;
-      const F = mat(x, 0, z, 1, 1, 1, 0, yaw);
-      const p = this._put(batch, F);
-      for (const s of [-1, 1]) {
-        p('solid', G.box, [s * 3.1, 2.9, 0, 0.45, 5.8, 0.45], '#6b4226');
-        p('solid', G.box, [s * 3.1, 0.4, 0, 0.7, 0.8, 0.85], '#e4cfa6');
-        p('lantern', G.box, [s * 3.1, 6.15, 0, 0.4, 0.55, 0.4], '#ffbe5c');
-        p('solid', G.cone, [s * 3.1, 6.6, 0, 0.4, 0.4, 0.4], '#3a2e25');
-      }
-      p('solid', G.box, [0, 5, 0, 6.6, 1.7, 0.3], '#6b4226');
-      for (const y of [4.1, 5.9]) p('gold', G.box, [0, y, 0, 6.8, 0.14, 0.42], GOLD);
-      for (const s of [-1, 1]) signs.add('سوق البسطات', F.clone().multiply(mat(0, 5, s * 0.17, 1, 1, 1, 0, s < 0 ? Math.PI : 0)), 5.8, 1.45, '#1d4f4a', '#ffc94d');
-    }
   }
 }
-// [block i, j, x, z from its middle, yaw]: the first one faces the city gate
-const GATES = [[-5, 0, 10.6, 13, Math.PI / 2], [-6, 0, -10.6, 13, Math.PI / 2], [-6, -1, 13, -10.6, 0], [-6, 2, 13, 10.6, 0]];
 
 export class Bazaar {
   constructor(scene, materials) {
+    // the cloth is seen from below too, and lets some light through
+    const cloth = materials.solid.clone();
+    cloth.side = THREE.DoubleSide;
+    cloth.emissive.set('#2a1c10');
+    materials = { ...materials, goods: materials.solid, cloth };
     this.quarters = BAZAAR_BLOCKS.map((_, block) => new Quarter(scene, materials, block));
     this.stalls = [];
   }

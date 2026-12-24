@@ -119,7 +119,7 @@ export function moneyNow(resident, now = Date.now()) {
 
 // ---- The shop --------------------------------------------------------------
 export const SHOP = [
-  { key: 'stall', emoji: '🛒', ar: 'بسطة', desc: 'بسطة باسمك بسوق البسطات برا باب المدينة، سواء ساكن ببيت أو بشقة', price: 500, incomePerHour: 4, once: true },
+  { key: 'stall', emoji: '🛒', ar: 'بسطة', desc: 'بسطة باسمك بسوق البسطات اللي ورا المجمّعات، سواء ساكن ببيت أو بشقة', price: 500, incomePerHour: 4, once: true },
   { key: 'shop', emoji: '🏪', ar: 'دكان', desc: 'دكان جنب بيتك واسمك فوقه، أو بالسوق جنب المجمع إذا إنت ساكن بشقة. دخله أكبر من البسطة', price: 3000, incomePerHour: 15, once: true },
   { key: 'floor', emoji: '🧱', ar: 'كبّر بيتك (طابق زيادة)', desc: 'بيتك بيعلى طابق (للي عنده بيت)', price: 8000, incomePerHour: 0, once: true },
   { key: 'house', emoji: '🏠', ar: 'بيت تاني', desc: 'بيت زيادة باسمك، بيتأجّر لحاله وبيجيبلك أجار', price: 12000, incomePerHour: 4 },
