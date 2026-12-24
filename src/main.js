@@ -1008,7 +1008,7 @@ function renderLogin(el) {
     <p>ابعتلنا كلمة <b>«${DM_WORD}»</b>، ومنرد عليك برابط حسابك بأقرب وقت.</p>
     <p class="muted">ما بدك تكتب اسمك، منعرفك من الرسالة.</p>
     <details><summary>🔑 عندي كلمة سر</summary>
-      <input id="acct-user" placeholder="اسمك أو إيميلك" autocomplete="username" dir="auto" />
+      <input id="acct-user" placeholder="اسمك أو إيميلك أو اسم الدخول" autocomplete="username" dir="auto" />
       <input id="acct-pw" type="password" placeholder="كلمة سر الموقع (مش الإنستغرام)" autocomplete="current-password" dir="auto" />
       <button class="gold" id="acct-login">ادخل</button></details>
     <details><summary>💬 بدي أدخل بتعليق بدل الرسالة</summary>
@@ -1126,24 +1126,6 @@ function formError(msg, id) {
   for (const k of ['me-email', 'me-pw', 'me-pw2']) $(k)?.classList.toggle('wrong', !!msg && k === id);
   if (msg) $('me-error').scrollIntoView({ block: 'nearest' });
 }
-// The same check as set_login in the database, but it says what is missing. Returns null when the email can't be right.
-function typedEmail() {
-  // phone keyboards add spaces, invisible direction marks and a full stop at the end
-  const email = $('me-email').value.replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\.+$/, '');
-  $('me-email').value = email;
-  const why = !email
-    ? null
-    : !email.includes('@')
-      ? 'الإيميل ناقصه @'
-      : !/^[^@]+@[^@]+$/.test(email)
-        ? 'الإيميل مش مزبوط'
-        : !/@[^@]+\.[^@.]{2,}$/.test(email)
-          ? 'الإيميل ناقص من آخره، لازم يكون زي ali@gmail.com'
-          : null;
-  if (!why) return email;
-  formError(`${why}. صلّحه، أو امسحه واحفظ كلمة السر لحالها.`, 'me-email');
-  return null;
-}
 function newPassword() {
   const password = $('me-pw').value;
   if (password.length < 6) formError('كلمة السر لازم تكون 6 حروف أو أكثر', 'me-pw');
@@ -1185,7 +1167,7 @@ function goToCity() {
 function renderFirstLogin(el) {
   el.innerHTML = `<p>أهلاً فيك <b><bdi>@${esc(me.username)}</bdi></b> 🎉</p>
     <p class="muted">حط كلمة سر عشان تدخل من أي جهاز.</p>
-    <label>الإيميل (اختياري) <input id="me-email" type="email" maxlength="254" autocomplete="email" dir="ltr" value="${esc(me.email || '')}" /></label>
+    <label>إيميلك، أو أي اسم بدك تدخل فيه (اختياري) <input id="me-email" maxlength="254" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="auto" value="${esc(me.email || '')}" /></label>
     ${PASSWORD}
     <button class="gold" id="me-pw-save">حفظ</button>
     <button class="ghost" id="me-city">بعدين، خدني عالمدينة</button>
@@ -1195,8 +1177,8 @@ function renderFirstLogin(el) {
   $('me-city').onclick = goToCity;
   $('me-pw-save').onclick = async () => {
     formError(null);
-    const email = typedEmail();
-    const password = email != null && newPassword();
+    const email = $('me-email').value;
+    const password = newPassword();
     if (!password) return;
     $('me-pw-save').disabled = true;
     $('me-pw-save').textContent = 'عم نحفظ…';
@@ -1205,12 +1187,12 @@ function renderFirstLogin(el) {
     } catch (e) {
       $('me-pw-save').disabled = false;
       $('me-pw-save').textContent = 'حفظ';
-      const about = { 'bad email': 'me-email', 'email taken': 'me-email', 'password too short': 'me-pw' }[e.raw];
+      const about = { 'name too long': 'me-email', 'email taken': 'me-email', 'password too short': 'me-pw' }[e.raw];
       return formError(e.raw === 'not logged in' ? 'هالصفحة طلعت من حسابك لأنك فتحته بمكان ثاني. ارجع افتح الرابط من الرسالة.' : `ما انحفظ: ${e.message}`, about);
     }
     el.innerHTML = `<p class="ok">✓ انحفظت كلمة السر</p>
-      ${me.email ? `<p class="ok">✓ انحفظ إيميلك <bdi>${esc(me.email)}</bdi></p>` : ''}
-      <p class="muted">المرة الجاي بتدخل باسمك${me.email ? ' أو إيميلك' : ''} مع كلمة السر.</p>
+      ${me.email ? `<p class="ok">✓ انحفظ اسم الدخول <bdi>${esc(me.email)}</bdi></p>` : ''}
+      <p class="muted">المرة الجاي بتدخل باسمك بالإنستغرام${me.email ? ' أو باسم الدخول' : ''} مع كلمة السر.</p>
       <button class="gold" id="me-city">🏙️ روح عالمدينة وشوفها</button>
       ${OUTSIDE}`;
     $('me-city').onclick = goToCity;
