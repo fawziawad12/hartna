@@ -7,14 +7,14 @@ const ua = navigator.userAgent;
 const android = /Android/i.test(ua);
 const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 const inInstagram = /Instagram/i.test(ua);
-const inApp = inInstagram || /FBAN|FBAV|FB_IAB|Barcelona|musical_ly|BytedanceWebview|TikTok|Snapchat/i.test(ua) || (android && /; wv\)/.test(ua));
+export const inApp = inInstagram || /FBAN|FBAV|FB_IAB|Barcelona|musical_ly|BytedanceWebview|TikTok|Snapchat/i.test(ua) || (android && /; wv\)/.test(ua));
 const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 const shareIcon = '<svg class="share" viewBox="0 0 24 24" aria-label="مشاركة"><path d="M12 15V3m-4 4 4-4 4 4M8 10H6v11h12V10h-2"/></svg>';
 
 // Leaves the in-app browser. None of these addresses reports back, so the menu step is always written under the button.
-function openInBrowser() {
-  const url = `${location.origin}${location.pathname}?app=1`;
+export function openInBrowser(query = 'app=1') {
+  const url = `${location.origin}${location.pathname}?${query}`;
   if (android) {
     const intent = (pkg) => `intent://${url.replace(/^https?:\/\//, '')}#Intent;scheme=https;action=android.intent.action.VIEW;${pkg}end`;
     location.href = intent('package=com.android.chrome;');
@@ -70,7 +70,7 @@ export function setupInstall({ closePanels, openAccount, account, autoOpen }) {
     else if (android) html = steps(['اضغط <b>⋮</b> فوق', '«إضافة إلى الشاشة الرئيسية»<small>Add to Home screen</small>']);
     else html = steps(iphoneSteps());
     $('app-body').innerHTML = loginNote(account()) + html;
-    if ($('app-go')) $('app-go').onclick = inApp ? openInBrowser : install;
+    if ($('app-go')) $('app-go').onclick = inApp ? () => openInBrowser() : install;
     if ($('app-pw')) $('app-pw').onclick = openAccount;
   };
   const open = () => {
