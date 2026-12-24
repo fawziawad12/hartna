@@ -8,9 +8,7 @@ const ERRORS = {
   'already owned': 'هاد عندك أصلاً',
   'you need a house first': 'لازم يكون عندك بيت أول',
   'you need a home first': 'لازم يكون عندك بيت أو شقة أول',
-  'not your house': 'هاد مش بيتك',
-  'not for sale': 'هاد البيت مش معروض للبيع',
-  'already yours': 'هاد بيتك أصلاً',
+  'price changed': 'السعر تغيّر، حدّث الصفحة وجرّب كمان مرة',
   'buy it first': 'لازم تشتريه أول',
   'bad username': 'اسم المستخدم مش مزبوط',
   'not admin': 'كلمة سر الأدمن غلط',
@@ -18,6 +16,8 @@ const ERRORS = {
   'mall is full': 'المجمع مليان، ما ضل شقق فاضية',
   'unknown item': 'هاد الغرض مش موجود',
   'name too long': 'الاسم طويل كتير',
+  'bad email': 'الإيميل مش مزبوط',
+  'email taken': 'هالإيميل مستعمل بحساب ثاني',
   'password too short': 'كلمة السر لازم تكون 6 حروف أو أكثر',
 };
 

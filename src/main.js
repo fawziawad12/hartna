@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildCity, buildStreetGraph, createMaterials, R, SOUQ_Z } from './city.js';
 import { Minaret } from './minaret.js';
 import { Residents } from './residents.js';
+import { Wardrobe } from './wardrobe.js';
 import { createSky } from './sky.js';
 import { Cinematic } from './cinematic.js';
 import { makeLabel } from './labels.js';
@@ -16,12 +17,12 @@ import { Live } from './live.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW } from './config.js';
-import { setupInstall } from './install.js';
+import { keepInstalledCopyFresh, inApp, openInBrowser } from './browser.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { ltr } from './signs.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
-import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents, rankByWealth, LEADERS } from './economy.js';
+import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, EARN_RULES, EXPENSE_RULES, fmt, moneyNow, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -105,7 +106,7 @@ let mode = 'orbit';
 let followed = null;
 const lookNow = new THREE.Vector3(0, 10, 0);
 
-const closePanels = (except) => ['shop', 'acct', 'mall', 'rich', 'app'].forEach((id) => id !== except && $(id).classList.remove('show'));
+const closePanels = (except) => ['shop', 'acct', 'mall', 'rich'].forEach((id) => id !== except && $(id).classList.remove('show'));
 
 function setMode(m) {
   const wasTour = mode === 'cinema';
@@ -114,6 +115,7 @@ function setMode(m) {
   controls.enabled = m === 'orbit';
   document.body.classList.toggle('touring', m === 'cinema');
   document.body.classList.toggle('walking', m === 'walk');
+  if (document.body.classList.toggle('showing', m === 'show') === false) for (const w of residents.list) w.body.group.visible = true;
   if (m === 'cinema') {
     // the tour needs the whole screen: close the panels that were open
     closePanels();
@@ -426,13 +428,16 @@ $('search').addEventListener('change', (e) => {
 });
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
+  if (wardrobe.isOpen) return e.key === 'Escape' ? $('wardrobe').querySelector('.w-close').click() : undefined;
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') {
     const recording = document.body.classList.contains('clean');
     document.body.classList.remove('clean');
     closePanels();
+    if (mode === 'show') openClothes();
     if (mode === 'walk' && !recording) setMode('orbit');
   }
+  if (mode === 'show') return;
   if (mode === 'walk' && k !== 'h') return; // the letters move the character
   if (k === 'h') toggleUI();
   if (k === 'n') toggleNight();
@@ -449,10 +454,6 @@ $('shop-items').innerHTML = SHOP.map(
 ).join('');
 $('shop-earn').innerHTML = EARN_RULES.map((r) => `<div class="rule"><span>${r.emoji} ${r.ar}${r.note ? `<small> (${r.note})</small>` : ''}</span><b>+${fmt(r.amount)} ${CURRENCY.emoji}${r.perHour ? ' بالساعة' : ''}</b>${r.live ? '' : '<i>قريباً</i>'}</div>`).join('');
 $('shop-spend').innerHTML = EXPENSE_RULES.map((r) => `<div class="rule spend"><span>${r.emoji} ${r.ar}<small> (${r.note})</small></span><b>−${fmt(r.amount)} ${CURRENCY.emoji} باليوم</b></div>`).join('');
-$('shop-clothes').innerHTML = OUTFITS.map(
-  (o) => `<div class="item"><div class="ic swatch" style="background:${o.cloth}"></div><div class="tx"><b>${o.ar}</b>${o.price ? '' : '<span>اللبس الموحّد لكل الساكنين</span>'}</div><div class="pr">${o.price ? fmt(o.price) + ' ' + CURRENCY.emoji : 'مجاني'}</div><button class="gold sm" data-buy-outfit="${o.key}" hidden>اشتري</button></div>`,
-).join('');
-$('shop-market').innerHTML = MARKET_RULES.map((m) => `<div class="item"><div class="ic">${m.emoji}</div><div class="tx"><b>${m.ar}</b><span>${m.desc}</span></div></div>`).join('') + '<h3>🏷️ بيوت معروضة</h3><div id="market-list"></div>';
 // ---- Sound: starts on the first tap anywhere (browsers need a tap), the 🔊 button mutes it ----------------
 const audio = new CityAudio();
 const setSoundIcon = (on) => ($('btn-sound').firstChild.textContent = on ? '🔊' : '🔇');
@@ -478,6 +479,52 @@ $('btn-shop').onclick = () => {
   $('shop').classList.toggle('show');
 };
 $('shop-close').onclick = () => $('shop').classList.remove('show');
+
+// ---- The fitting room: everybody can try everything on, residents can buy it ----------------------------------
+let trying = null; // { username, outfit }: seen in the city before it is bought, only on this screen
+let showAngle = 0; // the camera goes slowly around them
+const inCity = (username) => residents.list.find((x) => x.data.username === username);
+const PLAYER = PREVIEW ? 'fawzi_fmd' : null; // the preview has no login
+const wardrobe = new Wardrobe($('wardrobe'), {
+  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit), money: myMoney() },
+  save: (look, price) => act('dress', { p_outfit: outfitName(look), p_pay: price }, price ? 'مبروك اللبس الجديد 👕' : 'لبست ✅'),
+  login: () => {
+    closePanels('acct');
+    $('acct').classList.add('show');
+  },
+  // go around them in the city with what they have on now
+  onShow: (look) => {
+    const username = me?.username || PLAYER;
+    const w = inCity(username);
+    if (!w) return;
+    trying = { username, outfit: outfitName(look) };
+    followed = residents.replace(w, { ...w.data, outfit: trying.outfit });
+    placeOwnerLabels();
+    showAngle = 0.5;
+    setMode('show');
+  },
+  onClose: () => {
+    const w = trying && inCity(trying.username);
+    trying = null;
+    if (w && me) residents.replace(w, { ...w.data, outfit: me.outfit });
+    if (w) placeOwnerLabels();
+  },
+});
+function openClothes() {
+  const username = me?.username || PLAYER;
+  const w = inCity(username);
+  closePanels();
+  if (mode === 'show') {
+    // closing the fitting room then leaves us above this place, not on the ground
+    const { x, z } = followed.pos;
+    lookNow.set(x, 4, z);
+    camera.position.set(x + 30, 32, z + 36);
+    setMode('orbit');
+  }
+  // a guest dresses somebody without a name
+  wardrobe.open({ skin: (w || residents.list[0])?.skin, look: lookOf(trying?.outfit || me?.outfit || w?.data.outfit), username: w ? username : null });
+}
+$('shop-try').onclick = $('exit-show').onclick = openClothes;
 
 // ---- Loop -----------------------------------------------------------------------------------------
 const clock = new THREE.Clock();
@@ -512,8 +559,17 @@ function frame() {
     camera.position.lerp(camGoal, Math.min(1, dt * 2.2));
     lookNow.lerp(new THREE.Vector3(p.x, 1.6, p.z), Math.min(1, dt * 4));
     camera.lookAt(lookNow);
+  } else if (mode === 'show' && followed) {
+    showAngle += dt * 0.3;
+    const p = followed.pos;
+    const a = Math.atan2(followed.dir.x, followed.dir.z) + showAngle;
+    const far = camera.aspect < 1 ? 5.2 : 5.8;
+    camera.position.set(p.x + Math.sin(a) * far, 2, p.z + Math.cos(a) * far);
+    camera.lookAt(lookNow.set(p.x, 1.35, p.z));
+    // nobody walks through the picture
+    for (const w of residents.list) w.body.group.visible = w === followed || camera.position.distanceTo(w.pos) > 4.5;
   }
-  composer.render();
+  if (!wardrobe.isOpen) composer.render(); // the fitting room covers the city
   requestAnimationFrame(frame);
 }
 
@@ -639,6 +695,7 @@ function buildTheCity(list, hasMall) {
 function syncResidents(list) {
   const byName = new Map(residents.list.map((w) => [w.data.username, w]));
   for (const r of list) {
+    if (trying?.username === r.username) r.outfit = trying.outfit;
     const w = byName.get(r.username);
     if (!w) residents.add(r);
     else if (w.data.outfit !== r.outfit) {
@@ -672,7 +729,6 @@ async function refreshCity() {
   cityList = list;
   updateStats(data);
   audio.setPopulation(residents.list.length);
-  renderMarket();
   renderRich();
   refreshCard();
 }
@@ -865,9 +921,46 @@ const toast = (msg, bad) => {
 };
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-async function act(fn, args, okMsg) {
+// Personal login link that we send by DM (#in=…). It works once, so it waits for a tap:
+// a link preview, or opening the page and closing it, must not use it up.
+// (?in=… is the same link after that tap, handed over from Instagram's browser to the phone's own: it logs in at once.)
+const LINK = /^[0-9a-f]{32}$/;
+const handedOver = !inApp && LINK.test(params.get('in') || '');
+let linkKey = [location.hash.replace('#in=', ''), params.get('in')].find((k) => LINK.test(k || '')) || null;
+const dropLink = () => {
+  linkKey = null;
+  const q = new URLSearchParams(location.search);
+  q.delete('in');
+  history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : ''));
+};
+async function useLink() {
+  document.querySelectorAll('#acct-body button').forEach((b) => (b.disabled = true));
+  try {
+    const r = await rpc('login_link', { p_key: linkKey });
+    dropLink();
+    if (r.status !== 'ok') {
+      toast('هالرابط خلص أو انفتح قبل، ابعتلنا رسالة بالإنستغرام ومنعطيك غيره', true);
+      return renderAccount();
+    }
+    token = r.token;
+    store.set('hartna_token', token);
+    setPending(null);
+    toast(`أهلاً فيك @${r.username} 🎉`);
+    firstLogin = true;
+    await loadMe();
+    refreshCity();
+  } catch (e) {
+    toast(e.message, true);
+    renderAccount();
+  }
+}
+
+const DM_WORD = 'دخول';
+
+async function act(fn, args, okMsg, onOk) {
   try {
     me = await rpc(fn, { p_token: token, ...args });
+    onOk?.();
     if (okMsg) toast(okMsg);
     renderAccount();
     renderShopButtons();
@@ -902,6 +995,7 @@ async function loadMe() {
       }
     }
   }
+  if (me && linkKey) dropLink(); // already logged in: keep the link for another browser
   renderAccount();
   renderShopButtons();
 }
@@ -910,10 +1004,54 @@ const SHOP_LABEL = (type, ref) => {
   if (type === 'home') return '🏠 بيت هدية';
   if (type === 'apartment') return `🔑 شقة ${ref} ب${complexOf(ref)?.ar || 'المجمع'}`;
   if (type === 'mallshop') return `🏬 محل ${ref} بالمجمع`;
-  if (type === 'outfit') return `👕 ${OUTFITS.find((o) => o.key === ref)?.ar || ref}`;
+  if (type === 'outfit') return `👕 ${CLOTHES.find((c) => c.key === ref)?.ar || ref}`;
   const i = SHOP.find((x) => x.key === type);
   return i ? `${i.emoji} ${i.ar}` : type;
 };
+
+async function passwordLogin() {
+  try {
+    const r = await rpc('login_password', { p_username: $('acct-user').value, p_password: $('acct-pw').value });
+    if (r.status === 'locked') return toast('جرّبت كتير، استنّى ربع ساعة وجرّب كمان مرة', true);
+    if (r.status !== 'ok') return toast('الاسم أو كلمة السر غلط', true);
+    token = r.token;
+    store.set('hartna_token', token);
+    setPending(null);
+    toast('أهلاً فيك من جديد 🎉');
+    await loadMe();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function askCode() {
+  try {
+    const r = await rpc('request_code', { p_username: 'guest' }); // whoever comments it is the one who gets in (claimed_by)
+    setPending({ username: 'guest', code: r.code, secret: r.secret });
+    renderAccount();
+    pollLogin();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+// Nobody types a name: the account that messages us, or comments, is the one that gets the link.
+function renderLogin(el) {
+  el.innerHTML = `<a class="gold dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(DM_WORD)}">📩 ادخل بالإنستغرام</a>
+    <p>ابعتلنا كلمة <b>«${DM_WORD}»</b>، ومنرد عليك برابط حسابك بأقرب وقت.</p>
+    <p class="muted">ما بدك تكتب اسمك، منعرفك من الرسالة.</p>
+    <details><summary>🔑 عندي كلمة سر</summary>
+      <input id="acct-user" placeholder="اسمك أو إيميلك" autocomplete="username" dir="auto" />
+      <input id="acct-pw" type="password" placeholder="كلمة سر الموقع (مش الإنستغرام)" autocomplete="current-password" dir="auto" />
+      <button class="gold" id="acct-login">ادخل</button></details>
+    <details><summary>💬 بدي أدخل بتعليق بدل الرسالة</summary>
+      <p class="muted">بنعطيك كود، بتعلّقه على أي بوست عنا.</p>
+      <button class="ghost" id="acct-go">جيب الكود</button></details>`;
+  // if Instagram opens the chat without the word already written, it can be pasted
+  $('acct-dm').onclick = () => void navigator.clipboard?.writeText(DM_WORD).catch(() => {});
+  $('acct-login').onclick = passwordLogin;
+  $('acct-go').onclick = askCode;
+}
 
 function renderAccount() {
   const el = $('acct-body');
@@ -922,11 +1060,26 @@ function renderAccount() {
     return;
   }
   if (!me) {
+    if (linkKey) {
+      el.innerHTML = `<p>أهلاً فيك! حسابك جاهز 🎉</p>
+        ${inApp ? '<p>وين بتحب تفتح المدينة؟</p>' : ''}
+        <button class="gold" id="acct-link">${inApp ? 'كمّل هون' : 'ادخل لحسابي'}</button>
+        ${inApp ? '<button class="ghost" id="acct-link-out">🌐 افتح بمتصفح جوالي</button><p class="muted" id="acct-link-help" hidden>ما فتح؟ اضغط <b>•••</b> فوق، واختار «فتح في متصفح خارجي».</p>' : ''}`;
+      $('acct-link').onclick = useLink;
+      // carry the unused link over to the phone's own browser, which then logs in by itself. Not every phone lets us out
+      // (nothing reports back), and then Instagram's own menu opens this same page, link included.
+      if (inApp)
+        $('acct-link-out').onclick = () => {
+          openInBrowser(`in=${linkKey}`);
+          setTimeout(() => $('acct-link-help') && ($('acct-link-help').hidden = false), 1500);
+        };
+      return;
+    }
     if (pendingLogin) {
       el.innerHTML = `<p>علّق هالكود على أي بوست بحساب <b>@${esc(cityInstagram())}</b>:</p>
         <div class="code">${esc(pendingLogin.code)}</div>
-        <p>✅ أول ما يصير حسابك جاهز، <b>منرد على تعليقك بالإنستغرام</b>.</p>
-        <p>بعدها افتح الموقع من <b>نفس المتصفح</b>، شيّك على حسابك، وحط كلمة سر عشان تقدر تفوت أي وقت.</p>
+        <p>✅ أول ما يصير حسابك جاهز، <b>منبعتلك رابط الدخول عالخاص بالإنستغرام</b>.</p>
+        <p>ما لقيته؟ شوف <b>طلبات المراسلة</b> عندك.</p>
         <p class="muted">الكود صالح 3 أيام.</p>
         <button class="ghost" id="acct-cancel">إلغاء</button>`;
       $('acct-cancel').onclick = () => {
@@ -935,105 +1088,105 @@ function renderAccount() {
       };
       return;
     }
-    el.innerHTML = `<p>اكتب اسمك بالإنستغرام:</p>
-      <input id="acct-user" placeholder="@username" autocomplete="off" dir="ltr" />
-      <button class="gold" id="acct-go">جيب الكود</button>
-      <p class="muted">أول مرة؟ بنعطيك كود، بتعلّقه على بوست، وخلص.</p>
-      <h3>🔑 عندك كلمة سر؟</h3>
-      <input id="acct-pw" type="password" placeholder="كلمة السر" autocomplete="current-password" dir="ltr" />
-      <button class="ghost" id="acct-login">ادخل</button>`;
-    $('acct-login').onclick = async () => {
-      try {
-        const r = await rpc('login_password', { p_username: $('acct-user').value, p_password: $('acct-pw').value });
-        if (r.status === 'locked') return toast('جرّبت كتير، استنّى ربع ساعة وجرّب كمان مرة', true);
-        if (r.status !== 'ok') return toast('الاسم أو كلمة السر غلط', true);
-        token = r.token;
-        store.set('hartna_token', token);
-        setPending(null);
-        toast('أهلاً فيك من جديد 🎉');
-        await loadMe();
-      } catch (e) {
-        toast(e.message, true);
-      }
-    };
-    $('acct-go').onclick = async () => {
-      const u = $('acct-user').value;
-      try {
-        const r = await rpc('request_code', { p_username: u });
-        setPending({ username: u, code: r.code, secret: r.secret });
-        renderAccount();
-        pollLogin();
-      } catch (e) {
-        toast(e.message, true);
-      }
-    };
-    return;
+    return renderLogin(el);
   }
-  const houses = me.assets.filter((a) => a.type === 'home' || a.type === 'house');
-  const others = me.assets.filter((a) => !['home', 'house', 'outfit'].includes(a.type));
-  const outfits = ['hartna', ...me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref)];
+  if (firstLogin && !me.hasPassword) return renderFirstLogin(el);
+  me._at ||= Date.now(); // when the balance was read: it keeps growing on the page
   el.innerHTML = `
     <div class="me-head"><b>@${esc(me.username)}</b><span>ساكن رقم ${me.number}</span></div>
     <div class="money big" id="me-money"></div>
-    <div class="muted">بتكسب ${fmt(me.income)} ${CURRENCY.emoji} كل ساعة، بعد ما ينخصم أكلك (${fmt(FOOD_PER_DAY)} ${CURRENCY.emoji} باليوم)</div>
-    <h3>معلوماتي</h3>
-    <label>الاسم <input id="me-name" value="${esc(me.name || '')}" maxlength="40" /></label>
-    <label>العمر <input id="me-age" type="number" min="5" max="120" value="${esc(me.age || '')}" /></label>
-    <button class="gold" id="me-save">حفظ</button>
-    <h3>بيوتي</h3>
-    ${houses
-      .map(
-        (h) => `<div class="row"><span>${SHOP_LABEL(h.type)} · رقم ${h.plotIndex}</span>${
-          h.forSale
-            ? `<em>معروض بـ ${fmt(h.forSale)} ${CURRENCY.emoji}${h.forSaleTo ? ` لـ @${esc(h.forSaleTo)} بس` : ' لكل الناس'}</em><button class="ghost" data-unlist="${h.id}">شيله من البيع</button>`
-            : `<input type="number" min="1" placeholder="السعر" id="price-${h.id}" /><input placeholder="لصاحبك؟ @username (اختياري)" id="to-${h.id}" dir="ltr" /><button class="ghost" data-list="${h.id}">اعرضه للبيع</button>`
-        }</div>`,
-      )
-      .join('') || '<p class="muted">لسا ما عندك بيت.</p>'}
-    ${others.length ? `<h3>أغراضي</h3><p>${others.map((a) => SHOP_LABEL(a.type, a.ref)).join(' · ')}</p>` : ''}
-    <h3>أواعيّ</h3>
-    <div class="chips">${outfits
-      .map((k) => {
-        const o = OUTFITS.find((x) => x.key === k);
-        return o ? `<button class="chip ${me.outfit === k ? 'on' : ''}" data-wear="${k}"><i style="background:${o.cloth}"></i>${o.ar}</button>` : '';
-      })
-      .join('')}</div>
-    <p class="muted">اشتري أواعي وبيوت وأغراض من 🛍️ المتجر.</p>
-    <h3>🔑 كلمة السر</h3>
-    <p class="muted">${me.hasPassword ? 'محطوطة ✅ بتقدر تدخل فيها من أي جهاز. فيك تغيّرها:' : 'حط كلمة سر عشان تدخل من أي جهاز بدون كود:'}</p>
-    <input id="me-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="new-password" dir="ltr" />
-    <button class="gold" id="me-pw-save">${me.hasPassword ? 'غيّر كلمة السر' : 'احفظ كلمة السر'}</button>
-    <button class="ghost" id="me-logout">تسجيل خروج</button>`;
-  $('me-pw-save').onclick = () => act('set_password', { p_password: $('me-pw').value }, 'انحفظت كلمة السر 🔑');
+    <div class="muted">بتكسب ${fmt(me.income)} ${CURRENCY.emoji} كل ساعة</div>
+    <div class="me-btns">
+      <button class="gold" id="me-info" aria-expanded="${infoOpen}">📋 معلوماتي</button>
+      <button class="gold" id="me-clothes">👕 أواعي</button>
+    </div>
+    ${infoOpen ? myInfo() : ''}`;
   updateMyMoney();
-  $('me-save').onclick = () => act('update_profile', { p_name: $('me-name').value, p_age: Number($('me-age').value) || null }, 'انحفظ ✅');
+  $('me-info').onclick = () => {
+    infoOpen = !infoOpen;
+    saved = {};
+    renderAccount();
+  };
+  $('me-clothes').onclick = openClothes;
+  if (!infoOpen) return;
+  $('me-save').onclick = () => act('update_profile', { p_name: $('me-name').value, p_age: Number($('me-age').value) || null }, null, () => (saved = { info: true }));
+  $('me-pw-save').onclick = () => act('set_login', { p_email: null, p_password: $('me-pw').value }, null, () => (saved = { pw: true }));
   $('me-logout').onclick = async () => {
     try {
       await rpc('logout', { p_token: token });
     } catch {}
     token = null;
     me = null;
+    infoOpen = firstLogin = false;
     store.set('hartna_token', null);
     renderAccount();
     renderShopButtons();
   };
-  el.querySelectorAll('[data-wear]').forEach((b) => (b.onclick = () => act('wear', { p_outfit: b.dataset.wear }, 'لبست ✅')));
-  el.querySelectorAll('[data-unlist]').forEach((b) => (b.onclick = () => act('list_house', { p_item: Number(b.dataset.unlist), p_price: null, p_to: null }, 'شلته من البيع')));
-  el.querySelectorAll('[data-list]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        const price = Number($('price-' + b.dataset.list).value);
-        if (!(price > 0)) return toast('اكتب سعر', true);
-        const to = $('to-' + b.dataset.list).value.trim() || null;
-        act('list_house', { p_item: Number(b.dataset.list), p_price: price, p_to: to }, to ? `عرضت بيتك على ${to} 🤝` : 'بيتك صار معروض بسوق البيوت 🏷️');
-      }),
-  );
 }
 
+// What «معلوماتي» opens: name and age, everything they own, and the password folded away.
+let infoOpen = false;
+let saved = {}; // which save just worked: it gets a ✓ next to its button
+
+// Right after getting in by link or code: a password (and an email if they like), then off to the city.
+let firstLogin = false;
+function goToCity() {
+  firstLogin = false;
+  renderAccount();
+  closePanels();
+  setMode('orbit');
+  controls.autoRotate = true;
+}
+function renderFirstLogin(el) {
+  el.innerHTML = `<p>أهلاً فيك <b><bdi>@${esc(me.username)}</bdi></b> 🎉</p>
+    <p class="muted">حط كلمة سر عشان تدخل من أي جهاز.</p>
+    <label>الإيميل (اختياري) <input id="me-email" type="email" maxlength="254" autocomplete="email" dir="ltr" value="${esc(me.email || '')}" /></label>
+    <label>كلمة السر <input id="me-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="new-password" dir="auto" /></label>
+    <button class="gold" id="me-pw-save">حفظ</button>
+    <button class="ghost" id="me-city">بعدين، خدني عالمدينة</button>`;
+  $('me-city').onclick = goToCity;
+  $('me-pw-save').onclick = async () => {
+    const email = $('me-email').value.trim();
+    $('me-pw-save').disabled = true;
+    try {
+      me = await rpc('set_login', { p_token: token, p_email: email, p_password: $('me-pw').value });
+    } catch (e) {
+      $('me-pw-save').disabled = false;
+      return toast(e.message, true);
+    }
+    el.innerHTML = `<p class="ok">✓ انحفظت كلمة السر</p>
+      ${me.email ? `<p class="ok">✓ انحفظ إيميلك <bdi>${esc(me.email)}</bdi></p>` : ''}
+      <p class="muted">المرة الجاي بتدخل باسمك${me.email ? ' أو إيميلك' : ''} مع كلمة السر.</p>
+      <button class="gold" id="me-city">🏙️ روح عالمدينة وشوفها</button>`;
+    $('me-city').onclick = goToCity;
+  };
+}
+function myInfo() {
+  const owned = new Map(); // the same thing twice is one line with a count
+  for (const a of me.assets) {
+    const label = SHOP_LABEL(a.type, a.ref);
+    owned.set(label, (owned.get(label) || 0) + 1);
+  }
+  const wealth = wealthOf({ ...me, balanceAt: new Date(me._at).toISOString() }, mallState?.apartmentPrice);
+  return `<div class="me-info">
+    <label>الاسم <input id="me-name" value="${esc(me.name || '')}" maxlength="40" /></label>
+    <label>العمر (اختياري، ما بيظهر لحدا غيرك) <input id="me-age" type="number" min="5" max="120" value="${esc(me.age || '')}" /></label>
+    <button class="gold sm" id="me-save">حفظ</button>${saved.info ? '<span class="ok">✓ انحفظت معلوماتك</span>' : ''}
+    <h3>شو بملك</h3>
+    <div class="rule"><span>📱 موبايل</span></div>
+    ${[...owned].map(([label, n]) => `<div class="rule"><span>${label}</span>${n > 1 ? `<b>×${n}</b>` : ''}</div>`).join('')}
+    <div class="rule"><span>ثروتي كلها</span><b>${fmt(wealth)} ${CURRENCY.emoji}</b></div>
+    <details ${saved.pw ? 'open' : ''}><summary>🔑 ${me.hasPassword ? 'غيّر كلمة السر' : 'حط كلمة سر'}</summary>
+      <input id="me-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="new-password" dir="auto" />
+      <button class="gold sm" id="me-pw-save">حفظ كلمة السر</button>${saved.pw ? '<span class="ok">✓ انحفظت كلمة السر</span>' : ''}</details>
+    <button class="ghost" id="me-logout">تسجيل خروج</button>
+  </div>`;
+}
+
+const myMoney = () => Number(me.balance) + ((Date.now() - (me._at ||= Date.now())) / 3600000) * Number(me.income);
 function updateMyMoney() {
   if (!me || !$('me-money')) return;
-  const m = Number(me.balance) + ((Date.now() - (me._at ||= Date.now())) / 3600000) * Number(me.income);
-  $('me-money').textContent = `${CURRENCY.emoji} ${fmt(m)} ${CURRENCY.ar}`;
+  $('me-money').textContent = `${CURRENCY.emoji} ${fmt(myMoney())} ${CURRENCY.ar}`;
 }
 setInterval(updateMyMoney, 1000);
 
@@ -1044,7 +1197,7 @@ async function pollLogin() {
   while (pendingLogin) {
     if (!first) await new Promise((r) => setTimeout(r, 60000));
     first = false;
-    if (!pendingLogin) return;
+    if (!pendingLogin) break;
     try {
       const r = await rpc('check_code', { p_username: pendingLogin.username, p_code: pendingLogin.code, ...(pendingLogin.secret && { p_secret: pendingLogin.secret }) });
       if (r.status === 'ok') {
@@ -1052,11 +1205,13 @@ async function pollLogin() {
         store.set('hartna_token', token);
         setPending(null);
         toast('أهلاً فيك بمدينتنا 🎉');
+        firstLogin = true;
         await loadMe();
         refreshCity();
         break;
       }
       if (r.status === 'expired') {
+        if (!pendingLogin) break; // logged in by link meanwhile
         setPending(null);
         toast('الكود خلص وقته، جيب كود جديد', true);
         renderAccount();
@@ -1079,42 +1234,13 @@ function renderShopButtons() {
     b.disabled = !!owned;
     b.textContent = owned ? 'عندك ✅' : 'اشتري';
   });
-  document.querySelectorAll('[data-buy-outfit]').forEach((b) => {
-    const k = b.dataset.buyOutfit;
-    const owned = k === 'hartna' || me?.assets.some((a) => a.type === 'outfit' && a.ref === k);
-    b.hidden = !me;
-    b.textContent = me?.outfit === k ? 'لابسه' : owned ? 'البس' : 'اشتري';
-    b.disabled = me?.outfit === k;
-  });
   $('shop-login').hidden = !online || !!me;
   renderMall();
-  renderMarket();
-}
-
-function renderMarket() {
-  const forSale = [];
-  for (const r of cityList) for (const a of r.assets) if (a.forSale && (!a.forSaleTo || a.forSaleTo === me?.username || r.username === me?.username)) forSale.push({ r, a });
-  $('market-list').innerHTML = forSale.length
-    ? forSale
-        .map(
-          ({ r, a }) => `<div class="item"><div class="ic">🏠</div><div class="tx"><b>بيت @${esc(r.username)}</b><span>رقم ${a.plotIndex}${a.forSaleTo ? ` · معروض إلك من صاحبك 🤝` : ''}</span></div><div class="pr">${fmt(a.forSale)} ${CURRENCY.emoji}</div>${
-            me && me.username !== r.username ? `<button class="gold sm" data-buy-house="${a.id}">اشتري</button>` : ''
-          }</div>`,
-        )
-        .join('')
-    : '<p class="muted">ما في بيوت معروضة هلأ.</p>';
-  document.querySelectorAll('[data-buy-house]').forEach((b) => (b.onclick = () => act('buy_house', { p_item: Number(b.dataset.buyHouse) }, 'مبروك البيت الجديد 🏠')));
 }
 
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-buy],[data-buy-outfit]');
-  if (!b || !me) return;
-  if (b.dataset.buy) act('buy', { p_type: b.dataset.buy, p_ref: null }, 'مبروك 🎉');
-  else {
-    const k = b.dataset.buyOutfit;
-    const owned = k === 'hartna' || me.assets.some((a) => a.type === 'outfit' && a.ref === k);
-    act(owned ? 'wear' : 'buy', owned ? { p_outfit: k } : { p_type: 'outfit', p_ref: k }, owned ? 'لبست ✅' : 'مبروك اللبس الجديد 👕');
-  }
+  const b = e.target.closest('[data-buy]');
+  if (b && me) act('buy', { p_type: b.dataset.buy, p_ref: null }, 'مبروك 🎉');
 });
 $('btn-acct').onclick = () => {
   closePanels('acct');
@@ -1126,17 +1252,8 @@ $('shop-login').onclick = () => {
   $('acct').classList.add('show');
 };
 
-// the site as an icon on the phone; ?app=1 is how the button brings people here from Instagram's browser
-setupInstall({
-  closePanels,
-  openAccount: () => {
-    closePanels('acct');
-    $('acct').classList.add('show');
-  },
-  account: () => ({ me, pending: pendingLogin }),
-  autoOpen: params.has('app'),
-});
-if (params.has('app')) history.replaceState(null, '', location.pathname);
+keepInstalledCopyFresh();
+addEventListener('beforeinstallprompt', (e) => e.preventDefault()); // no install banner from Chrome either
 if ('serviceWorker' in navigator && import.meta.env.PROD && !PREVIEW) navigator.serviceWorker.register('./sw.js').catch(() => {});
 
 // admin tools (only in admin mode)
@@ -1190,6 +1307,10 @@ if (isAdmin && online) {
   $('loading').classList.add('done');
   window.hartna = { walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
-  loadMe();
+  loadMe().then(() => {
+    // came from the DM link, or came back while waiting: show the account box right away
+    if (online && !me && (linkKey || pendingLogin) && !$('acct').classList.contains('show')) $('btn-acct').click();
+    if (online && !me && linkKey && handedOver) useLink();
+  });
   if (online) setInterval(() => refreshCity().catch(() => {}), 20000);
 })();

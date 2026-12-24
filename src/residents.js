@@ -1,107 +1,8 @@
 import * as THREE from 'three';
 import { makeLabel } from './labels.js';
 import { mulberry32, hashString, pick } from './rng.js';
-import { outfitOf } from './economy.js';
-
-const SKIN = ['#f1c9a5', '#e0ac85', '#c68b5e', '#a8714a', '#8d5a3b'];
-
-const geo = {
-  leg: new THREE.BoxGeometry(0.17, 0.8, 0.17).translate(0, -0.4, 0),
-  arm: new THREE.BoxGeometry(0.13, 0.62, 0.13).translate(0, -0.31, 0),
-  torso: new THREE.CylinderGeometry(0.27, 0.36, 0.8, 8),
-  robe: new THREE.CylinderGeometry(0.3, 0.42, 1.05, 8),
-  head: new THREE.SphereGeometry(0.2, 12, 10),
-  hair: new THREE.SphereGeometry(0.21, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-  hijab: new THREE.SphereGeometry(0.25, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.65),
-  ring: new THREE.TorusGeometry(0.19, 0.04, 6, 14),
-  cap: new THREE.CylinderGeometry(0.2, 0.21, 0.14, 12),
-  phone: new THREE.BoxGeometry(0.09, 0.16, 0.02),
-  pick: new THREE.CylinderGeometry(0.5, 0.5, 2.0, 6),
-};
-const matCache = new Map();
-const M = (c) => {
-  if (!matCache.has(c)) matCache.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }));
-  return matCache.get(c);
-};
-const phoneScreen = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.1, 1.8) });
-const pickMat = new THREE.MeshBasicMaterial({ visible: false });
-
-function buildPerson(rng, outfit) {
-  const g = new THREE.Group();
-  const skin = pick(rng, SKIN);
-  const { cloth, pants, robe } = outfit;
-  const style = outfit.head;
-  const mesh = (gm, c) => {
-    const m = new THREE.Mesh(gm, M(c));
-    m.castShadow = true;
-    return m;
-  };
-  const legL = new THREE.Group();
-  const legR = new THREE.Group();
-  legL.add(mesh(geo.leg, robe ? cloth : pants));
-  legR.add(mesh(geo.leg, robe ? cloth : pants));
-  legL.position.set(-0.11, 0.8, 0);
-  legR.position.set(0.11, 0.8, 0);
-  g.add(legL, legR);
-  if (robe) {
-    const r = mesh(geo.robe, cloth);
-    r.position.y = 0.72;
-    g.add(r);
-  }
-  const torso = mesh(geo.torso, cloth);
-  torso.position.y = 1.2;
-  g.add(torso);
-  const head = mesh(geo.head, skin);
-  head.position.y = 1.78;
-  g.add(head);
-  if (style === 'keffiyeh' || style === 'keffiyehRed') {
-    const k = mesh(geo.hijab, style === 'keffiyehRed' ? '#f3eee6' : outfit.headColor);
-    k.position.y = 1.78;
-    k.scale.set(1.02, 1.05, 1.02);
-    g.add(k);
-    const ag = mesh(geo.ring, '#151515');
-    ag.rotation.x = Math.PI / 2;
-    ag.position.y = 1.92;
-    g.add(ag);
-    if (style === 'keffiyehRed') {
-      const dots = mesh(geo.hair, '#b8322c');
-      dots.position.y = 1.83;
-      dots.scale.set(1.12, 0.6, 1.12);
-      g.add(dots);
-    }
-  } else if (style === 'hijab') {
-    const h = mesh(geo.hijab, outfit.headColor);
-    h.position.y = 1.75;
-    h.rotation.x = -0.25;
-    g.add(h);
-  } else if (style === 'cap') {
-    const c = mesh(geo.cap, outfit.headColor);
-    c.position.y = 1.93;
-    g.add(c);
-  } else {
-    const h = mesh(geo.hair, outfit.headColor);
-    h.position.y = 1.8;
-    g.add(h);
-  }
-  const armL = new THREE.Group();
-  const armR = new THREE.Group();
-  armL.add(mesh(geo.arm, cloth));
-  armR.add(mesh(geo.arm, cloth));
-  armL.position.set(-0.36, 1.55, 0);
-  armR.position.set(0.36, 1.55, 0);
-  const phone = new THREE.Mesh(geo.phone, M('#111111'));
-  phone.position.set(0, -0.62, 0.06);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.14), phoneScreen);
-  screen.position.z = 0.011;
-  screen.rotation.y = 0;
-  phone.add(screen);
-  armR.add(phone);
-  g.add(armL, armR);
-  const hit = new THREE.Mesh(geo.pick, pickMat);
-  hit.position.y = 1;
-  g.add(hit);
-  return { group: g, legL, legR, armL, armR, phone, hit };
-}
+import { buildPerson, skinOf } from './clothes.js';
+import { lookOf } from './economy.js';
 
 export class Residents {
   constructor(scene, graph) {
@@ -114,7 +15,8 @@ export class Residents {
 
   add(data) {
     const rng = mulberry32(hashString(data.id + data.username));
-    const body = buildPerson(rng, outfitOf(data));
+    const skin = skinOf(rng);
+    const body = buildPerson(skin, lookOf(data.outfit));
     const label = makeLabel(`@${data.username}`);
     label.position.y = 2.45;
     body.group.add(label);
@@ -123,6 +25,7 @@ export class Residents {
     const b = pick(rng, this.graph[a].n);
     const w = {
       data,
+      skin,
       body,
       label,
       from: a,
@@ -255,8 +158,8 @@ export class Residents {
       else this._place(w, dt);
       const walk = w.drive ? Math.min(1.3, w.drive.v / 3) : w.pause > 0 ? 0 : 1;
       const s = Math.sin(w.phase) * 0.55 * walk;
-      b.legL.rotation.x = s;
-      b.legR.rotation.x = -s;
+      b.legL.rotation.x = s * b.stride;
+      b.legR.rotation.x = -s * b.stride;
       b.armL.rotation.x = -s * 0.8;
       // right arm holds the phone; lifts it up to look at it when paused
       b.armR.rotation.x = THREE.MathUtils.lerp(-0.35 + s * 0.2, -1.25, w.look);
