@@ -35,6 +35,7 @@ export function normalizeResidents(list) {
       balance: raw.balance,
       balanceAt: raw.balanceAt || null,
       income: raw.income ?? null,
+      workUntil: raw.workUntil || null,
       outfit: raw.outfit || 'hartna',
       assets,
     });
@@ -74,32 +75,57 @@ export function ownedPlots(residents) {
 }
 
 // ---- Earning ---------------------------------------------------------------
-// Everyone earns just by living in the city. Money is computed from the join time,
-// so it keeps growing even when nobody has the page open.
+// A character earns only while it is out working (same rules as supabase/migrations/026_work_hours.sql):
+// a daily shift for everybody, and overtime that starts whenever its owner opens the city.
+// Money is computed from the times, so it grows even when nobody has the page open.
 export const BASE_INCOME_PER_HOUR = 6; // the phone
 // The home you live in does NOT earn rent. Only extra houses you buy rent themselves out.
-export const HOME_RENT_PER_HOUR = 0;
 export const EXTRA_HOUSE_RENT_PER_HOUR = 4;
-// Daily living costs: everyone eats, so food is taken out of your money a little every hour.
-export const FOOD_PER_HOUR = 2;
-export const FOOD_PER_DAY = FOOD_PER_HOUR * 24;
+export const SHIFT_HOURS = 8;
+const SHIFT_START = 5; // 8:00 in Jordan, as an hour of the UTC day (Jordan is UTC+3 all year)
+export const OVERTIME_HOURS = 4;
+// Daily living costs: everyone eats. Food is paid out of the shift, so nobody's money goes down while they are away.
+export const FOOD_PER_DAY = 40;
 export const EXPENSE_RULES = [
-  { emoji: '🍞', ar: 'أكل وشرب كل يوم', amount: FOOD_PER_DAY, note: 'بينخصم شوي شوي كل ساعة' },
+  { emoji: '🍞', ar: 'أكل وشرب كل يوم', amount: FOOD_PER_DAY, note: 'بينخصم من شغله اليومي بس' },
 ];
+
+const HOUR = 3600000;
+const sinceShift = (t) => t / HOUR - SHIFT_START;
+const hourOfDay = (t) => sinceShift(t) - Math.floor(sinceShift(t) / 24) * 24; // 0 = the shift starts
+const shiftHours = (t) => Math.floor(sinceShift(t) / 24) * SHIFT_HOURS + Math.min(hourOfDay(t), SHIFT_HOURS);
+
+// Is this character out working right now, and until when? { until, shift } or null while it stands still.
+export function workNow(resident, now = Date.now()) {
+  const overtime = resident.workUntil ? Date.parse(resident.workUntil) : 0;
+  const h = hourOfDay(now);
+  if (h < SHIFT_HOURS) return { shift: true, until: Math.max(overtime, now + (SHIFT_HOURS - h) * HOUR) };
+  return overtime > now ? { shift: false, until: overtime } : null;
+}
+
+// what somebody earned between two moments, food already taken out
+function earned(resident, from, to) {
+  const shift = shiftHours(to) - shiftHours(from);
+  const end = Math.max(from, Math.min(to, resident.workUntil ? Date.parse(resident.workUntil) : from));
+  const overtime = (end - from) / HOUR - (shiftHours(end) - shiftHours(from));
+  return incomePerHour(resident) * (shift + overtime) - (FOOD_PER_DAY / SHIFT_HOURS) * shift;
+}
 
 export const COMMENT_REWARD = 5;
 export const MENTION_REWARD = 50;
 
 export const EARN_RULES = [
-  { emoji: '📱', ar: 'كل ساعة إنت ساكن بالمدينة', amount: BASE_INCOME_PER_HOUR, live: true, perHour: true },
+  { emoji: '📱', ar: 'كل ساعة لاعبك بيشتغل فيها', amount: BASE_INCOME_PER_HOUR, live: true, perHour: true },
+  { emoji: '🚶', ar: `كل ما تفوت المدينة بيشتغل ${OVERTIME_HOURS} ساعات زيادة`, amount: BASE_INCOME_PER_HOUR * OVERTIME_HOURS, live: true, note: `وبدون ما تفوت، بيشتغل ${SHIFT_HOURS} ساعات باليوم بس` },
   { emoji: '🏘️', ar: 'أجار كل بيت زيادة بتشتريه', amount: EXTRA_HOUSE_RENT_PER_HOUR, live: true, perHour: true },
   { emoji: '💬', ar: 'كل تعليق على بوست أو ريل', amount: COMMENT_REWARD, live: true, note: 'لحد 5 تعليقات باليوم' },
   { emoji: '📣', ar: 'تعمل منشن للحساب بالستوري', amount: MENTION_REWARD, live: true },
 ];
 
+// for one hour of work
 export function incomePerHour(resident) {
   if (resident.income != null) return Number(resident.income);
-  let total = BASE_INCOME_PER_HOUR - FOOD_PER_HOUR;
+  let total = BASE_INCOME_PER_HOUR;
   const houses = (resident.assets || []).filter((a) => a.type === 'home' || a.type === 'house').length;
   total += Math.max(houses - 1, 0) * EXTRA_HOUSE_RENT_PER_HOUR; // the one you live in pays no rent
   for (const a of resident.assets || []) {
@@ -112,10 +138,9 @@ export function incomePerHour(resident) {
 }
 
 export function moneyNow(resident, now = Date.now()) {
-  if (resident.balanceAt) return Math.floor(Number(resident.balance) + ((now - Date.parse(resident.balanceAt)) / 3600000) * incomePerHour(resident));
+  if (resident.balanceAt) return Math.floor(Number(resident.balance) + earned(resident, Date.parse(resident.balanceAt), now));
   const start = resident.joinedAt ? Date.parse(resident.joinedAt + (resident.joinedAt.length <= 10 ? 'T00:00:00+03:00' : '')) : now;
-  const hours = Math.max(0, (now - start) / 3600000);
-  return Math.floor((resident.money || 0) + hours * incomePerHour(resident) - (resident.spent || 0));
+  return Math.floor((resident.money || 0) + earned(resident, Math.min(start, now), now) - (resident.spent || 0));
 }
 
 // ---- The shop --------------------------------------------------------------
