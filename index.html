@@ -6,7 +6,12 @@
 <title>مدينتنا</title>
 <meta name="description" content="مدينتنا: مدينة عربية قديمة ثلاثية الأبعاد بتكبر مع متابعين @madinatna.city" />
 <link rel="icon" type="image/png" href="./icon.png" />
-<link rel="apple-touch-icon" href="./icon.png" />
+<link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+<link rel="manifest" href="./manifest.webmanifest" />
+<meta name="theme-color" content="#120c08" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black" />
+<meta name="apple-mobile-web-app-title" content="مدينتنا" />
 <meta property="og:title" content="مدينتنا" />
 <meta property="og:image" content="https://fawziawad12.github.io/hartna/icon.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -38,6 +43,7 @@
       <button data-mode="follow" title="F">🚶<span>لحّق ساكن</span></button>
       <button id="btn-walk">🎮<span>امشي</span></button>
       <button id="btn-acct">👤<span>حسابي</span></button>
+      <button id="btn-app" hidden>📲<span>نزّلها</span></button>
       <button id="btn-shop">🛍️<span>المتجر</span></button>
       <button id="btn-rich">🏆<span>الأغنى</span></button>
       <button id="btn-mall" hidden>🏬<span>المجمع</span></button>
@@ -89,6 +95,11 @@
       <h2>👤 حسابي</h2>
       <div id="acct-body"></div>
       <div id="admin-tools" hidden></div>
+    </section>
+    <section id="app">
+      <button id="app-close" aria-label="سكّر">✕</button>
+      <h2>📲 مدينتنا على شاشتك</h2>
+      <div id="app-body"></div>
     </section>
     <div id="toast"></div>
   </div>
