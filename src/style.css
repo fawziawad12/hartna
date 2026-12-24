@@ -221,3 +221,12 @@ body.showing #exit-show { display: block; top: auto; bottom: calc(28px + env(saf
 #acct .bad { color: #ff9b8a; font-weight: 700; }
 #acct input.wrong { border-color: #ff7b7b; }
 #acct input { font-size: 16px; } /* an iPhone zooms into smaller ones, and the rest of the box leaves the screen */
+
+/* the note on entering the city: about my character's work. It gives way to anything else that opens. */
+#note { position: absolute; bottom: 104px; left: 50%; transform: translateX(-50%); width: min(380px, calc(100% - 32px)); padding: 12px 16px 14px; padding-left: 48px; border-radius: 18px; background: rgba(30, 17, 8, .85); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+#note[hidden], #note [hidden], body:has(#card.show, #shop.show, #acct.show, #rich.show, #mall.show) #note, body:is(.touring, .reels) #note { display: none; }
+#note b { font-size: 16px; color: var(--gold); }
+#note p { margin: 2px 0 0; font-size: 14px; line-height: 1.6; }
+#note .gold { min-height: 44px; }
+#note-close { position: absolute; top: 2px; left: 2px; width: 44px; height: 44px; background: none; border: 0; color: var(--ink); font-size: 16px; cursor: pointer; }
+@media (max-width: 640px) { #note { bottom: 140px; } }

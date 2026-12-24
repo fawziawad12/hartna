@@ -18,7 +18,7 @@ import { keepInstalledCopyFresh, inApp, openInBrowser } from './browser.js';
 import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
-import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, EARN_RULES, EXPENSE_RULES, fmt, moneyNow, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
+import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -288,7 +288,7 @@ const refreshCard = () => {
 function updateCardMoney() {
   if (!cardResident) return;
   $('card-money').textContent = `${CURRENCY.emoji} ${fmt(moneyNow(cardResident))} ${CURRENCY.ar}`;
-  $('card-rate').textContent = `بيكسب ${fmt(incomePerHour(cardResident))} ${CURRENCY.emoji} كل ساعة (بعد الأكل)`;
+  $('card-rate').textContent = workNow(cardResident) ? `🚶 عم يشتغل، ${fmt(incomePerHour(cardResident))} ${CURRENCY.emoji} بالساعة` : '😴 واقف، بيرجع يشتغل لما صاحبه يفوت المدينة';
 }
 setInterval(updateCardMoney, 1000);
 function hideCard() {
@@ -482,7 +482,7 @@ addEventListener('keydown', (e) => {
 
 // ---- Shop -----------------------------------------------------------------------------------------
 $('shop-items').innerHTML = SHOP.map(
-  (i) => `<div class="item${i.soon ? ' soon-item' : ''}"><div class="ic">${i.emoji}</div><div class="tx"><b>${i.ar}</b><span>${i.desc}${i.once ? ' · مرة وحدة' : ''}</span>${i.incomePerHour && !i.soon ? `<em>+${fmt(i.incomePerHour)} ${CURRENCY.emoji} بالساعة</em>` : ''}</div><div class="pr">${i.soon ? 'قريباً' : `${fmt(i.price)} ${CURRENCY.emoji}`}</div>${i.soon ? '' : `<button class="gold sm" data-buy="${i.key}" hidden>اشتري</button>`}</div>`,
+  (i) => `<div class="item${i.soon ? ' soon-item' : ''}"><div class="ic">${i.emoji}</div><div class="tx"><b>${i.ar}</b><span>${i.desc}${i.once ? ' · مرة وحدة' : ''}</span>${i.incomePerHour && !i.soon ? `<em>+${fmt(i.incomePerHour)} ${CURRENCY.emoji} بكل ساعة شغل</em>` : ''}</div><div class="pr">${i.soon ? 'قريباً' : `${fmt(i.price)} ${CURRENCY.emoji}`}</div>${i.soon ? '' : `<button class="gold sm" data-buy="${i.key}" hidden>اشتري</button>`}</div>`,
 ).join('');
 $('shop-earn').innerHTML = EARN_RULES.map((r) => `<div class="rule"><span>${r.emoji} ${r.ar}${r.note ? `<small> (${r.note})</small>` : ''}</span><b>+${fmt(r.amount)} ${CURRENCY.emoji}${r.perHour ? ' بالساعة' : ''}</b>${r.live ? '' : '<i>قريباً</i>'}</div>`).join('');
 $('shop-spend').innerHTML = EXPENSE_RULES.map((r) => `<div class="rule spend"><span>${r.emoji} ${r.ar}<small> (${r.note})</small></span><b>−${fmt(r.amount)} ${CURRENCY.emoji} باليوم</b></div>`).join('');
@@ -518,7 +518,7 @@ let showAngle = 0; // the camera goes slowly around them
 const inCity = (username) => residents.list.find((x) => x.data.username === username);
 const PLAYER = PREVIEW ? 'fawzi_fmd' : null; // the preview has no login
 const wardrobe = new Wardrobe($('wardrobe'), {
-  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit), money: myMoney() },
+  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit), money: moneyNow(meNow()) },
   save: (look, price) => act('dress', { p_outfit: outfitName(look), p_pay: price }, price ? 'مبروك اللبس الجديد 👕' : 'لبست ✅'),
   login: () => {
     closePanels('acct');
@@ -828,7 +828,7 @@ function renderMall() {
     $('mall-body').innerHTML = `${places}
       <div class="chips"><button class="chip" data-view="bazaar">⛺ من برا</button><button class="chip" data-view="bazaar-in">🚶 من جوّا</button></div>
       <h3>${item.emoji} البسطة · ${fmt(item.price)} ${CURRENCY.emoji}</h3>
-      <p>بسطة باسمك بتجيبلك ${fmt(item.incomePerHour)} ${CURRENCY.emoji} بالساعة، وحدة لكل ساكن. اللي بيشتري أول بياخد أقرب مكان لساحة السوق. السوق قدّام مدخل المدينة، على يمين الشارع ويساره 🚪</p>
+      <p>بسطة باسمك بتجيبلك ${fmt(item.incomePerHour)} ${CURRENCY.emoji} بكل ساعة شغل، وحدة لكل ساكن. اللي بيشتري أول بياخد أقرب مكان لساحة السوق. السوق قدّام مدخل المدينة، على يمين الشارع ويساره 🚪</p>
       <div class="rule"><span>بسطات مباعة</span><b>${stalls.length} من ${PLACES.length}</b></div>
       ${myStall ? `<p>بسطتك رقم ${myStall} · ${kindOf(myStall)} ✅</p>` : ''}
       ${me && !me.assets.some((a) => a.type === 'stall') ? '<button class="gold" data-buy-mall="stall">اشتري بسطة</button>' : ''}
@@ -849,7 +849,7 @@ function renderMall() {
     <p>${howTo}</p>
     ${flats(MALL)}
     <h3>🏪 المحلات · ${fmt(MALL.shopPrice)} ${CURRENCY.emoji}</h3>
-    <p>كل محل بيجيبلك ${fmt(MALL.shopIncomePerHour)} ${CURRENCY.emoji} بالساعة واسمك فوقه. محل واحد لكل ساكن.</p>
+    <p>كل محل بيجيبلك ${fmt(MALL.shopIncomePerHour)} ${CURRENCY.emoji} بكل ساعة شغل واسمك فوقه. محل واحد لكل ساكن.</p>
     <div class="units">${range(MALL.shops)
       .map((n) => `<span class="${shops[n] ? 'on' : ''}">${n}<bdi>${shops[n] ? '@' + esc(shops[n]) : 'للبيع'}</bdi>${canBuy && !shops[n] ? `<button class="gold sm" data-buy-mall="${n}">اشتري</button>` : ''}</span>`)
       .join('')}</div>
@@ -953,7 +953,7 @@ async function loadMe() {
   }
   if (online && token) {
     try {
-      me = await rpc('my_profile', { p_token: token });
+      await visit();
     } catch (e) {
       if (e.raw === 'not logged in') {
         token = null;
@@ -962,6 +962,7 @@ async function loadMe() {
       }
     }
   }
+  updateNote();
   if (me && linkKey) dropLink(); // already logged in: keep the link for another browser
   renderAccount();
   renderShopButtons();
@@ -1058,11 +1059,10 @@ function renderAccount() {
     return renderLogin(el);
   }
   if (firstLogin && !me.hasPassword) return renderFirstLogin(el);
-  me._at ||= Date.now(); // when the balance was read: it keeps growing on the page
   el.innerHTML = `
     <div class="me-head"><b>@${esc(me.username)}</b><span>ساكن رقم ${me.number}</span></div>
     <div class="money big" id="me-money"></div>
-    <div class="muted">بتكسب ${fmt(me.income)} ${CURRENCY.emoji} كل ساعة</div>
+    <div class="muted" id="me-work"></div>
     <div class="me-btns">
       <button class="gold" id="me-info" aria-expanded="${infoOpen}">📋 معلوماتي</button>
       <button class="gold" id="me-clothes">👕 أواعي</button>
@@ -1101,6 +1101,7 @@ function renderAccount() {
     store.set('hartna_token', null);
     renderAccount();
     renderShopButtons();
+    updateNote();
   };
 }
 
@@ -1205,7 +1206,7 @@ function myInfo() {
     const label = SHOP_LABEL(a.type, a.ref);
     owned.set(label, (owned.get(label) || 0) + 1);
   }
-  const wealth = wealthOf({ ...me, balanceAt: new Date(me._at).toISOString() }, mallState?.apartmentPrice);
+  const wealth = wealthOf(meNow(), mallState?.apartmentPrice);
   return `<div class="me-info">
     <label>الاسم <input id="me-name" value="${esc(me.name || '')}" maxlength="40" /></label>
     <label>العمر (اختياري، ما بيظهر لحدا غيرك) <input id="me-age" type="number" min="5" max="120" value="${esc(me.age || '')}" /></label>
@@ -1221,12 +1222,58 @@ function myInfo() {
   </div>`;
 }
 
-const myMoney = () => Number(me.balance) + ((Date.now() - (me._at ||= Date.now())) / 3600000) * Number(me.income);
+// me, with the time the balance was read: it keeps growing on the page while my character works
+const meNow = () => ({ ...me, balanceAt: new Date((me._at ||= Date.now())).toISOString() });
 function updateMyMoney() {
   if (!me || !$('me-money')) return;
-  $('me-money').textContent = `${CURRENCY.emoji} ${fmt(myMoney())} ${CURRENCY.ar}`;
+  $('me-money').textContent = `${CURRENCY.emoji} ${fmt(moneyNow(meNow()))} ${CURRENCY.ar}`;
+  const work = workNow(me);
+  $('me-work').textContent = work ? `🚶 لاعبك عم يشتغل لحد ${clockTime(work.until)}، ${fmt(me.income)} ${CURRENCY.emoji} بالساعة` : '😴 لاعبك واقف وما عم يجمع مصاري';
 }
 setInterval(updateMyMoney, 1000);
+
+// ---- Visiting: opening the city sends my character out to work for a few more hours -------------------------
+let visitedAt = 0;
+async function visit() {
+  me = await rpc('visit', { p_token: token });
+  visitedAt = Date.now();
+  noteClosed = false;
+  const w = myself();
+  if (w) w.data.workUntil = me.workUntil; // starts walking now, not at the next refresh
+  updateNote();
+}
+const clockTime = (t) => new Date(t).toLocaleTimeString('ar-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+// a phone keeps the page open in the background: coming back to it is a visit too
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !me || Date.now() - visitedAt < 60000) return;
+  await visit().catch(() => {});
+  updateMyMoney();
+});
+
+// The note on entering the city. It comes back by itself when my character stops while the page is open.
+let noteClosed = false;
+let noteState = null;
+function updateNote() {
+  const work = me && workNow(me);
+  const state = me ? (work ? 'work' : 'stopped') : 'guest';
+  if (state === 'stopped' && noteState === 'work') noteClosed = false;
+  noteState = state;
+  $('note').hidden = !online || noteClosed;
+  $('note-title').textContent = { work: `🚶 لاعبك طلع يشتغل لحد ${clockTime(work?.until)}`, stopped: '😴 لاعبك وقف وما عم يجمع مصاري', guest: '😴 لاعبك بيوقف إذا ما فتت' }[state];
+  $('note-text').textContent = {
+    work: `كل ما تفوت المدينة بيشتغل ${OVERTIME_HOURS} ساعات زيادة. خليك متفاعل وفوت أول بأول، عشان يضل يجمعلك مصاري.`,
+    stopped: `رجّعه عالشغل، وبيجمعلك مصاري ${OVERTIME_HOURS} ساعات كمان.`,
+    guest: `سجّل دخول، وكل ما تفوت المدينة بيتمشى وبيجمعلك مصاري ${OVERTIME_HOURS} ساعات زيادة.`,
+  }[state];
+  $('note-go').hidden = state === 'work';
+  $('note-go').textContent = me ? '🚶 رجّعه عالشغل' : '👤 ادخل حسابي';
+}
+$('note-close').onclick = () => {
+  noteClosed = true;
+  updateNote();
+};
+$('note-go').onclick = () => (me ? visit().then(updateMyMoney).catch((e) => toast(e.message, true)) : openAccount());
+setInterval(() => noteState && updateNote(), 5000);
 
 async function pollLogin() {
   if (pollLogin.running) return;
