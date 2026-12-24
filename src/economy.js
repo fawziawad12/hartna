@@ -32,7 +32,6 @@ export function normalizeResidents(list) {
       joinedAt: raw.joinedAt || null,
       money: raw.money || 0,
       spent: raw.spent || 0,
-      age: raw.age || null,
       balance: raw.balance,
       balanceAt: raw.balanceAt || null,
       income: raw.income ?? null,
@@ -148,13 +147,6 @@ export const COMPLEXES = [
 ];
 export const complexOf = (n) => COMPLEXES.find((c) => n >= c.first && n < c.first + c.apartments);
 
-// The house market: list your house for sale at your own price, or buy a house a friend listed.
-export const MARKET_RULES = [
-  { emoji: '🏷️', ar: 'اعرض بيتك للبيع', desc: 'بتحط السعر اللي بدك ياه، وبيطلع بسوق البيوت' },
-  { emoji: '🤝', ar: 'اشتري بيت صاحبك', desc: 'صاحبك بيعرض بيته إلك (أو لكل الناس)، بتشتريه وبيصير باسمك' },
-  { emoji: '🔑', ar: 'البيوت الزيادة بتتأجّر', desc: `بيتك اللي ساكن فيه ما بيتأجّر. كل بيت زيادة بتشتريه بيجيبلك ${EXTRA_HOUSE_RENT_PER_HOUR} 🪙 أجار كل ساعة` },
-];
-
 export const fmt = (n) => Math.floor(n).toLocaleString('en-US');
 
 // ---- Clothes ---------------------------------------------------------------
@@ -182,10 +174,12 @@ const pricePaid = (a, apartmentPrice) => {
   return SHOP.find((i) => i.key === a.type)?.price || 0;
 };
 
+export const wealthOf = (r, apartmentPrice = 0) => moneyNow(r) + r.assets.reduce((n, a) => n + pricePaid(a, apartmentPrice), 0);
+
 export function rankByWealth(list, apartmentPrice = 0) {
   return list
     .filter((r) => !NOT_RANKED.includes(r.username))
-    .map((resident) => ({ resident, wealth: moneyNow(resident) + resident.assets.reduce((n, a) => n + pricePaid(a, apartmentPrice), 0) }))
+    .map((resident) => ({ resident, wealth: wealthOf(resident, apartmentPrice) }))
     .filter((x) => x.wealth > 0)
     .sort((a, b) => b.wealth - a.wealth || a.resident.number - b.resident.number);
 }
