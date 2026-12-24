@@ -13,6 +13,7 @@ import { makeLabel } from './labels.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW, EMAIL_REQUIRED } from './config.js';
+import { setupInstall } from './install.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
@@ -100,7 +101,7 @@ let mode = 'orbit';
 let followed = null;
 const lookNow = new THREE.Vector3(0, 10, 0);
 
-const closePanels = (except) => ['shop', 'acct', 'mall', 'rich'].forEach((id) => id !== except && $(id).classList.remove('show'));
+const closePanels = (except) => ['shop', 'acct', 'mall', 'rich', 'app'].forEach((id) => id !== except && $(id).classList.remove('show'));
 
 function setMode(m) {
   const wasTour = mode === 'cinema';
@@ -878,8 +879,8 @@ function renderAccount() {
     if (pendingLogin) {
       el.innerHTML = `<p>علّق هالكود على أي بوست بحساب <b>@${esc(cityInstagram())}</b>:</p>
         <div class="code">${esc(pendingLogin.code)}</div>
-        <p>✅ أول ما يصير حسابك جاهز، <b>منرد على تعليقك بالإنستغرام</b>.</p>
-        <p>بعدها افتح الموقع من <b>نفس المتصفح</b>، شيّك على حسابك، وحط كلمة سر عشان تقدر تفوت أي وقت.</p>
+        <p>✅ أول ما يصير حسابك جاهز، <b>منبعتلك رابط الدخول عالخاص بالإنستغرام</b>.</p>
+        <p>ما لقيته؟ شوف <b>طلبات المراسلة</b> عندك.</p>
         <p class="muted">الكود صالح 3 أيام.</p>
         <button class="ghost" id="acct-cancel">إلغاء</button>`;
       $('acct-cancel').onclick = () => {
@@ -1089,6 +1090,19 @@ $('shop-login').onclick = () => {
   $('shop').classList.remove('show');
   $('acct').classList.add('show');
 };
+
+// the site as an icon on the phone; ?app=1 is how the button brings people here from Instagram's browser
+setupInstall({
+  closePanels,
+  openAccount: () => {
+    closePanels('acct');
+    $('acct').classList.add('show');
+  },
+  account: () => ({ me, pending: pendingLogin }),
+  autoOpen: params.has('app'),
+});
+if (params.has('app')) history.replaceState(null, '', location.pathname);
+if ('serviceWorker' in navigator && import.meta.env.PROD && !PREVIEW) navigator.serviceWorker.register('./sw.js').catch(() => {});
 
 // admin tools (only in admin mode)
 if (isAdmin && online) {
