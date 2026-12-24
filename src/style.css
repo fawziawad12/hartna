@@ -210,6 +210,9 @@ body.showing #exit-show { display: block; top: auto; bottom: calc(28px + env(saf
 #acct .ok { color: #9be29b; font-weight: 700; }
 #acct button + .ok { margin-inline-start: 8px; font-size: 13px; }
 .me-btns .ghost { flex: 1; margin: 0; min-height: 40px; font-size: 13.5px; }
+.me-btns [data-character] { min-height: 44px; }
+.me-btns [aria-pressed='true'] { border: 2px solid var(--gold); font-weight: 700; }
+.me-btns [aria-pressed='true']::after { content: ' ✓'; }
 #acct .wide { display: block; width: 100%; margin-top: 12px; min-height: 40px; }
 #acct .show-pw { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; }
 #acct .show-pw input { width: 20px; height: 20px; margin: 0; accent-color: var(--gold); }

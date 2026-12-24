@@ -37,6 +37,7 @@ export function normalizeResidents(list) {
       income: raw.income ?? null,
       workUntil: raw.workUntil || null,
       outfit: raw.outfit || 'hartna',
+      character: raw.character || 'boy',
       assets,
     });
   }

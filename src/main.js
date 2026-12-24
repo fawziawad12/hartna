@@ -554,7 +554,7 @@ function openClothes() {
     setMode('orbit');
   }
   // a guest dresses somebody without a name
-  wardrobe.open({ skin: (w || residents.list[0])?.skin, look: lookOf(trying?.outfit || me?.outfit || w?.data.outfit), username: w ? username : null });
+  wardrobe.open({ skin: (w || residents.list[0])?.skin, look: lookOf(trying?.outfit || me?.outfit || w?.data.outfit), username: w ? username : null, girl: (me || w?.data)?.character === 'girl' });
 }
 $('shop-try').onclick = $('exit-show').onclick = openClothes;
 
@@ -660,7 +660,7 @@ function syncResidents(list) {
     if (trying?.username === r.username) r.outfit = trying.outfit;
     const w = byName.get(r.username);
     if (!w) residents.add(r);
-    else if (w.data.outfit !== r.outfit) {
+    else if (w.data.outfit !== r.outfit || w.data.character !== r.character) {
       const n = residents.replace(w, r);
       if (followed === w) followed = n;
     } else w.data = r;
@@ -1085,6 +1085,13 @@ function renderAccount() {
   $('me-clothes').onclick = openClothes;
   if (!infoOpen) return;
   $('me-save').onclick = () => act('update_profile', { p_name: $('me-name').value, p_age: Number($('me-age').value) || null }, null, () => (saved = { info: true }));
+  el.querySelectorAll('[data-character]').forEach((b) => (b.onclick = async () => {
+    if (b.getAttribute('aria-pressed') === 'true') return;
+    // a name or age typed but not saved yet stays in its box
+    const typed = ['me-name', 'me-age'].map((id) => [id, $(id).value]);
+    await act('set_character', { p_character: b.dataset.character }, 'تغيّرت شخصيتك ✅');
+    for (const [id, value] of typed) if ($(id)) $(id).value = value;
+  }));
   wirePassword();
   $('me-pw-save').onclick = () => {
     const password = newPassword();
@@ -1207,7 +1214,10 @@ function myInfo() {
     owned.set(label, (owned.get(label) || 0) + 1);
   }
   const wealth = wealthOf(meNow(), mallState?.apartmentPrice);
+  const pick = (key, label) => `<button class="ghost" data-character="${key}" aria-pressed="${(me.character || 'boy') === key}">${label}</button>`;
   return `<div class="me-info">
+    <h3 id="me-char">شخصيتي</h3>
+    <div class="me-btns" role="group" aria-labelledby="me-char">${pick('boy', '👦 ولد')}${pick('girl', '👧 بنت')}</div>
     <label>الاسم <input id="me-name" value="${esc(me.name || '')}" maxlength="40" /></label>
     <label>العمر (اختياري، ما بيظهر لحدا غيرك) <input id="me-age" type="number" min="5" max="120" value="${esc(me.age || '')}" /></label>
     <button class="gold sm" id="me-save">حفظ</button>${saved.info ? '<span class="ok">✓ انحفظت معلوماتك</span>' : ''}

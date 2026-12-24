@@ -16,7 +16,7 @@ export class Residents {
   add(data) {
     const rng = mulberry32(hashString(data.id + data.username));
     const skin = skinOf(rng);
-    const body = buildPerson(skin, lookOf(data.outfit));
+    const body = buildPerson(skin, lookOf(data.outfit), { girl: data.character === 'girl' });
     // Start on a random street segment
     const a = Math.floor(rng() * this.graph.length);
     const b = pick(rng, this.graph[a].n);
