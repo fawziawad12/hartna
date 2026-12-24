@@ -451,6 +451,21 @@ async function setSound(on) {
   setSoundIcon(r);
   store.set('hartna_sound', r ? '1' : '0');
 }
+// phone: fold the top panel down to just the name (remembered for the next visit)
+function foldBrand(on) {
+  document.querySelector('.brand').classList.toggle('folded', on);
+  const b = $('brand-fold');
+  b.textContent = on ? '▾' : '▴';
+  b.setAttribute('aria-expanded', String(!on));
+  b.setAttribute('aria-label', on ? 'كبّر اللوحة' : 'صغّر اللوحة');
+}
+foldBrand(store.get('brandFolded') === '1');
+$('brand-fold').onclick = () => {
+  const on = !document.querySelector('.brand').classList.contains('folded');
+  foldBrand(on);
+  store.set('brandFolded', on ? '1' : null);
+};
+
 $('btn-sound').onclick = (e) => {
   e.stopPropagation();
   setSound(!audio.on);

@@ -161,3 +161,13 @@ body.at-mall .brand { display: none; }
   #mall.show { transform: none; }
   body.at-mall .find { display: none; }
 }
+
+/* on a phone the top panel covers a good part of the city, so it can be folded down to just the name */
+#brand-fold { display: none; }
+@media (max-width: 640px) {
+  body:not(.reels) #brand-fold { display: grid; place-items: center; position: absolute; top: 4px; left: 4px; width: 44px; height: 44px; font: inherit; font-size: 20px; line-height: 1; color: var(--ink); background: none; border: 0; cursor: pointer; }
+  body:not(.reels) .brand.folded { padding: 6px 14px 6px 48px; }
+  body:not(.reels) .brand.folded > :not(.logo, #brand-fold) { display: none; }
+  body:not(.reels) .brand.folded .logo { font-size: 24px; }
+  body:not(.reels) .brand.folded #brand-fold { top: 0; }
+}
