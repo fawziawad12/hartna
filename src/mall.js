@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { Batch } from './batch.js';
 import { Signs, fitText, ltr, texture, GOLD } from './signs.js';
 import { archGeometry, mat, S } from './city.js';
-import { MALL } from './economy.js';
+import { LEADERS, MALL } from './economy.js';
 
 // The commercial mall (مجمّع مدينتنا): shops at street level, apartments above with the owner's
-// name in front of each door, and the billboard of the week's richest residents on the roof.
+// name in front of each door, and the billboard of the richest residents on the roof.
 // It stands on one whole block of the outer ring, along the souq street.
 export const MALL_BLOCK = [2, 1];
 // the block across the street from the entrance is its garden
@@ -23,7 +23,9 @@ export const HALF = LEN / 2;
 export const GROUND = 4.6; // height of the shops
 const FLOOR = 2.95;
 export const ROOF = GROUND + FLOORS * FLOOR;
-const BOARD = { w: 15, h: 7.5, y: ROOF + 6.1 };
+// one line for each of the richest, tall enough to be read on a phone
+const BOARD = { w: 16, h: 13, y: ROOF + 8.85 };
+export const BOARD_Y = BOARD.y;
 export const MALL_TOP = BOARD.y + BOARD.h / 2;
 
 const STONE = '#ecdcb9';
@@ -58,10 +60,10 @@ function star(ctx, x, y, r) {
   ctx.closePath();
 }
 
-// top = up to 3 { username, wealth }, richest first. Missing places show a question mark.
+// top = up to LEADERS { username, wealth }, richest first. Missing places show a question mark.
 export function drawBoard(top = [], fmt = String) {
   const c = document.createElement('canvas');
-  const [W, H] = [(c.width = 1600), (c.height = 800)];
+  const [W, H] = [(c.width = 1600), (c.height = 1300)];
   const ctx = c.getContext('2d');
   const bg = ctx.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, '#0f3f3c');
@@ -81,31 +83,34 @@ export function drawBoard(top = [], fmt = String) {
   ctx.textAlign = 'center';
   ctx.direction = 'rtl';
   ctx.fillStyle = '#ffc94d';
-  fitText(ctx, 'أغنى 3 سكان هالأسبوع', W / 2, 125, W - 200, 104, '"Reem Kufi", Cairo, sans-serif');
+  fitText(ctx, `أغنى ${LEADERS} بالمدينة`, W / 2, 112, W - 200, 108, '"Reem Kufi", Cairo, sans-serif');
 
   const medals = ['#ffc94d', '#d5dbe2', '#d98a4e'];
-  for (let k = 0; k < 3; k++) {
-    const y = 290 + k * 180;
+  const row = (H - 60 - 185) / LEADERS;
+  for (let k = 0; k < LEADERS; k++) {
+    const y = 185 + (k + 0.5) * row;
     const t = top[k];
-    ctx.fillStyle = t ? 'rgba(255, 220, 150, 0.16)' : 'rgba(255, 255, 255, 0.06)';
-    ctx.fillRect(80, y - 76, W - 160, 152);
-    star(ctx, W - 175, y, 70);
-    ctx.fillStyle = medals[k];
-    ctx.fill();
-    ctx.fillStyle = '#2a1606';
+    ctx.fillStyle = !t ? 'rgba(255, 255, 255, 0.06)' : k < 3 ? 'rgba(255, 220, 150, 0.26)' : 'rgba(255, 220, 150, 0.12)';
+    ctx.fillRect(60, y - row / 2 + 4, W - 120, row - 8);
+    if (k < 3) {
+      star(ctx, W - 135, y, 50);
+      ctx.fillStyle = medals[k];
+      ctx.fill();
+    }
+    ctx.fillStyle = k < 3 ? '#2a1606' : '#ffc94d';
     ctx.textAlign = 'center';
-    fitText(ctx, String(k + 1), W - 175, y + 6, 90, 84, 'Cairo, sans-serif', 900);
+    fitText(ctx, String(k + 1), W - 135, y + 5, 90, k < 3 ? 62 : 74, 'Cairo, sans-serif', 900);
     ctx.fillStyle = t ? '#fff6e6' : 'rgba(255, 246, 230, 0.6)';
     if (t) {
       ctx.textAlign = 'right';
       ctx.direction = 'ltr';
-      fitText(ctx, '@' + t.username, W - 290, y + 6, 800, 92, 'Cairo, sans-serif', 900);
+      fitText(ctx, '@' + t.username, W - 215, y + 5, 960, 86, 'Cairo, sans-serif', 900);
       ctx.fillStyle = '#ffc94d';
       ctx.textAlign = 'left';
       ctx.direction = 'rtl';
-      fitText(ctx, `${fmt(t.wealth)} قرش`, 120, y + 6, 350, 64);
+      fitText(ctx, `${fmt(t.wealth)} قرش`, 90, y + 5, 320, 70);
       ctx.direction = 'rtl';
-    } else fitText(ctx, '؟', W / 2, y + 4, 300, 110, 'Cairo, sans-serif', 900);
+    } else fitText(ctx, '؟', W / 2, y + 4, 300, 76, 'Cairo, sans-serif', 900);
   }
   return c;
 }
@@ -202,12 +207,22 @@ export class Mall extends Building {
 
   // apartments / shops: { number: username }, top: the billboard
   update({ apartments, shops, top }, fmt) {
-    const sig = JSON.stringify([apartments, shops, top]);
-    if (sig === this.sig) return;
+    // the amounts on the billboard grow all day: draw only the billboard again, not the building
+    const boardSig = JSON.stringify(top);
+    const sig = JSON.stringify([apartments, shops]);
+    if (sig === this.sig) {
+      if (boardSig === this.boardSig) return;
+      this.boardSig = boardSig;
+      this.board.map.dispose();
+      this.board.map = texture(drawBoard(top, fmt));
+      return;
+    }
     this.sig = sig;
+    this.boardSig = boardSig;
     this.clear();
     this._building(apartments, shops);
-    const board = new THREE.MeshBasicMaterial({ map: texture(drawBoard(top, fmt)), color: new THREE.Color(0.8, 0.8, 0.8) });
+    // dim enough that the letters do not glow at night
+    const board = (this.board = new THREE.MeshBasicMaterial({ map: texture(drawBoard(top, fmt)), color: new THREE.Color(0.6, 0.6, 0.6) }));
     for (const side of [1, -1]) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(BOARD.w, BOARD.h), board);
       m.position.set(0, BOARD.y, side * 0.31);
@@ -274,8 +289,8 @@ export class Mall extends Building {
       box('gold', mat(0, y + s * (h / 2 + 0.25), 0, w + 0.9, 0.3, 0.72), GOLD);
       box('gold', mat(s * (w / 2 + 0.25), y, 0, 0.3, h + 0.7, 0.72), GOLD);
     }
-    for (const x of [-5.5, 0, 5.5]) box('solid', mat(x, ROOF + 1.2, 0, 0.45, 2.4, 0.45), '#3a2e25');
-    for (let k = 0; k <= 12; k++) batch.add('lantern', G.sphere, mat(-w / 2 + (k * w) / 12, y + h / 2 + 0.55, 0, 0.16, 0.16, 0.16), '#ffbe5c');
+    for (const x of [-5.5, 0, 5.5]) box('solid', mat(x, ROOF + 1.2, 0, 0.55, 2.4, 0.55), '#3a2e25');
+    for (let k = 0; k <= 12; k++) batch.add('lantern', G.sphere, mat(-w / 2 + (k * w) / 12, y + h / 2 + 0.55, 0, 0.1, 0.1, 0.1), '#ffbe5c');
 
     for (const m of Object.values(batch.build(this.materials, { shadows: ['solid', 'gold'] }))) this.group.add(m);
     this.group.add(signs.build());
