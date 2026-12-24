@@ -218,3 +218,6 @@ body.showing #exit-show { display: block; top: auto; bottom: calc(28px + env(saf
   body:has(#card.mine.show) .brand { display: none; }
   #card.mine :is(#card-joined, #card-has, #card-rate, #card-next) { display: none; }
 }
+#acct .bad { color: #ff9b8a; font-weight: 700; }
+#acct input.wrong { border-color: #ff7b7b; }
+#acct input { font-size: 16px; } /* an iPhone zooms into smaller ones, and the rest of the box leaves the screen */
