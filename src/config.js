@@ -7,3 +7,6 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_WZBRqZWKNsVdJH-Dop9W0Q_4SCcY8Gn
 
 // The city's Instagram account (people comment there to join and log in).
 export const INSTAGRAM = 'madinatna.city';
+
+// Must people give an email together with their password? false = the email box may stay empty.
+export const EMAIL_REQUIRED = false;
