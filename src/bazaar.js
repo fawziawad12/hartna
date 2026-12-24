@@ -9,31 +9,28 @@ import { Building, G, shade } from './mall.js';
 // gate. A wide open street runs straight to the gate, and the tents stand in order on its right and left.
 // The market has a low wall of its own with gates. Inside: crowded rows, narrow alleys and odds and ends
 // everywhere. Every stall anybody buys stands here, whether they live in a house or an apartment.
-export const BAZAAR_BLOCKS = [0, 1, 2, 3].flatMap((i) => [-1, 1].map((j) => [i, j])); // 4 along the street, on both sides
+export const BAZAAR_BLOCKS = [0, 1, 2, 3].flatMap((i) => [-2, -1, 1, 2].map((j) => [i, j])); // 4 along the street, 2 deep on both sides
 const FRONT = -R - 12; // the market begins here; a free place stays before the city gate
 const STREET = 14; // width of the street
-const OFF = STREET / 2 + B / 2; // from the middle of the street to the middle of a block
-const posOf = ([i, j]) => ({ x: FRONT - (i + 0.5) * S, z: SOUQ_Z + j * OFF });
+const off = (j) => Math.sign(j) * (STREET / 2 + B / 2 + (Math.abs(j) - 1) * S); // from the middle of the street to the middle of a block
+const posOf = ([i, j]) => ({ x: FRONT - (i + 0.5) * S, z: SOUQ_Z + off(j) });
 const HEART = [1, 1]; // a little square with tea tables under the biggest tent instead of alleys
 export const BAZAAR_POS = { x: FRONT - 2 * S, z: SOUQ_Z };
-// its lanes: the street to the gate, one behind each row of tents, and those between the tents
-export const BAZAAR_LANES = { xs: [-1.5, -S, -2 * S, -3 * S, -4 * S + 1.5].map((x) => FRONT + x), zs: [-1, 0, 1].map((k) => SOUQ_Z + k * (OFF + B / 2 + 1.6)) };
+// its lanes: the street to the gate, those behind each row of tents, and those between the tents
+export const BAZAAR_LANES = { xs: [-1.5, -S, -2 * S, -3 * S, -4 * S + 1.5].map((x) => FRONT + x), zs: [-off(2) - B / 2 - 1.6, -off(1) - S / 2, 0, off(1) + S / 2, off(2) + B / 2 + 1.6].map((z) => SOUQ_Z + z) };
 // the ground, up to the city wall, and the market's own wall on it (x0..FRONT)
-const DEPTH = OFF + B / 2 + 4;
+const DEPTH = off(2) + B / 2 + 4;
 export const BAZAAR_AREA = { x0: FRONT - 4 * S, x1: -R - 2.2, z0: SOUQ_Z - DEPTH, z1: SOUQ_Z + DEPTH };
-const EAVES = 13; // the edge of the tents, far above the stalls so that the market can be seen from outside
+const EAVES = 14.5; // the edge of the tents, far above the stalls so that the market can be seen from outside
 const DETAIL = 105; // from further away the goods, signs and odds and ends are not drawn
 
 // ---- The places ---------------------------------------------------------------
-// The rows of one block, seen from its middle: [x, z, yaw]. Two rows on each long side stand back to
-// back (one sells to the street, one to the alley), and a double row stands between the two alleys.
-const row = (n, z, yaw) => Array.from({ length: n }, (_, k) => [(k - (n - 1) / 2) * 2.72, z, yaw]);
-const ROWS = [
-  ...row(7, 8.95, 0), ...row(7, 7, Math.PI), ...row(5, 0.98, 0),
-  ...row(5, -0.98, Math.PI), ...row(7, -7, 0), ...row(7, -8.95, Math.PI),
-  ...[-1.36, 1.36].flatMap((z) => [[8.95, z, Math.PI / 2], [-8.95, z, -Math.PI / 2]]),
-];
-const SQUARE = [0, 1, 2, 3].flatMap((q) => row(6, 8.95, 0).filter((_, k) => k !== 5 || q % 2).map(([x, z]) => {
+// The rows of one block, seen from its middle: [x, z, yaw]. Two rows on each side stand back to back: one
+// sells to the street, one to the wide alley in the middle.
+const BIG = 1.5; // the stalls are as big as little stores
+const row = (n, z, yaw, shift = 0) => Array.from({ length: n }, (_, k) => [(k - (n - 1) / 2) * 4.06 + shift, z, yaw]);
+const ROWS = [...row(5, 8.4, 0), ...row(5, 5.4, Math.PI), ...row(5, -5.4, 0), ...row(5, -8.4, Math.PI)];
+const SQUARE = [0, 1, 2, 3].flatMap((q) => row(4, 8.4, 0, -1.2).map(([x, z]) => {
   const a = (q * Math.PI) / 2;
   return [x * Math.cos(a) + z * Math.sin(a), z * Math.cos(a) - x * Math.sin(a), a];
 }));
@@ -50,7 +47,7 @@ BAZAAR_BLOCKS.forEach(([i, j], block) => {
   for (const [x, z, yaw] of heart ? SQUARE : ROWS) {
     const place = { block, x: x + (rng() - 0.5) * 0.12, z: z + (rng() - 0.5) * 0.24, yaw: yaw + (rng() - 0.5) * 0.14, tall: 0.94 + rng() * 0.16 };
     place.d = Math.hypot(at.x + x - middle.x, at.z + z - middle.z);
-    (!heart && rng() < 0.12 ? heaps : PLACES).push(place);
+    (!heart && rng() < 0.08 ? heaps : PLACES).push(place);
   }
 });
 PLACES.sort((p, q) => p.d - q.d);
@@ -339,7 +336,7 @@ class Quarter extends Building {
     const gates = this.block === 0 ? new Signs() : null; // read from far away too
     if (gates) this._border(batch, gates);
     for (const place of this.places) this._stall(batch, signs, place, stalls[place.n - 1]);
-    for (const h of heaps) if (h.block === this.block) for (const x of [-0.65, 0.65]) pick(this.rng, PROPS)(this._put(batch, mat(h.x, 0, h.z, 1, 1, 1, 0, h.yaw).multiply(mat(x, 0, this.rng() * 0.4, 1, 1, 1, 0, this.rng() * 0.8 - 0.4))));
+    for (const h of heaps) if (h.block === this.block) for (const x of [-0.65, 0.65]) pick(this.rng, PROPS)(this._put(batch, mat(h.x, 0, h.z, BIG, BIG, BIG, 0, h.yaw).multiply(mat(x, 0, this.rng() * 0.4, 1, 1, 1, 0, this.rng() * 0.8 - 0.4))));
     if (this.at[0] === HEART[0] && this.at[1] === HEART[1]) this._square(batch);
     else this._alleys(batch);
     this._tents(batch);
@@ -358,7 +355,7 @@ class Quarter extends Building {
 
   _stall(batch, signs, place, owner) {
     const { n } = place;
-    const F = mat(place.x, 0, place.z, 1, place.tall, 1, 0, place.yaw);
+    const F = mat(place.x, 0, place.z, BIG, BIG * place.tall, BIG, 0, place.yaw);
     const p = this._put(batch, F);
     const goods = (key, ...rest) => p(key === 'solid' ? 'goods' : key, ...rest);
     const wood = WOOD[n % WOOD.length];
@@ -449,12 +446,12 @@ class Quarter extends Building {
       }
   }
 
-  // things standing about in the two alleys
+  // things standing about in the middle of the alley
   _alleys(batch) {
     for (const s of [-1, 1])
       for (const x of [-6.6, -2.2, 2.2, 6.6]) {
-        const [a, b] = [x + this.rng() * 1.6 - 0.8, s * (3.9 + this.rng() * 0.5)];
-        const F = mat(a, 0, b, 1, 1, 1, 0, this.rng() * 6);
+        const [a, b] = [x + this.rng() * 1.6 - 0.8, s * (1 + this.rng() * 0.7)];
+        const F = mat(a, 0, b, 1.25, 1.25, 1.25, 0, this.rng() * 6);
         (this.rng() < 0.25 ? teaTable : pick(this.rng, PROPS))(this._put(batch, F));
       }
   }
@@ -473,7 +470,7 @@ class Quarter extends Building {
   _tents(batch) {
     const heart = this.at[0] === HEART[0] && this.at[1] === HEART[1];
     const peak = heart ? 7 : 4.5;
-    const color = heart ? '#d4a017' : (this.at[0] + (this.at[1] > 0)) % 2 ? '#1f7a72' : '#b3262a';
+    const color = heart ? '#d4a017' : (this.at[0] + this.at[1] + (this.at[1] > 0)) % 2 ? '#1f7a72' : '#b3262a';
     const p = this._put(batch, mat(0, 0, 0));
     const [w, stripes] = [S / 2 - 1.6, 12];
     for (let q = 0; q < 4; q++)
@@ -486,7 +483,7 @@ class Quarter extends Building {
     p('solid', G.box, [0.9, top + 1.9, 0, 1.7, 0.9, 0.08], color);
     // poles under the edges, and lanterns hanging over the alleys
     for (const x of [-w, 0, w]) for (const z of [-w, 0, w]) if (x && z) p('solid', G.box, [x, EAVES / 2, z, 0.3, EAVES, 0.3], WOOD[1]);
-    if (!heart) for (const x of [-6, 0, 6]) for (const z of [-4, 4]) p('lantern', G.box, [x, 5.2, z, 0.34, 0.5, 0.34], '#c98a3c'), p('solid', G.box, [x, (EAVES + 6) / 2, z, 0.03, EAVES - 5, 0.03], '#3a2e25');
+    if (!heart) for (const x of [-6, 0, 6]) for (const z of [-2.6, 2.6]) p('lantern', G.box, [x, 5.2, z, 0.34, 0.5, 0.34], '#c98a3c'), p('solid', G.box, [x, (EAVES + 6) / 2, z, 0.03, EAVES - 5, 0.03], '#3a2e25');
   }
 }
 
