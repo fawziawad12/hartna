@@ -13,7 +13,7 @@ import { makeLabel } from './labels.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW } from './config.js';
-import { setupInstall, inApp, openInBrowser } from './install.js';
+import { keepInstalledCopyFresh, inApp, openInBrowser } from './browser.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
@@ -101,7 +101,7 @@ let mode = 'orbit';
 let followed = null;
 const lookNow = new THREE.Vector3(0, 10, 0);
 
-const closePanels = (except) => ['shop', 'acct', 'mall', 'rich', 'app'].forEach((id) => id !== except && $(id).classList.remove('show'));
+const closePanels = (except) => ['shop', 'acct', 'mall', 'rich'].forEach((id) => id !== except && $(id).classList.remove('show'));
 
 function setMode(m) {
   const wasTour = mode === 'cinema';
@@ -1102,17 +1102,8 @@ $('shop-login').onclick = () => {
   $('acct').classList.add('show');
 };
 
-// the site as an icon on the phone; ?app=1 is how the button brings people here from Instagram's browser
-setupInstall({
-  closePanels,
-  openAccount: () => {
-    closePanels('acct');
-    $('acct').classList.add('show');
-  },
-  account: () => ({ me, pending: pendingLogin }),
-  autoOpen: params.has('app'),
-});
-if (params.has('app')) history.replaceState(null, '', location.pathname);
+keepInstalledCopyFresh();
+addEventListener('beforeinstallprompt', (e) => e.preventDefault()); // no install banner from Chrome either
 if ('serviceWorker' in navigator && import.meta.env.PROD && !PREVIEW) navigator.serviceWorker.register('./sw.js').catch(() => {});
 
 // admin tools (only in admin mode)
