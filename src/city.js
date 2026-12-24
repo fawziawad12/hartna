@@ -76,8 +76,9 @@ export function createMaterials() {
 // outwards, so lot 1 is the best spot; lots 1..100 are the free homes, in join order.
 // market = [{ username, color, type: 'stall' | 'shop' }], oldest first: the shops of people who live in
 // an apartment, and the stalls the stall market (bazaar.js) has no place for. Each takes one place in the souq, the nearest to `marketX` first.
+// flat = { x0, x1, z0, z1 }: ground outside the walls kept free of dunes and palms (the stall market).
 // reserved = blocks [i, j] kept free of houses (the mall); keep them outside lots 1..100.
-export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [], market = [], marketX = 0 } = {}) {
+export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [], market = [], marketX = 0, flat = null } = {}) {
   const mainRng = mulberry32(seed);
   const added = [];
   const sceneAdd = (o) => {
@@ -103,9 +104,11 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const d = Math.max(Math.abs(x), Math.abs(z));
-      const k = THREE.MathUtils.smoothstep(d, R + 14, R + 90);
+      let k = THREE.MathUtils.smoothstep(d, R + 14, R + 90);
+      const away = flat ? THREE.MathUtils.smoothstep(Math.max(flat.x0 - x, x - flat.x1, flat.z0 - z, z - flat.z1), 12, 60) : 1;
+      k *= away;
       const h = (Math.sin(x * 0.021) * Math.cos(z * 0.017) * 9 + Math.sin(x * 0.05 + z * 0.03) * 3 + 6) * k;
-      pos.setY(i, h - 0.3);
+      pos.setY(i, h - 0.05 - 0.25 * away); // level with the pavement where the market stands
       c.set('#d6b07a').lerp(new THREE.Color('#e7c48e'), 0.5 + 0.5 * Math.sin(x * 0.03 + z * 0.04));
       col.push(c.r, c.g, c.b);
     }
@@ -544,7 +547,9 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
     for (let k = 0; k < 26; k++) {
       const a = r() * Math.PI * 2;
       const d = R + 22 + r() * 60;
-      palm(Math.cos(a) * d, Math.sin(a) * d, 6 + r() * 4);
+      const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
+      if (flat && x > flat.x0 - 4 && x < -R && z > flat.z0 - 4 && z < flat.z1 + 4) continue;
+      palm(x, z, 6 + r() * 4);
     }
   }
 
@@ -575,8 +580,9 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
   return { plots, lights, meshes, bulbMat, dispose };
 }
 
-// Walking graph: street intersections, connected to their 4 neighbours.
-export function buildStreetGraph() {
+// Walking graph: street intersections, connected to their 4 neighbours. `market` = blocks outside the
+// western gate; the streets around them join the city's through the gate.
+export function buildStreetGraph(market = []) {
   const nodes = [];
   const idx = (a, b) => (a + N + 1) * (2 * N + 2) + (b + N + 1);
   for (let a = -N - 1; a <= N; a++) for (let b = -N - 1; b <= N; b++) nodes.push({ p: new THREE.Vector2((a + 0.5) * S, (b + 0.5) * S), n: [] });
@@ -588,5 +594,24 @@ export function buildStreetGraph() {
       if (b < N) me.n.push(idx(a, b + 1));
       if (b > -N - 1) me.n.push(idx(a, b - 1));
     }
+  const street = new Map(nodes.map((o, k) => [`${o.p.x},${o.p.y}`, k]));
+  const at = (x, z) => {
+    const key = `${x},${z}`;
+    if (!street.has(key)) street.set(key, nodes.push({ p: new THREE.Vector2(x, z), n: [] }) - 1);
+    return street.get(key);
+  };
+  const join = (a, b) => {
+    if (nodes[a].n.includes(b)) return;
+    nodes[a].n.push(b);
+    nodes[b].n.push(a);
+  };
+  for (const [i, j] of market) {
+    const [x0, x1, z0, z1] = [(i - 0.5) * S, (i + 0.5) * S, (j - 0.5) * S, (j + 0.5) * S];
+    join(at(x0, z0), at(x1, z0));
+    join(at(x0, z1), at(x1, z1));
+    join(at(x0, z0), at(x0, z1));
+    join(at(x1, z0), at(x1, z1));
+  }
+  if (market.length) join(at((-N - 0.5) * S, SOUQ_Z), at((-N - 1.5) * S, SOUQ_Z));
   return nodes;
 }

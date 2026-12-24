@@ -1,18 +1,21 @@
 import * as THREE from 'three';
 import { Batch } from './batch.js';
 import { Signs, GOLD, ltr } from './signs.js';
-import { mat, S } from './city.js';
+import { mat, R, S, SOUQ_Z } from './city.js';
 import { mulberry32, pick } from './rng.js';
 import { Building, G, shade } from './mall.js';
 
-// The stall market (سوق البسطات): it fills the corner of the city across from the mall, along both
-// walls, like an old popular souq: crowded rows, narrow alleys, cloths overhead and odds and ends
-// everywhere. Every stall anybody buys stands here, whether they live in a house or an apartment.
-// The streets between its blocks are its lanes, so residents walk through it.
-export const BAZAAR_BLOCKS = [[-3, 1], [-2, 1], [-3, 2], [-2, 2], [-1, 2], [-3, 3], [-2, 3], [-1, 3]];
-const HEART = [-2, 2]; // a little square with the lamp mast and tea tables instead of alleys
-export const BAZAAR_POS = { x: HEART[0] * S, z: HEART[1] * S };
+// The stall market (سوق البسطات): an old popular souq outside the western gate, with a road leading to
+// it: crowded rows, narrow alleys, cloths overhead and odds and ends everywhere. Every stall anybody
+// buys stands here, whether they live in a house or an apartment.
+// Its blocks continue the city's grid, so the streets between them are lanes residents walk through.
+export const BAZAAR_BLOCKS = [-5, -6].flatMap((i) => [-1, 0, 1, 2].map((j) => [i, j]));
+const HEART = [-5, 1]; // a little square with the lamp mast and tea tables instead of alleys
+export const BAZAAR_POS = { x: -5.5 * S, z: SOUQ_Z };
+// the flat ground it stands on, with the street around it
+export const BAZAAR_AREA = { x0: -7 * S + 7, x1: -4 * S - 9, z0: -2 * S + 7, z1: 3 * S - 7 };
 const MAST = 14;
+const DETAIL = 95; // from further away the goods, signs and odds and ends are not drawn
 
 // ---- The places ---------------------------------------------------------------
 // The rows of one block, seen from its middle: [x, z, yaw]. Two rows on each long side stand back to
@@ -286,31 +289,36 @@ class Quarter extends Building {
   constructor(scene, materials, block) {
     const [i, j] = BAZAAR_BLOCKS[block];
     super(scene, { ...materials, goods: materials.solid }, { x: i * S, z: j * S }, 3, S);
+    this.group.add(this.hit);
     this.block = block;
     this.at = [i, j];
     this.places = PLACES.filter((p) => p.block === block);
+    this.details = [];
   }
 
-  update(stalls) {
-    const sig = JSON.stringify(this.places.map(({ n }) => stalls[n - 1]?.username || 0));
-    if (sig === this.sig) return;
-    this.sig = sig;
+  sigOf(stalls) {
+    return JSON.stringify(this.places.map(({ n }) => stalls[n - 1]?.username || 0));
+  }
+
+  build(stalls) {
+    this.sig = this.sigOf(stalls);
     this.clear();
     this.rng = mulberry32(300 + this.block);
     const batch = new Batch();
     const signs = new Signs();
     this._ground(batch);
+    if (this.block === 0) this._road(batch);
     for (const place of this.places) this._stall(batch, signs, place, stalls[place.n - 1]);
     for (const h of heaps) if (h.block === this.block) for (const x of [-0.65, 0.65]) pick(this.rng, PROPS)(this._put(batch, mat(h.x, 0, h.z, 1, 1, 1, 0, h.yaw).multiply(mat(x, 0, this.rng() * 0.4, 1, 1, 1, 0, this.rng() * 0.8 - 0.4))));
-    const heart = this.at[0] === HEART[0] && this.at[1] === HEART[1];
-    if (heart) this._square(batch);
+    if (this.at[0] === HEART[0] && this.at[1] === HEART[1]) this._square(batch);
     else this._alleys(batch);
     this._cloths(batch);
     this._gates(batch, signs);
-    // goods and odds and ends are small: they throw no shadow, which keeps phones fast
-    for (const m of Object.values(batch.build(this.materials, { shadows: ['solid', 'gold'] }))) this.group.add(m);
-    for (const m of this.group.children) if (m.material === this.materials.goods) m.receiveShadow = true;
-    this.group.add(signs.build(), this.hit);
+    // goods and odds and ends are small: they throw no shadow and are left out from far away
+    const meshes = batch.build(this.materials, { shadows: ['solid', 'gold'] });
+    meshes.goods.receiveShadow = true;
+    this.details = [meshes.goods, signs.build()];
+    this.group.add(...Object.values(meshes), this.details[1], this.hit);
   }
 
   _put(batch, F) {
@@ -343,13 +351,32 @@ class Quarter extends Building {
 
   // old paving, worn in patches; the lanes are lighter
   _ground(batch) {
+    batch.add('solid', G.box, mat(0, 0.03, 0, 20, 0.05, 20), '#c4a071');
     const box = (M, color) => batch.add('goods', G.box, M, color);
-    box(mat(0, 0.01, 0, S, 0.04, S), '#dcc7a0');
-    box(mat(0, 0.03, 0, 20, 0.05, 20), '#c4a071');
     for (let k = 0; k < 26; k++) {
       const [w, d] = [1.2 + this.rng() * 2.6, 1.2 + this.rng() * 2.6];
       box(mat((this.rng() - 0.5) * (19 - w), 0.05 + k * 0.0012, (this.rng() - 0.5) * (19 - d), w, 0.03, d), pick(this.rng, ['#cfae80', '#b89363', '#d6ba8e', '#bd9a6c']));
     }
+  }
+
+  // the ground of the whole market, and the road from the city gate with lamps along it
+  _road(batch) {
+    const { x0, x1, z0, z1 } = BAZAAR_AREA;
+    const [ox, oz] = [this.group.position.x, this.group.position.z];
+    const box = (x, y, z, w, h, d, c, key = 'solid') => batch.add(key, G.box, mat(x - ox, y, z - oz, w, h, d), c);
+    box((x0 + x1) / 2, -0.32, (z0 + z1) / 2, x1 - x0, 0.7, z1 - z0, '#dcbd8c');
+    const wall = -R - 1; // under the arch of the gate
+    const len = wall - x1;
+    box((wall + x1) / 2, -0.33, SOUQ_Z, len, 0.7, 8.4, '#b08d62');
+    box((wall + x1) / 2, -0.31, SOUQ_Z, len, 0.7, 7, '#e6d3ae');
+    for (let x = x1 + 1.6; x < wall - 3; x += 5.2)
+      for (const s of [-1, 1]) {
+        box(x, 1.5, SOUQ_Z + s * 3.9, 0.14, 3, 0.14, '#3a2e25');
+        box(x, 3.2, SOUQ_Z + s * 3.9, 0.36, 0.48, 0.36, '#ffbe5c', 'lantern');
+        batch.add('solid', G.cone, mat(x - ox, 3.6, SOUQ_Z + s * 3.9 - oz, 0.3, 0.3, 0.3), '#3a2e25');
+        // people sell and unload along the road too
+        pick(this.rng, PROPS)(this._put(batch, mat(x + 2.4 - ox, 0, SOUQ_Z + s * 5.4 - oz, 1, 1, 1, 0, this.rng() * 6)));
+      }
   }
 
   // things standing about in the two alleys
@@ -378,7 +405,7 @@ class Quarter extends Building {
     const bulbs = ['#ffd27a', '#ff8f6b', '#ffe8a8', '#9fe0ff'];
     const top = new THREE.Vector3(0, MAST - 0.4, 0);
     // the ends stand on the corners of the blocks around, beside the lanes
-    for (const [x, z] of [[-10, -36], [10, -36], [-36, -10], [-36, 10], [-36, 36], [-10, 36], [36, 10], [36, 36], [16, -10]]) {
+    for (const [x, z] of [[-10, -36], [10, -36], [-36, -36], [-36, -10], [-36, 10], [-36, 36], [-10, 36], [10, 36]]) {
       const end = new THREE.Vector3(x, 5.6, z);
       batch.add('solid', cyl, mat(x, 2.8, z, 0.09, 5.6, 0.09), '#5a3820');
       const n = Math.round(end.length() / 1.4);
@@ -428,16 +455,27 @@ class Quarter extends Building {
     }
   }
 }
-// [block i, j, x, z from its middle, yaw]
-const GATES = [[-3, 1, 13, -10.6, 0], [-2, 1, 10.6, 13, Math.PI / 2], [-2, 2, 13, -10.6, 0], [-1, 2, 10.6, 13, Math.PI / 2]];
+// [block i, j, x, z from its middle, yaw]: the first one faces the city gate
+const GATES = [[-5, 0, 10.6, 13, Math.PI / 2], [-6, 0, -10.6, 13, Math.PI / 2], [-6, -1, 13, -10.6, 0], [-6, 2, 13, 10.6, 0]];
 
 export class Bazaar {
   constructor(scene, materials) {
     this.quarters = BAZAAR_BLOCKS.map((_, block) => new Quarter(scene, materials, block));
+    this.stalls = [];
   }
 
   // stalls = [{ username, color }] in the order they were bought; stall k stands on place k + 1
   update(stalls) {
-    for (const q of this.quarters) q.update(stalls);
+    this.stalls = stalls;
+    this.waiting = this.quarters.filter((q) => q.sig !== q.sigOf(stalls));
+  }
+
+  // every frame: build one waiting block, so the city itself never waits for the market
+  tick(camera) {
+    this.waiting.shift()?.build(this.stalls);
+    for (const q of this.quarters) {
+      const near = camera.position.distanceTo(q.group.position) < DETAIL;
+      for (const m of q.details) m.visible = near;
+    }
   }
 }

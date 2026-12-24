@@ -15,7 +15,7 @@ import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW } from './config.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
-import { Bazaar, BAZAAR_BLOCKS, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
+import { Bazaar, BAZAAR_AREA, BAZAAR_BLOCKS, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
 import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents } from './economy.js';
 
 const params = new URLSearchParams(location.search);
@@ -67,7 +67,7 @@ scene.add(sun, sun.target);
 
 const materials = createMaterials();
 let city;
-const graph = buildStreetGraph();
+const graph = buildStreetGraph(BAZAAR_BLOCKS);
 const minaret = new Minaret(scene, materials);
 let mall = null; // appears when the city data has a mall
 let complexes = []; // the two apartment complexes, together with the mall
@@ -155,9 +155,10 @@ setInterval(() => {
   if (manualTime === null) nightTarget = ammanNight();
 }, 60000);
 const C = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
+const sunOffset = new THREE.Vector3();
 function applyTime(t) {
   const sunDir = new THREE.Vector3(0.62, THREE.MathUtils.lerp(0.32, 0.55, t), 0.42).normalize();
-  sun.position.copy(sunDir).multiplyScalar(300);
+  sunOffset.copy(sunDir).multiplyScalar(300);
   sun.color.copy(C('#ffcf94', '#9fb6ff', t));
   sun.intensity = THREE.MathUtils.lerp(2.7, 0.7, t);
   hemi.color.copy(C('#ffe2b8', '#4a5a8a', t));
@@ -487,6 +488,10 @@ function frame() {
     l.scale.set(l.userData.baseScale.x * k, l.userData.baseScale.y * k, 1);
   }
   minaret.update(dt);
+  bazaar?.tick(camera);
+  // the shadows cover the city; they move over when we look at the market outside the gate
+  sun.target.position.x = lookNow.x < -R ? -80 : 0;
+  sun.position.copy(sun.target.position).add(sunOffset);
   updateHighlight(clock.elapsedTime);
   if (mode === 'orbit') {
     controls.update();
@@ -537,7 +542,7 @@ function buildTheCity(list, hasMall) {
   const firstBuild = !city;
   if (city) city.dispose();
   ownersSig = sig;
-  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS, ...BAZAAR_BLOCKS] : [], market, marketX: MALL_POS.x });
+  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [], market, marketX: MALL_POS.x, flat: BAZAAR_AREA });
   if (firstBuild) {
     // A few real lights around the square for the night.
     city.lights
@@ -617,7 +622,7 @@ const MALL_VIEWS = {
   entrance: { cam: [5, 7, 41], at: [3, 6, 8], phone: { cam: [0, 9, 42], at: [0, -7, 8] } },
 };
 const COMPLEX_VIEW = { cam: [13, 17, 42], at: [2, 12.3, 0], phone: { cam: [11, 18, 56], at: [0, 2.9, 0] } };
-const BAZAAR_VIEW = { cam: [43, 33, -38], at: [7, 0, -3], phone: { cam: [52, 66, -58], at: [2, -20, -2] } };
+const BAZAAR_VIEW = { cam: [-58, 32, 62], at: [6, 0, -4], phone: { cam: [-70, 58, 80], at: [2, -18, 0] } };
 let mallView = 'mall'; // which place the panel is about: a view of the mall, a complex's key, or 'bazaar'
 function openMall(view = 'mall') {
   const complex = complexes.find((c) => c.info.key === view);
@@ -687,7 +692,7 @@ function renderMall() {
     $('mall-title').textContent = `${BAZAAR.emoji} ${BAZAAR.ar}`;
     $('mall-body').innerHTML = `${places}
       <h3>${item.emoji} البسطة · ${fmt(item.price)} ${CURRENCY.emoji}</h3>
-      <p>بسطة باسمك بتجيبلك ${fmt(item.incomePerHour)} ${CURRENCY.emoji} بالساعة، وحدة لكل ساكن. اللي بيشتري أول بياخد أقرب مكان لنص السوق.</p>
+      <p>بسطة باسمك بتجيبلك ${fmt(item.incomePerHour)} ${CURRENCY.emoji} بالساعة، وحدة لكل ساكن. اللي بيشتري أول بياخد أقرب مكان لساحة السوق. السوق برا باب المدينة الغربي 🚪</p>
       <div class="rule"><span>بسطات مباعة</span><b>${stalls.length} من ${PLACES.length}</b></div>
       ${myStall ? `<p>بسطتك رقم ${myStall} · ${kindOf(myStall)} ✅</p>` : ''}
       ${me && !me.assets.some((a) => a.type === 'stall') ? '<button class="gold" data-buy-mall="stall">اشتري بسطة</button>' : ''}
