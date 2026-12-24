@@ -335,10 +335,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     followed = hit.object.userData.resident;
     setMode('follow');
   } else {
-    const buildings = mall ? [mall, ...complexes, bazaar] : [];
+    const buildings = mall ? [mall, ...complexes, ...bazaar.quarters] : [];
     const first = ray.intersectObjects(buildings.map((b) => b.hit), false)[0];
     const b = first && buildings.find((x) => x.hit === first.object);
-    if (b) openMall(b === bazaar ? 'bazaar' : b.info?.key);
+    if (b) openMall(bazaar.quarters.includes(b) ? 'bazaar' : b.info?.key);
   }
 });
 controls.addEventListener('start', () => (controls.autoRotate = false));
@@ -617,7 +617,7 @@ const MALL_VIEWS = {
   entrance: { cam: [5, 7, 41], at: [3, 6, 8], phone: { cam: [0, 9, 42], at: [0, -7, 8] } },
 };
 const COMPLEX_VIEW = { cam: [13, 17, 42], at: [2, 12.3, 0], phone: { cam: [11, 18, 56], at: [0, 2.9, 0] } };
-const BAZAAR_VIEW = { cam: [27, 23, 33], at: [3, 0, 3], phone: { cam: [27, 38, 46], at: [2, -13, 4] } };
+const BAZAAR_VIEW = { cam: [43, 33, -38], at: [7, 0, -3], phone: { cam: [52, 66, -58], at: [2, -20, -2] } };
 let mallView = 'mall'; // which place the panel is about: a view of the mall, a complex's key, or 'bazaar'
 function openMall(view = 'mall') {
   const complex = complexes.find((c) => c.info.key === view);
