@@ -78,14 +78,14 @@ export function ownedPlots(residents) {
 // A character earns only while it is out working (same rules as supabase/migrations/026_work_hours.sql):
 // a daily shift for everybody, and overtime that starts whenever its owner opens the city.
 // Money is computed from the times, so it grows even when nobody has the page open.
-export const BASE_INCOME_PER_HOUR = 6; // the phone
+export const BASE_INCOME_PER_HOUR = 3; // the phone
 // The home you live in does NOT earn rent. Only extra houses you buy rent themselves out.
 export const EXTRA_HOUSE_RENT_PER_HOUR = 4;
 export const SHIFT_HOURS = 8;
 const SHIFT_START = 5; // 8:00 in Jordan, as an hour of the UTC day (Jordan is UTC+3 all year)
 export const OVERTIME_HOURS = 4;
 // Daily living costs: everyone eats. Food is paid out of the shift, so nobody's money goes down while they are away.
-export const FOOD_PER_DAY = 40;
+export const FOOD_PER_DAY = 16;
 export const EXPENSE_RULES = [
   { emoji: '🍞', ar: 'أكل وشرب كل يوم', amount: FOOD_PER_DAY, note: 'بينخصم من شغله اليومي بس' },
 ];

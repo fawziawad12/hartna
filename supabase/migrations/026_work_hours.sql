@@ -3,8 +3,10 @@
 --   1) a daily shift, 8:00 to 16:00 in Jordan (UTC+3 all year), for everybody, with no visit needed;
 --   2) overtime: every visit of its owner gives 4 more hours from that moment. Hours that fall inside the
 --      shift don't count against them, and visiting again starts the 4 hours over (they don't pile up).
--- Food is 40 a day and comes out of the shift (5 an hour), so a day without a visit still ends 8 up with a phone
--- (6 × 8 = 48 against 40, FAWZI's 12 against 10), and money never goes down while nobody plays.
+-- The phone pays 3 an hour (was 6 around the clock) and food is 16 a day (was 48), taken out of the shift only (2 an hour):
+-- a day without a visit still ends 8 up, and money never goes down while nobody plays.
+-- From zero, somebody who works around the clock and gets paid for 5 comments a day needs 7 days for the stall,
+-- 24 for the shop and 42 for a mall shop; with one visit a day and no comments 26, 70 and 110. Prices stay as they were.
 -- Keep in sync with src/economy.js (SHIFT_HOURS, OVERTIME_HOURS, FOOD_PER_DAY).
 begin;
 
@@ -16,7 +18,7 @@ alter table players add column if not exists work_until timestamptz;
 -- income of one hour of work; food is no longer taken out here (it is in hartna_balance)
 create or replace function hartna_income(p_username text) returns numeric
 language sql stable security definer set search_path = public as $$
-  select 6
+  select 3
     + 4 * greatest(count(*) filter (where type in ('home', 'house')) - 1, 0)
     + coalesce(sum(case type when 'stall' then 4 when 'shop' then 15 when 'mallshop' then 30
         when 'building' then 120 when 'tower' then 600 else 0 end), 0)
@@ -38,7 +40,7 @@ $$;
 
 create or replace function hartna_balance(p players) returns numeric
 language sql stable set search_path = public as $$
-  select p.balance + hartna_income(p.username) * (shift + overtime) - 5 * shift
+  select p.balance + hartna_income(p.username) * (shift + overtime) - 2 * shift
     from (select hartna_shift_hours(now()) - hartna_shift_hours(p.balance_at) as shift,
                  extract(epoch from (o - p.balance_at)) / 3600 - (hartna_shift_hours(o) - hartna_shift_hours(p.balance_at)) as overtime
             from (select greatest(p.balance_at, least(now(), coalesce(p.work_until, p.balance_at))) as o) a) b
