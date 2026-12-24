@@ -21,10 +21,11 @@ const ERRORS = {
   'password too short': 'كلمة السر لازم تكون 6 حروف أو أكثر',
 };
 
-export async function rpc(fn, args = {}) {
+export async function rpc(fn, args = {}, options = {}) {
   if (!online) throw new Error('offline');
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: 'POST',
+    ...options,
     // new "sb_publishable_" keys go only in the apikey header; old JWT anon keys also as Bearer
     headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json', ...(SUPABASE_ANON_KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${SUPABASE_ANON_KEY}` }) },
     body: JSON.stringify(args),

@@ -4,17 +4,21 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildCity, buildStreetGraph, createMaterials, R } from './city.js';
+import { buildCity, buildStreetGraph, createMaterials, R, SOUQ_Z } from './city.js';
 import { Minaret } from './minaret.js';
 import { Residents } from './residents.js';
 import { createSky } from './sky.js';
 import { Cinematic } from './cinematic.js';
 import { makeLabel } from './labels.js';
+import { Ground } from './ground.js';
+import { Walker } from './walk.js';
+import { Live } from './live.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW } from './config.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
+import { ltr } from './signs.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
 import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents, rankByWealth, LEADERS } from './economy.js';
 
@@ -104,9 +108,11 @@ const closePanels = (except) => ['shop', 'acct', 'mall', 'rich'].forEach((id) =>
 
 function setMode(m) {
   const wasTour = mode === 'cinema';
+  if (mode === 'walk' && m !== 'walk') stopWalk();
   mode = m;
   controls.enabled = m === 'orbit';
   document.body.classList.toggle('touring', m === 'cinema');
+  document.body.classList.toggle('walking', m === 'walk');
   if (m === 'cinema') {
     // the tour needs the whole screen: close the panels that were open
     closePanels();
@@ -328,7 +334,7 @@ const ray = new THREE.Raycaster();
 let down = null;
 renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  if (mode === 'walk' || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   const rect = renderer.domElement.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
   const hit = ray.intersectObjects(residents.hits, false)[0];
@@ -421,9 +427,12 @@ addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') {
+    const recording = document.body.classList.contains('clean');
     document.body.classList.remove('clean');
     closePanels();
+    if (mode === 'walk' && !recording) setMode('orbit');
   }
+  if (mode === 'walk' && k !== 'h') return; // the letters move the character
   if (k === 'h') toggleUI();
   if (k === 'n') toggleNight();
   if (k === 'r') toggleReels();
@@ -478,6 +487,7 @@ function frame() {
     night += Math.sign(nightTarget - night) * Math.min(Math.abs(nightTarget - night), dt * 0.5);
     applyTime(night);
   }
+  updatePlayers(dt);
   residents.update(dt, camera);
   for (const l of ownerLabels) {
     l.visible = residents.labelsVisible;
@@ -505,6 +515,74 @@ function frame() {
   composer.render();
   requestAnimationFrame(frame);
 }
+
+// ---- Walking with your own character, together with whoever else is walking now -----------------------------
+const walker = new Walker({ canvas: renderer.domElement, stick: $('stick'), camera });
+const live = new Live();
+let ground = null; // where people can walk; drawn again after something in the city changed
+const theGround = () => (ground ||= new Ground([...Object.values(city.meshes), ...[minaret, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean).map((b) => b.group)]));
+let walkName = null; // the resident I am playing
+const residentOf = (username) => residents.list.find((w) => w.data.username === username);
+
+// The preview has no login: its pages play FAWZI's own accounts, a different one on each device.
+const previewName = () => ['fawzi_fmd', 'whatif_dream', ...residents.list.map((w) => w.data.username)].find((n) => residentOf(n) && !live.people.has(n));
+
+function startWalk() {
+  const name = PREVIEW ? previewName() : me?.username;
+  const w = name && residentOf(name);
+  if (!w) {
+    toast(online ? 'سجّل دخول أول عشان تمشي بشخصيتك 🎮' : 'المشي بيفتح لما يرجع الاتصال');
+    closePanels('acct');
+    $('acct').classList.add('show');
+    return;
+  }
+  closePanels();
+  showHome(null);
+  walkName = name;
+  // everybody starts on the souq street by the square, so that players meet
+  const drive = Object.assign(residents.hold(w), { x: (Math.random() - 0.5) * 12, z: SOUQ_Z + (Math.random() - 0.5) * 2 });
+  drive.yaw = drive.x > 0 ? -Math.PI / 2 : Math.PI / 2; // looking at the others
+  walker.start(drive, theGround());
+  setMode('walk');
+  live.start(() => {
+    const { x, z, yaw } = residentOf(walkName)?.drive || { x: 0, z: 0, yaw: 0 };
+    return { token, username: walkName, x, z, yaw };
+  });
+  toast(matchMedia('(hover: hover) and (pointer: fine)').matches ? 'امشي بالأسهم أو WASD، و Shift للركض. اسحب بالماوس لتلف 👀' : 'حرّك العصا لتمشي، واسحب الشاشة لتلف 👀');
+}
+
+function stopWalk() {
+  const w = residentOf(walkName);
+  live.stop();
+  walker.stop();
+  walkName = null;
+  if (!w) return;
+  residents.release(w);
+  // look at the city from above the place where they stopped
+  lookNow.set(w.pos.x, 4, w.pos.z);
+  camera.position.set(w.pos.x + 30, 32, w.pos.z + 36);
+}
+
+function updatePlayers(dt) {
+  const here = live.update(dt).filter(([name]) => name !== walkName && residentOf(name));
+  for (const [name, at] of here) {
+    const drive = residents.hold(residentOf(name));
+    Object.assign(drive, at, { y: ground ? ground.heightAt(at.x, at.z) : 0 });
+  }
+  for (const w of residents.list) if (w.drive && w.data.username !== walkName && !live.people.has(w.data.username)) residents.release(w);
+  const names = here.map(([name]) => name);
+  const text = !live.ok ? 'عم تمشي لحالك، ما في اتصال مع باقي اللاعبين هلّق' : names.length ? `🟢 معك هلّق: ${names.slice(0, 4).map((n) => ltr('@' + n)).join('، ')}${names.length > 4 ? ` و${names.length - 4} غيرهم` : ''}` : 'ما في لاعبين غيرك هلّق';
+  if ($('walk-live').textContent !== text) $('walk-live').textContent = text;
+  if (names.length) $('btn-walk').dataset.live = names.length;
+  else delete $('btn-walk').dataset.live;
+  if (mode !== 'walk') return;
+  const w = residentOf(walkName);
+  if (!w) return setMode('orbit');
+  walker.update(dt, w.drive, theGround());
+  lookNow.copy(walker.look);
+}
+$('btn-walk').onclick = startWalk;
+$('walk-exit').onclick = () => setMode('orbit');
 
 // ---- City data: from Supabase when connected, else from data/residents.json -------------------------------
 const colorFor = (n) => '#' + new THREE.Color().setHSL((n * 0.618) % 1, 0.65, 0.5).getHexString();
@@ -539,6 +617,7 @@ function buildTheCity(list, hasMall) {
   const firstBuild = !city;
   if (city) city.dispose();
   ownersSig = sig;
+  ground = null;
   city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [], market, marketX: MALL_POS.x, flat: BAZAAR_AREA });
   if (firstBuild) {
     // A few real lights around the square for the night.
@@ -643,6 +722,7 @@ function updateMall(data, list) {
   mall.update(mallState, fmt);
   if (!complexes.length) complexes = COMPLEXES.map((c) => new Complex(scene, materials, c));
   for (const c of complexes) c.update(mallState.apartments);
+  if (!bazaar) ground = null;
   bazaar ||= new Bazaar(scene, materials);
   bazaar.update(stalls);
   renderMall();
@@ -1091,9 +1171,9 @@ if (isAdmin && online) {
     console.error(e);
   }
   if (params.get('mode')) setMode(params.get('mode'));
-  if (PREVIEW) openRich(); // the preview is about the leaderboard: start there
+  if (PREVIEW) live.ready.then(startWalk); // the preview is about walking: start there
   $('loading').classList.add('done');
-  window.hartna = { scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe();
   if (online) setInterval(() => refreshCity().catch(() => {}), 20000);

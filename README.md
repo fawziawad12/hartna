@@ -42,6 +42,7 @@ All game rules live in two places that must agree: `src/economy.js` (what the si
 | Key | Button | |
 |---|---|---|
 | O | 🌀 دوران | Orbit (drag / zoom), slow auto-rotate |
+| arrows / WASD, Shift | 🎮 امشي | Walk with your own character (signed in; a thumb stick on phones). Players walking at the same time see each other: `src/live.js` + `019_walk_together.sql` |
 | C | 🎬 جولة | Cinematic fly-through, loops (for reels) |
 | F | 🚶 لحّق ساكن | Follow a resident (or click anyone in the street) |
 | N | 🌙 ليل/نهار | Day ↔ night |

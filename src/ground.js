@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+import { R } from './city.js';
+import { BAZAAR_AREA } from './bazaar.js';
+
+// Where a player can stand: a top view of the city in small cells, drawn from the real walls, stalls,
+// trees and fountains, so anything new in the city blocks the way without a list to keep up to date.
+const CELL = 0.25;
+const KNEE = 0.45; // lower things (kerbs, pavements) are stepped on
+const HEAD = 1.7; // higher things (awnings, arches) are walked under
+const BODY = 0.3; // radius of a person
+const X0 = BAZAAR_AREA.x0 - 4;
+const X1 = R + 4;
+const Z1 = R + 4;
+const NX = Math.ceil((X1 - X0) / CELL);
+const NZ = Math.ceil((2 * Z1) / CELL);
+
+const inCity = (x, z) => Math.abs(x) < R + 2.2 && Math.abs(z) < R;
+const inMarket = (x, z) => x > BAZAAR_AREA.x0 - 1.5 && x < -R + 2 && z > BAZAAR_AREA.z0 && z < BAZAAR_AREA.z1;
+
+export class Ground {
+  // roots: the meshes and groups people can bump into
+  constructor(roots) {
+    this.top = new Uint8Array(NX * NZ); // 0 = free, else how high the obstacle is (in 10 cm)
+    this.step = new Uint8Array(NX * NZ); // height of the pavement in cm
+    const over = new Uint8Array(NX * NZ); // what stands on the walls and stalls: parapets, roofs, awnings
+    for (const root of roots) {
+      root.updateWorldMatrix(true, true);
+      root.traverse((o) => o.isMesh && !o.isInstancedMesh && o.material.visible && this._draw(o, over));
+    }
+    for (let c = 0; c < over.length; c++) if (this.top[c] && over[c] > this.top[c]) this.top[c] = over[c];
+  }
+
+  _draw(mesh, over) {
+    const pos = mesh.geometry.attributes.position;
+    const index = mesh.geometry.index;
+    const n = index ? index.count : pos.count;
+    const v = [0, 1, 2].map(() => new THREE.Vector3());
+    for (let i = 0; i < n; i += 3) {
+      for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld);
+      const low = Math.min(v[0].y, v[1].y, v[2].y);
+      const high = Math.max(v[0].y, v[1].y, v[2].y);
+      if (high < 0.02 || low > 12) continue;
+      if (low > HEAD) {
+        this._fill(v, over, Math.min(255, Math.ceil(high * 10)));
+        continue;
+      }
+      if (high <= KNEE) {
+        if (high - low < 0.02) this._fill(v, this.step, Math.round(high * 100));
+        continue;
+      }
+      const part = clip(clip(v, KNEE, 1), HEAD, -1);
+      if (part.length) this._fill(part, this.top, Math.min(255, Math.ceil(high * 10)));
+    }
+  }
+
+  // every cell under a flat polygon, its outline included (a wall seen from above is only a line)
+  _fill(poly, grid, value) {
+    const set = (cx, cz) => {
+      if (cx < 0 || cz < 0 || cx >= NX || cz >= NZ) return;
+      const c = cz * NX + cx;
+      if (grid[c] < value) grid[c] = value;
+    };
+    const p = poly.map((a) => [(a.x - X0) / CELL, (a.z + Z1) / CELL]);
+    let area = 0;
+    p.forEach(([ax, az], k) => {
+      const [bx, bz] = p[(k + 1) % p.length];
+      area += ax * bz - bx * az;
+      const steps = Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(bz - az)) * 2) || 1;
+      for (let s = 0; s <= steps; s++) set(Math.floor(ax + ((bx - ax) * s) / steps), Math.floor(az + ((bz - az) * s) / steps));
+    });
+    if (Math.abs(area) < 2) return;
+    const zs = p.map((a) => a[1]);
+    for (let cz = Math.max(0, Math.floor(Math.min(...zs))); cz <= Math.min(NZ - 1, Math.max(...zs)); cz++) {
+      let from = Infinity;
+      let to = -Infinity;
+      p.forEach(([ax, az], k) => {
+        const [bx, bz] = p[(k + 1) % p.length];
+        if (az > cz + 0.5 === bz > cz + 0.5) return;
+        const x = ax + ((cz + 0.5 - az) / (bz - az)) * (bx - ax);
+        from = Math.min(from, x);
+        to = Math.max(to, x);
+      });
+      for (let cx = Math.max(0, Math.ceil(from - 0.5)); cx <= Math.min(NX - 1, to - 0.5); cx++) set(cx, cz);
+    }
+  }
+
+  topAt(x, z) {
+    const cx = Math.floor((x - X0) / CELL);
+    const cz = Math.floor((z + Z1) / CELL);
+    return cx < 0 || cz < 0 || cx >= NX || cz >= NZ ? 0 : this.top[cz * NX + cx] / 10;
+  }
+
+  heightAt(x, z) {
+    return (this.step[Math.floor((z + Z1) / CELL) * NX + Math.floor((x - X0) / CELL)] || 0) / 100;
+  }
+
+  free(x, z) {
+    if (!inCity(x, z) && !inMarket(x, z)) return false;
+    if (this.topAt(x, z)) return false;
+    for (let k = 0; k < 8; k++) if (this.topAt(x + Math.cos((k * Math.PI) / 4) * BODY, z + Math.sin((k * Math.PI) / 4) * BODY)) return false;
+    return true;
+  }
+
+  // walk from p by (dx, dz), sliding along whatever is in the way
+  move(p, dx, dz) {
+    const steps = Math.ceil(Math.hypot(dx, dz) / 0.12);
+    for (let s = 0; s < steps; s++) {
+      if (this.free(p.x + dx / steps, p.z)) p.x += dx / steps;
+      if (this.free(p.x, p.z + dz / steps)) p.z += dz / steps;
+    }
+  }
+
+  // the nearest place to (x, z) where a person fits
+  nearest(x, z) {
+    for (let r = 0; r < 30; r += 0.25)
+      for (let k = 0; k < 24; k++) {
+        const a = (k * Math.PI) / 12;
+        const p = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r };
+        if (this.free(p.x, p.z)) return p;
+        if (!r) break;
+      }
+    return { x, z };
+  }
+
+  // how far the camera can go back from `head` along `dir` before a wall comes in between.
+  // Two lines side by side: a pole or a palm hides only one of them.
+  sight(head, dir, far) {
+    const flat = Math.hypot(dir.x, dir.z) || 1;
+    const sx = (-dir.z / flat) * 0.35;
+    const sz = (dir.x / flat) * 0.35;
+    const hidden = (x, y, z) => this.topAt(x, z) > y;
+    for (let d = 0.6; d <= far; d += 0.2) {
+      const [x, y, z] = [head.x + dir.x * d, head.y + dir.y * d, head.z + dir.z * d];
+      if (hidden(x + sx, y, z + sz) && hidden(x - sx, y, z - sz)) return d - 0.6;
+    }
+    return far;
+  }
+}
+
+// the part of a polygon above (side 1) or below (side -1) a height
+function clip(poly, y, side) {
+  const out = [];
+  poly.forEach((a, k) => {
+    const b = poly[(k + 1) % poly.length];
+    const da = (a.y - y) * side;
+    const db = (b.y - y) * side;
+    if (da >= 0) out.push(a);
+    if (da >= 0 !== db >= 0) out.push(new THREE.Vector3().lerpVectors(a, b, da / (da - db)));
+  });
+  return out;
+}
