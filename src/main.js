@@ -489,8 +489,8 @@ function frame() {
   }
   minaret.update(dt);
   bazaar?.tick(camera, night);
-  // the shadows cover the city; they move over when we look at the market behind the wall
-  sun.target.position.z = lookNow.z < -R + 8 ? -80 : 0;
+  // the shadows cover the city; they move over when we look at the market outside the gate
+  sun.target.position.x = lookNow.x < -R ? BAZAAR_POS.x + 20 : 0;
   sun.position.copy(sun.target.position).add(sunOffset);
   updateHighlight(clock.elapsedTime);
   if (mode === 'orbit') {
@@ -623,8 +623,8 @@ const MALL_VIEWS = {
 };
 const COMPLEX_VIEW = { cam: [13, 17, 42], at: [2, 12.3, 0], phone: { cam: [11, 18, 56], at: [0, 2.9, 0] } };
 const BAZAAR_VIEWS = {
-  bazaar: { cam: [36, 25, 66], at: [13, 2, 0], phone: { cam: [34, 32, 84], at: [2, -13, 0] } },
-  'bazaar-in': { cam: [1.2, 3.6, 25], at: [0, 2.6, 13], phone: { cam: [1.2, 4, 26], at: [0, -1.5, 14] } },
+  bazaar: { cam: [-88, 21, 5], at: [-28, 2, 11], phone: { cam: [-100, 31, 7], at: [-12, -15, 0] } },
+  'bazaar-in': { cam: [-47, 3.8, 1], at: [-37, 4, 0.8], phone: { cam: [-47, 4.2, 1], at: [-37, 1.6, 0.8] } },
 };
 let mallView = 'mall'; // which place the panel is about: a view of the mall, a complex's key, or 'bazaar'
 function openMall(view = 'mall') {
@@ -696,7 +696,7 @@ function renderMall() {
     $('mall-body').innerHTML = `${places}
       <div class="chips"><button class="chip" data-view="bazaar">⛺ من برا</button><button class="chip" data-view="bazaar-in">🚶 من جوّا</button></div>
       <h3>${item.emoji} البسطة · ${fmt(item.price)} ${CURRENCY.emoji}</h3>
-      <p>بسطة باسمك بتجيبلك ${fmt(item.incomePerHour)} ${CURRENCY.emoji} بالساعة، وحدة لكل ساكن. اللي بيشتري أول بياخد أقرب مكان لساحة السوق. السوق على يمين المدينة ورا مجمّع الزيتون، وإله باب من سور المدينة 🚪</p>
+      <p>بسطة باسمك بتجيبلك ${fmt(item.incomePerHour)} ${CURRENCY.emoji} بالساعة، وحدة لكل ساكن. اللي بيشتري أول بياخد أقرب مكان لساحة السوق. السوق قدّام مدخل المدينة، على يمين الشارع ويساره 🚪</p>
       <div class="rule"><span>بسطات مباعة</span><b>${stalls.length} من ${PLACES.length}</b></div>
       ${myStall ? `<p>بسطتك رقم ${myStall} · ${kindOf(myStall)} ✅</p>` : ''}
       ${me && !me.assets.some((a) => a.type === 'stall') ? '<button class="gold" data-buy-mall="stall">اشتري بسطة</button>' : ''}
@@ -1057,6 +1057,7 @@ if (isAdmin && online) {
     console.error(e);
   }
   if (params.get('mode')) setMode(params.get('mode'));
+  if (PREVIEW) openMall('bazaar'); // the preview is about the stall market: start there
   $('loading').classList.add('done');
   window.hartna = { scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();

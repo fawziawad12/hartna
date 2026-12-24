@@ -1,24 +1,26 @@
 import * as THREE from 'three';
 import { Batch } from './batch.js';
 import { Signs, GOLD, ltr } from './signs.js';
-import { mat, R, S } from './city.js';
+import { mat, B, R, S, SOUQ_Z } from './city.js';
 import { mulberry32, pick } from './rng.js';
 import { Building, G, shade } from './mall.js';
 
-// The stall market (سوق البسطات): an old popular souq under high open tents, on the right side of the city behind
-// its back wall, away from the gates. It has a wall of its own with gates, and a small door in the city wall
-// leads into it. Inside: crowded rows, narrow alleys and odds and ends everywhere. Every stall anybody
-// buys stands here, whether they live in a house or an apartment.
-export const BAZAAR_BLOCKS = [0, 1, 2, 3].flatMap((i) => [0, 1].map((j) => [i, j])); // 4 along the wall, 2 deep
-const FRONT = -R - 7; // the lane beside the city wall
-const MID = S; // the door in the city wall, and the middle of the market
-const posOf = ([i, j]) => ({ x: MID + (i - 1.5) * S, z: FRONT - (j + 0.5) * S });
-const HEART = [2, 0]; // a little square with tea tables under the biggest tent instead of alleys
-export const BAZAAR_POS = { x: MID, z: FRONT - S };
-// its lanes; residents walk through them
-export const BAZAAR_LANES = { door: MID, xs: [-2, -1, 0, 1, 2].map((k) => MID + k * S), zs: [0, 1, 2].map((k) => FRONT - k * S) };
-// the ground inside its wall, and where the door in the city wall is
-export const BAZAAR_AREA = { door: MID, x0: MID - 2 * S - 4.5, x1: MID + 2 * S + 4.5, z0: FRONT - 2 * S - 4.5, z1: -R - 2.2 };
+// The stall market (سوق البسطات): an old popular souq under high open tents, in front of the city's western
+// gate. A wide open street runs straight to the gate, and the tents stand in order on its right and left.
+// The market has a low wall of its own with gates. Inside: crowded rows, narrow alleys and odds and ends
+// everywhere. Every stall anybody buys stands here, whether they live in a house or an apartment.
+export const BAZAAR_BLOCKS = [0, 1, 2, 3].flatMap((i) => [-1, 1].map((j) => [i, j])); // 4 along the street, on both sides
+const FRONT = -R - 12; // the market begins here; a free place stays before the city gate
+const STREET = 14; // width of the street
+const OFF = STREET / 2 + B / 2; // from the middle of the street to the middle of a block
+const posOf = ([i, j]) => ({ x: FRONT - (i + 0.5) * S, z: SOUQ_Z + j * OFF });
+const HEART = [1, 1]; // a little square with tea tables under the biggest tent instead of alleys
+export const BAZAAR_POS = { x: FRONT - 2 * S, z: SOUQ_Z };
+// its lanes: the street to the gate, one behind each row of tents, and those between the tents
+export const BAZAAR_LANES = { xs: [-1.5, -S, -2 * S, -3 * S, -4 * S + 1.5].map((x) => FRONT + x), zs: [-1, 0, 1].map((k) => SOUQ_Z + k * (OFF + B / 2 + 1.6)) };
+// the ground, up to the city wall, and the market's own wall on it (x0..FRONT)
+const DEPTH = OFF + B / 2 + 4;
+export const BAZAAR_AREA = { x0: FRONT - 4 * S, x1: -R - 2.2, z0: SOUQ_Z - DEPTH, z1: SOUQ_Z + DEPTH };
 const EAVES = 13; // the edge of the tents, far above the stalls so that the market can be seen from outside
 const DETAIL = 105; // from further away the goods, signs and odds and ends are not drawn
 
@@ -44,10 +46,9 @@ BAZAAR_BLOCKS.forEach(([i, j], block) => {
   const rng = mulberry32(900 + block);
   const heart = i === HEART[0] && j === HEART[1];
   const [at, middle] = [posOf([i, j]), posOf(HEART)];
-  const turn = !heart && (i + j) % 2 !== 0; // every other block is turned, so the alleys make a maze
-  for (const [a, b, yaw] of heart ? SQUARE : ROWS) {
-    const [x, z] = turn ? [b, -a] : [a, b];
-    const place = { block, x: x + (rng() - 0.5) * 0.12, z: z + (rng() - 0.5) * 0.24, yaw: yaw + (turn ? Math.PI / 2 : 0) + (rng() - 0.5) * 0.14, tall: 0.94 + rng() * 0.16 };
+  // the rows run along the street, so the first one sells to the people walking to the gate
+  for (const [x, z, yaw] of heart ? SQUARE : ROWS) {
+    const place = { block, x: x + (rng() - 0.5) * 0.12, z: z + (rng() - 0.5) * 0.24, yaw: yaw + (rng() - 0.5) * 0.14, tall: 0.94 + rng() * 0.16 };
     place.d = Math.hypot(at.x + x - middle.x, at.z + z - middle.z);
     (!heart && rng() < 0.12 ? heaps : PLACES).push(place);
   }
@@ -335,7 +336,8 @@ class Quarter extends Building {
     const batch = new Batch();
     const signs = new Signs();
     this._ground(batch);
-    if (this.block === 0) this._border(batch, signs);
+    const gates = this.block === 0 ? new Signs() : null; // read from far away too
+    if (gates) this._border(batch, gates);
     for (const place of this.places) this._stall(batch, signs, place, stalls[place.n - 1]);
     for (const h of heaps) if (h.block === this.block) for (const x of [-0.65, 0.65]) pick(this.rng, PROPS)(this._put(batch, mat(h.x, 0, h.z, 1, 1, 1, 0, h.yaw).multiply(mat(x, 0, this.rng() * 0.4, 1, 1, 1, 0, this.rng() * 0.8 - 0.4))));
     if (this.at[0] === HEART[0] && this.at[1] === HEART[1]) this._square(batch);
@@ -347,6 +349,7 @@ class Quarter extends Building {
     meshes.cloth.receiveShadow = true;
     this.details = [meshes.goods, signs.build()];
     this.group.add(...Object.values(meshes), this.details[1], this.hit);
+    if (gates) this.group.add(gates.build());
   }
 
   _put(batch, F) {
@@ -387,62 +390,71 @@ class Quarter extends Building {
     }
   }
 
-  // the ground of the whole market, the wall around it with its gates, and the sign over the city door
+  // the ground of the whole market, the street to the city gate, and the wall around it with its gates
   _border(batch, signs) {
     const { x0, x1, z0, z1 } = BAZAAR_AREA;
     const O = mat(-this.group.position.x, 0, -this.group.position.z);
     const put = (yaw, x, z) => this._put(batch, O.clone().multiply(mat(x, 0, z, 1, 1, 1, 0, yaw)));
     put(0, (x0 + x1) / 2, (z0 + z1) / 2)('solid', G.box, [0, -0.32, 0, x1 - x0, 0.7, z1 - z0], '#dcbd8c');
     const STONE = '#d2ae7c';
-    // a side of the wall, seen from outside, with an opening where a lane goes out
-    const side = (cx, cz, yaw, len, gate) => {
+    // the street: paved, with a kerb and lamps on both sides, and nothing over it
+    const street = put(0, 0, SOUQ_Z);
+    street('solid', G.box, [(x0 + x1) / 2, 0.05, 0, x1 - x0, 0.06, STREET - 3], '#e9d3a6');
+    for (const s of [-1, 1]) {
+      street('solid', G.box, [(x0 + x1) / 2, 0.1, s * (STREET / 2 - 1.4), x1 - x0, 0.16, 0.3], shade(STONE, 0.8));
+      for (let x = FRONT - S / 2; x > x0; x -= S / 2) {
+        street('solid', G.cyl, [x, 2, s * (STREET / 2 - 1.4), 0.09, 4, 0.09], '#3a2e25');
+        street('lantern', G.box, [x, 4.2, s * (STREET / 2 - 1.4), 0.4, 0.6, 0.4], '#ffbe5c');
+      }
+    }
+    // a side of the wall, seen from outside, with an opening in its middle; `half` = half of its width,
+    // `beam` = how high the beam with the sign lies over it (0 = open to the sky)
+    const side = (cx, cz, yaw, len, half, beam) => {
       const p = put(yaw, cx, cz);
-      const parts = gate == null ? [[0, len]] : [[(gate - 3.6 - len / 2) / 2, gate - 3.6 + len / 2], [(gate + 3.6 + len / 2) / 2, len / 2 - gate - 3.6]];
-      for (const [x, l] of parts) {
-        p('solid', G.box, [x, 1.7, 0, l, 3.4, 0.9], STONE);
+      const l = len / 2 - half;
+      for (const s of [-1, 1]) {
+        const x = s * (half + l / 2);
+        p('solid', G.box, [x, 1.3, 0, l, 2.6, 0.9], STONE);
         p('solid', G.box, [x, 0.35, 0, l, 0.7, 1.15], shade(STONE, 0.8));
-        p('solid', G.box, [x, 2.75, 0.02, l, 0.34, 0.95], '#a3282a');
+        p('solid', G.box, [x, 2, 0.02, l, 0.34, 0.95], '#a3282a');
         const n = Math.round(l / 1.7);
-        for (let k = 0; k < n; k++) p('solid', G.box, [x - l / 2 + ((k + 0.5) * l) / n, 3.75, 0, 0.9, 0.7, 0.85], shade(STONE, 0.94));
+        for (let k = 0; k < n; k++) p('solid', G.box, [x - l / 2 + ((k + 0.5) * l) / n, 2.9, 0, 0.9, 0.6, 0.85], shade(STONE, 0.94));
         // lanterns on the outside
         const m = Math.max(1, Math.round(l / 8.7));
-        for (let k = 0; k < m; k++) p('lantern', G.box, [x - l / 2 + ((k + 0.5) * l) / m, 2.1, 0.66, 0.3, 0.42, 0.3], '#ffbe5c');
+        for (let k = 0; k < m; k++) p('lantern', G.box, [x - l / 2 + ((k + 0.5) * l) / m, 1.5, 0.66, 0.3, 0.42, 0.3], '#ffbe5c');
+        // the gate post
+        const [at, h] = [s * (half + 0.3), beam ? beam + 1.2 : 4.6];
+        p('solid', G.box, [at, h / 2, 0, 1.5, h, 1.6], shade(STONE, 1.05));
+        p('solid', G.box, [at, h + 0.1, 0, 1.8, 0.35, 1.9], '#2f8f86');
+        p('lantern', G.box, [at, h + 0.7, 0, 0.55, 0.8, 0.55], '#ffbe5c');
+        p('solid', G.cone, [at, h + 1.4, 0, 0.6, 0.6, 0.6], '#3a2e25');
       }
-      if (gate == null) return;
-      for (const s of [-1, 1]) {
-        p('solid', G.box, [gate + s * 3.9, 3.4, 0, 1.5, 6.8, 1.6], shade(STONE, 1.05));
-        p('solid', G.box, [gate + s * 3.9, 6.9, 0, 1.8, 0.35, 1.9], '#2f8f86');
-        p('lantern', G.box, [gate + s * 3.9, 7.5, 0, 0.55, 0.8, 0.55], '#ffbe5c');
-        p('solid', G.cone, [gate + s * 3.9, 8.2, 0, 0.6, 0.6, 0.6], '#3a2e25');
-      }
-      p('solid', G.box, [gate, 5.6, 0, 6.6, 2, 0.7], '#6b4226');
-      for (const y of [4.55, 6.65]) p('gold', G.box, [gate, y, 0, 6.6, 0.16, 0.85], GOLD);
-      for (const s of [-1, 1]) signs.add('سوق البسطات', O.clone().multiply(mat(cx, 0, cz, 1, 1, 1, 0, yaw)).multiply(mat(gate, 5.6, s * 0.38, 1, 1, 1, 0, s < 0 ? Math.PI : 0)), 6.2, 1.55, '#1d4f4a', '#ffc94d');
+      if (!beam) return;
+      p('solid', G.box, [0, beam, 0, half * 2, 2, 0.7], '#6b4226');
+      for (const y of [-1.05, 1.05]) p('gold', G.box, [0, beam + y, 0, half * 2, 0.16, 0.85], GOLD);
+      for (const s of [-1, 1]) signs.add('سوق البسطات', O.clone().multiply(mat(cx, 0, cz, 1, 1, 1, 0, yaw)).multiply(mat(0, beam, s * 0.38, 1, 1, 1, 0, s < 0 ? Math.PI : 0)), 6.2, 1.55, '#1d4f4a', '#ffc94d');
     };
-    const depth = z1 - z0;
-    const cz = (z0 + z1) / 2;
-    const lane = BAZAAR_LANES.zs[1] - cz; // the lane between the two rows of blocks goes out on both ends
-    side(MID, z0, Math.PI, x1 - x0, 0);
-    side(x1, cz, Math.PI / 2, depth, -lane);
-    side(x0, cz, -Math.PI / 2, depth, lane);
-    for (const x of [x0, x1]) {
-      const p = put(0, x, z0);
-      p('solid', G.cyl, [0, 2.6, 0, 1.7, 5.2, 1.7], shade(STONE, 0.97));
-      p('solid', G.cyl, [0, 5.3, 0, 1.95, 0.4, 1.95], '#2f8f86');
-      p('solid', G.cone, [0, 6.6, 0, 1.9, 2.4, 1.9], '#a3282a');
-      p('gold', G.sphere, [0, 7.9, 0, 0.2, 0.2, 0.2], GOLD);
-    }
-    // over the door, on the side of the city
-    signs.add('سوق البسطات', O.clone().multiply(mat(MID, 7.3, -R + 0.35)), 6.4, 1.6, '#1d4f4a', '#ffc94d');
+    const [mx, len, wide] = [(x0 + FRONT) / 2, FRONT - x0, z1 - z0];
+    side(mx, z0, Math.PI, len, 3.6, 5.6);
+    side(mx, z1, 0, len, 3.6, 5.6);
+    side(x0, SOUQ_Z, -Math.PI / 2, wide, STREET / 2, 8);
+    side(FRONT, SOUQ_Z, Math.PI / 2, wide, STREET / 2, 0);
+    for (const x of [x0, FRONT])
+      for (const z of [z0, z1]) {
+        const p = put(0, x, z);
+        p('solid', G.cyl, [0, 2.3, 0, 1.7, 4.6, 1.7], shade(STONE, 0.97));
+        p('solid', G.cyl, [0, 4.7, 0, 1.95, 0.4, 1.95], '#2f8f86');
+        p('solid', G.cone, [0, 6, 0, 1.9, 2.4, 1.9], '#a3282a');
+        p('gold', G.sphere, [0, 7.3, 0, 0.2, 0.2, 0.2], GOLD);
+      }
   }
 
   // things standing about in the two alleys
   _alleys(batch) {
-    const turn = (this.at[0] + this.at[1]) % 2 !== 0;
     for (const s of [-1, 1])
       for (const x of [-6.6, -2.2, 2.2, 6.6]) {
         const [a, b] = [x + this.rng() * 1.6 - 0.8, s * (3.9 + this.rng() * 0.5)];
-        const F = mat(turn ? b : a, 0, turn ? -a : b, 1, 1, 1, 0, this.rng() * 6);
+        const F = mat(a, 0, b, 1, 1, 1, 0, this.rng() * 6);
         (this.rng() < 0.25 ? teaTable : pick(this.rng, PROPS))(this._put(batch, F));
       }
   }
@@ -461,7 +473,7 @@ class Quarter extends Building {
   _tents(batch) {
     const heart = this.at[0] === HEART[0] && this.at[1] === HEART[1];
     const peak = heart ? 7 : 4.5;
-    const color = heart ? '#d4a017' : (this.at[0] + this.at[1]) % 2 ? '#1f7a72' : '#b3262a';
+    const color = heart ? '#d4a017' : (this.at[0] + (this.at[1] > 0)) % 2 ? '#1f7a72' : '#b3262a';
     const p = this._put(batch, mat(0, 0, 0));
     const [w, stripes] = [S / 2 - 1.6, 12];
     for (let q = 0; q < 4; q++)

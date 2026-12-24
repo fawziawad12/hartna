@@ -76,8 +76,7 @@ export function createMaterials() {
 // outwards, so lot 1 is the best spot; lots 1..100 are the free homes, in join order.
 // market = [{ username, color, type: 'stall' | 'shop' }], oldest first: the shops of people who live in
 // an apartment, and the stalls the stall market (bazaar.js) has no place for. Each takes one place in the souq, the nearest to `marketX` first.
-// flat = { door, x0, x1, z0, z1 }: ground outside the walls kept free of dunes and palms (the stall market);
-// it also opens a small door in the back wall at x = flat.door.
+// flat = { x0, x1, z0, z1 }: ground outside the walls kept free of dunes and palms (the stall market).
 // reserved = blocks [i, j] kept free of houses (the mall); keep them outside lots 1..100.
 export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [], market = [], marketX = 0, flat = null } = {}) {
   const mainRng = mulberry32(seed);
@@ -522,12 +521,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
     const Rw = R + T / 2;
     const gz0 = SOUQ_Z - W / 2 - 1.2;
     const gz1 = SOUQ_Z + W / 2 + 1.2;
-    if (flat) {
-      wall(-Rw, -Rw, flat.door - 3.4, -Rw);
-      wall(flat.door + 3.4, -Rw, Rw, -Rw);
-      batch.add('solid', archGeometry(8.4, 9.4, 5, 3.6, T + 0.6), mat(flat.door, 0, -Rw), '#c9a576');
-      for (const x of [-3.4, 3.4]) box('lantern', mat(flat.door + x, 5, -Rw + 1.7, 0.36, 0.5, 0.36), '#ffbe5c');
-    } else wall(-Rw, -Rw, Rw, -Rw);
+    wall(-Rw, -Rw, Rw, -Rw);
     wall(-Rw, Rw, Rw, Rw);
     for (const sx of [-1, 1]) {
       wall(sx * Rw, -Rw, sx * Rw, gz0);
@@ -587,7 +581,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
 }
 
 // Walking graph: street intersections, connected to their 4 neighbours. `lanes` = the lanes of the stall
-// market behind the back wall ({ xs, zs }, zs[0] beside the wall), reached through the door at x = `door`.
+// market outside the western gate ({ xs, zs }, xs[0] nearest to the gate).
 export function buildStreetGraph(lanes = null) {
   const nodes = [];
   const idx = (a, b) => (a + N + 1) * (2 * N + 2) + (b + N + 1);
@@ -612,16 +606,14 @@ export function buildStreetGraph(lanes = null) {
     nodes[b].n.push(a);
   };
   if (lanes) {
-    const { door, xs, zs } = lanes;
+    const { xs, zs } = lanes;
     xs.forEach((x, a) =>
       zs.forEach((z, b) => {
         if (a) join(at(xs[a - 1], z), at(x, z));
         if (b) join(at(x, zs[b - 1]), at(x, z));
       }),
     );
-    const wall = (-N - 0.5) * S; // the street along the wall
-    for (const x of [-S / 2, S / 2]) join(at(door, wall), at(door + x, wall));
-    join(at(door, wall), at(door, zs[0]));
+    join(at((-N - 0.5) * S, SOUQ_Z), at(xs[0], SOUQ_Z)); // through the western gate
   }
   return nodes;
 }
