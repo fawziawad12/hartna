@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildCity, buildStreetGraph, createMaterials, R } from './city.js';
 import { Minaret } from './minaret.js';
 import { Residents } from './residents.js';
+import { Wardrobe } from './wardrobe.js';
 import { createSky } from './sky.js';
 import { Cinematic } from './cinematic.js';
 import { makeLabel } from './labels.js';
@@ -17,7 +18,7 @@ import { setupInstall, inApp, openInBrowser } from './install.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
-import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents, rankByWealth, LEADERS } from './economy.js';
+import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents, rankByWealth, LEADERS, lookOf, outfitName } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -108,6 +109,7 @@ function setMode(m) {
   mode = m;
   controls.enabled = m === 'orbit';
   document.body.classList.toggle('touring', m === 'cinema');
+  if (document.body.classList.toggle('showing', m === 'show') === false) for (const w of residents.list) w.body.group.visible = true;
   if (m === 'cinema') {
     // the tour needs the whole screen: close the panels that were open
     closePanels();
@@ -420,10 +422,12 @@ $('search').addEventListener('change', (e) => {
 });
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
+  if (wardrobe.isOpen) return e.key === 'Escape' ? wardrobe.close() : undefined;
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') {
     document.body.classList.remove('clean');
     closePanels();
+    if (mode === 'show') openClothes();
   }
   if (k === 'h') toggleUI();
   if (k === 'n') toggleNight();
@@ -440,9 +444,6 @@ $('shop-items').innerHTML = SHOP.map(
 ).join('');
 $('shop-earn').innerHTML = EARN_RULES.map((r) => `<div class="rule"><span>${r.emoji} ${r.ar}${r.note ? `<small> (${r.note})</small>` : ''}</span><b>+${fmt(r.amount)} ${CURRENCY.emoji}${r.perHour ? ' بالساعة' : ''}</b>${r.live ? '' : '<i>قريباً</i>'}</div>`).join('');
 $('shop-spend').innerHTML = EXPENSE_RULES.map((r) => `<div class="rule spend"><span>${r.emoji} ${r.ar}<small> (${r.note})</small></span><b>−${fmt(r.amount)} ${CURRENCY.emoji} باليوم</b></div>`).join('');
-$('shop-clothes').innerHTML = OUTFITS.map(
-  (o) => `<div class="item"><div class="ic swatch" style="background:${o.cloth}"></div><div class="tx"><b>${o.ar}</b>${o.price ? '' : '<span>اللبس الموحّد لكل الساكنين</span>'}</div><div class="pr">${o.price ? fmt(o.price) + ' ' + CURRENCY.emoji : 'مجاني'}</div><button class="gold sm" data-buy-outfit="${o.key}" hidden>اشتري</button></div>`,
-).join('');
 $('shop-market').innerHTML = MARKET_RULES.map((m) => `<div class="item"><div class="ic">${m.emoji}</div><div class="tx"><b>${m.ar}</b><span>${m.desc}</span></div></div>`).join('') + '<h3>🏷️ بيوت معروضة</h3><div id="market-list"></div>';
 // ---- Sound: starts on the first tap anywhere (browsers need a tap), the 🔊 button mutes it ----------------
 const audio = new CityAudio();
@@ -469,6 +470,35 @@ $('btn-shop').onclick = () => {
   $('shop').classList.toggle('show');
 };
 $('shop-close').onclick = () => $('shop').classList.remove('show');
+
+// ---- The fitting room: everybody can try everything on; so far only in the preview, buying comes after FAWZI's yes ----
+let dressed = null; // whose clothes we are changing
+let showAngle = 0; // the camera goes slowly around them
+const wardrobe = new Wardrobe($('wardrobe'), {
+  // go around them in the city with what they have on now
+  onShow: (look) => {
+    const w = residents.list.find((x) => x.data.username === dressed);
+    if (!w) return;
+    followed = residents.replace(w, { ...w.data, outfit: outfitName(look) });
+    placeOwnerLabels();
+    showAngle = 0.5;
+    setMode('show');
+  },
+});
+function openClothes() {
+  const w = residents.list.find((x) => x.data.username === (me?.username || 'fawzi_fmd'));
+  if (!w) return;
+  closePanels();
+  if (mode === 'show') {
+    // closing the fitting room then leaves us above this place, not on the ground
+    lookNow.set(w.pos.x, 4, w.pos.z);
+    camera.position.set(w.pos.x + 30, 32, w.pos.z + 36);
+    setMode('orbit');
+  }
+  dressed = w.data.username;
+  wardrobe.open({ skin: w.skin, look: lookOf(w.data.outfit), username: dressed });
+}
+$('shop-try').onclick = $('exit-show').onclick = openClothes;
 
 // ---- Loop -----------------------------------------------------------------------------------------
 const clock = new THREE.Clock();
@@ -502,8 +532,17 @@ function frame() {
     camera.position.lerp(camGoal, Math.min(1, dt * 2.2));
     lookNow.lerp(new THREE.Vector3(p.x, 1.6, p.z), Math.min(1, dt * 4));
     camera.lookAt(lookNow);
+  } else if (mode === 'show' && followed) {
+    showAngle += dt * 0.3;
+    const p = followed.pos;
+    const a = Math.atan2(followed.dir.x, followed.dir.z) + showAngle;
+    const far = camera.aspect < 1 ? 5.2 : 5.8;
+    camera.position.set(p.x + Math.sin(a) * far, 2, p.z + Math.cos(a) * far);
+    camera.lookAt(lookNow.set(p.x, 1.35, p.z));
+    // nobody walks through the picture
+    for (const w of residents.list) w.body.group.visible = w === followed || camera.position.distanceTo(w.pos) > 4.5;
   }
-  composer.render();
+  if (!wardrobe.isOpen) composer.render(); // the fitting room covers the city
   requestAnimationFrame(frame);
 }
 
@@ -870,7 +909,7 @@ const SHOP_LABEL = (type, ref) => {
   if (type === 'home') return '🏠 بيت هدية';
   if (type === 'apartment') return `🔑 شقة ${ref} ب${complexOf(ref)?.ar || 'المجمع'}`;
   if (type === 'mallshop') return `🏬 محل ${ref} بالمجمع`;
-  if (type === 'outfit') return `👕 ${OUTFITS.find((o) => o.key === ref)?.ar || ref}`;
+  if (type === 'outfit') return `👕 ${CLOTHES.find((c) => c.key === ref)?.ar || ref}`;
   const i = SHOP.find((x) => x.key === type);
   return i ? `${i.emoji} ${i.ar}` : type;
 };
@@ -963,7 +1002,6 @@ function renderAccount() {
   }
   const houses = me.assets.filter((a) => a.type === 'home' || a.type === 'house');
   const others = me.assets.filter((a) => !['home', 'house', 'outfit'].includes(a.type));
-  const outfits = ['hartna', ...me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref)];
   // without a password the account is lost with this browser, so that box comes first until there is one
   const pwBox = `<h3>🔑 دخولك</h3>
     <p class="muted">${me.hasPassword ? 'بتدخل من أي جهاز باسمك أو إيميلك مع كلمة السر.' : 'حط كلمة سر عشان تدخل من أي جهاز بدون كود.'}</p>
@@ -991,14 +1029,7 @@ function renderAccount() {
       )
       .join('') || '<p class="muted">لسا ما عندك بيت.</p>'}
     ${others.length ? `<h3>أغراضي</h3><p>${others.map((a) => SHOP_LABEL(a.type, a.ref)).join(' · ')}</p>` : ''}
-    <h3>أواعيّ</h3>
-    <div class="chips">${outfits
-      .map((k) => {
-        const o = OUTFITS.find((x) => x.key === k);
-        return o ? `<button class="chip ${me.outfit === k ? 'on' : ''}" data-wear="${k}"><i style="background:${o.cloth}"></i>${o.ar}</button>` : '';
-      })
-      .join('')}</div>
-    <p class="muted">اشتري أواعي وبيوت وأغراض من 🛍️ المتجر.</p>
+    <button class="ghost" id="me-clothes">👕 أواعي</button>
     ${me.hasPassword ? pwBox : ''}
     <button class="ghost" id="me-logout">تسجيل خروج</button>`;
   $('me-pw-save').onclick = () => {
@@ -1018,7 +1049,7 @@ function renderAccount() {
     renderAccount();
     renderShopButtons();
   };
-  el.querySelectorAll('[data-wear]').forEach((b) => (b.onclick = () => act('wear', { p_outfit: b.dataset.wear }, 'لبست ✅')));
+  $('me-clothes').onclick = openClothes;
   el.querySelectorAll('[data-unlist]').forEach((b) => (b.onclick = () => act('list_house', { p_item: Number(b.dataset.unlist), p_price: null, p_to: null }, 'شلته من البيع')));
   el.querySelectorAll('[data-list]').forEach(
     (b) =>
@@ -1081,13 +1112,6 @@ function renderShopButtons() {
     b.disabled = !!owned;
     b.textContent = owned ? 'عندك ✅' : 'اشتري';
   });
-  document.querySelectorAll('[data-buy-outfit]').forEach((b) => {
-    const k = b.dataset.buyOutfit;
-    const owned = k === 'hartna' || me?.assets.some((a) => a.type === 'outfit' && a.ref === k);
-    b.hidden = !me;
-    b.textContent = me?.outfit === k ? 'لابسه' : owned ? 'البس' : 'اشتري';
-    b.disabled = me?.outfit === k;
-  });
   $('shop-login').hidden = !online || !!me;
   renderMall();
   renderMarket();
@@ -1109,14 +1133,8 @@ function renderMarket() {
 }
 
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-buy],[data-buy-outfit]');
-  if (!b || !me) return;
-  if (b.dataset.buy) act('buy', { p_type: b.dataset.buy, p_ref: null }, 'مبروك 🎉');
-  else {
-    const k = b.dataset.buyOutfit;
-    const owned = k === 'hartna' || me.assets.some((a) => a.type === 'outfit' && a.ref === k);
-    act(owned ? 'wear' : 'buy', owned ? { p_outfit: k } : { p_type: 'outfit', p_ref: k }, owned ? 'لبست ✅' : 'مبروك اللبس الجديد 👕');
-  }
+  const b = e.target.closest('[data-buy]');
+  if (b && me) act('buy', { p_type: b.dataset.buy, p_ref: null }, 'مبروك 🎉');
 });
 $('btn-acct').onclick = () => {
   closePanels('acct');
@@ -1188,7 +1206,7 @@ if (isAdmin && online) {
     console.error(e);
   }
   if (params.get('mode')) setMode(params.get('mode'));
-  if (PREVIEW) openMall('board'); // the preview is about the billboard: start there
+  if (PREVIEW) openClothes(); // the preview is about the clothes: start there
   $('loading').classList.add('done');
   window.hartna = { scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();

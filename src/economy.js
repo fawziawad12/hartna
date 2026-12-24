@@ -158,16 +158,53 @@ export const MARKET_RULES = [
 export const fmt = (n) => Math.floor(n).toLocaleString('en-US');
 
 // ---- Clothes ---------------------------------------------------------------
-// Everyone wears the same Hartna outfit by default; other outfits are sold in the clothes shop.
-export const OUTFITS = [
-  { key: 'hartna', ar: 'لبس مدينتنا', emoji: '🟢', price: 0, cloth: '#2f6b5a', pants: '#2a2a2a', robe: false, head: 'hair', headColor: '#1c120c' },
-  { key: 'thobe', ar: 'ثوب وشماغ', emoji: '🤍', price: 800, cloth: '#f4f1ea', pants: '#f4f1ea', robe: true, head: 'keffiyehRed', headColor: '#b8322c' },
-  { key: 'abaya', ar: 'عباية وحجاب', emoji: '🖤', price: 800, cloth: '#1f1f2a', pants: '#1f1f2a', robe: true, head: 'hijab', headColor: '#3b2b4a' },
-  { key: 'jalabiya', ar: 'جلابية مطرّزة', emoji: '🧡', price: 1200, cloth: '#b5523b', pants: '#b5523b', robe: true, head: 'cap', headColor: '#f4f1ea' },
-  { key: 'casual', ar: 'لبس عادي', emoji: '👕', price: 400, cloth: '#3b4a6b', pants: '#22304a', robe: false, head: 'cap', headColor: '#2b2b2b' },
-  { key: 'gold', ar: 'لبس ذهبي', emoji: '✨', price: 20000, cloth: '#d4a94a', pants: '#3a2e25', robe: true, head: 'keffiyeh', headColor: '#d4a94a' },
+// Everyone starts in the city's own clothes; every piece here is bought once and mixed with the others,
+// one piece for each place on the body. How each one looks is PIECES in clothes.js, under the same key.
+export const CLOTHES_PLACES = [
+  { key: 'body', ar: 'لبس', emoji: '👕' },
+  { key: 'head', ar: 'راس', emoji: '🧢' },
+  { key: 'feet', ar: 'إجرين', emoji: '👟' },
+  { key: 'extra', ar: 'إضافات', emoji: '🎒' },
 ];
-export const outfitOf = (resident) => OUTFITS.find((o) => o.key === resident.outfit) || OUTFITS[0];
+export const CLOTHES = [
+  { key: 'hoodie', on: 'body', ar: 'هودي وجينز', price: 300 },
+  { key: 'football', on: 'body', ar: 'طقم فوتبول رقم 10', price: 350 },
+  { key: 'thobe', on: 'body', ar: 'ثوب أبيض', price: 400 },
+  { key: 'abaya', on: 'body', ar: 'عباية بخيط ذهبي', price: 400 },
+  { key: 'leather', on: 'body', ar: 'جاكيت جلد', price: 900 },
+  { key: 'tatreez', on: 'body', ar: 'ثوب فلاحي مطرّز', price: 1200 },
+  { key: 'suit', on: 'body', ar: 'بدلة رسمية', price: 1500 },
+  { key: 'gold', on: 'body', ar: 'ثوب ذهبي', price: 20000 },
+  { key: 'beanie', on: 'head', ar: 'طاقية صوف', price: 80 },
+  { key: 'cap', on: 'head', ar: 'كاب', price: 100 },
+  { key: 'hijab', on: 'head', ar: 'حجاب', price: 100 },
+  { key: 'tarboush', on: 'head', ar: 'طربوش', price: 200 },
+  { key: 'shemagh', on: 'head', ar: 'شماغ أحمر وعقال', price: 250 },
+  { key: 'crown', on: 'head', ar: 'تاج ذهب', price: 15000 },
+  { key: 'sandals', on: 'feet', ar: 'صندل جلد', price: 60 },
+  { key: 'sneakers', on: 'feet', ar: 'بوط رياضة', price: 180 },
+  { key: 'boots', on: 'feet', ar: 'جزمة جلد', price: 300 },
+  { key: 'balloons', on: 'back', ar: 'بالونات', price: 120 },
+  { key: 'sunglasses', on: 'face', ar: 'نظارات شمس', price: 150 },
+  { key: 'kufiya', on: 'neck', ar: 'كوفية فلسطينية', price: 200 },
+  { key: 'backpack', on: 'back', ar: 'شنطة ظهر', price: 250 },
+  { key: 'oud', on: 'back', ar: 'عود', price: 800 },
+  { key: 'chain', on: 'neck', ar: 'سلسلة ذهب', price: 2500 },
+  { key: 'bisht', on: 'back', ar: 'بشت', price: 3000 },
+];
+export const clothesIn = (place) => CLOTHES.filter((c) => (place === 'extra' ? ['face', 'neck', 'back'].includes(c.on) : c.on === place));
+const cloth = (key) => CLOTHES.find((c) => c.key === key);
+
+// What somebody wears is kept as "cap,hoodie,sneakers"; "hartna" (the city's own clothes) adds nothing.
+export function lookOf(outfit) {
+  const on = new Map();
+  for (const key of String(outfit || '').split(',')) if (cloth(key)) on.set(cloth(key).on, key);
+  return [...on.values()];
+}
+// put a piece on (in place of what was there), or take it off when it is already on
+export const change = (look, key) => (look.includes(key) ? look.filter((k) => k !== key) : [...look.filter((k) => cloth(k).on !== cloth(key).on), key]);
+export const outfitName = (look) => look.join(',') || 'hartna';
+export const priceOf = (look) => look.reduce((n, k) => n + cloth(k).price, 0);
 
 // ---- The leaderboard ---------------------------------------------------------
 // Same rules as hartna_wealth() and hartna_close_week() in supabase/migrations/011_mall.sql:
@@ -178,7 +215,7 @@ const NOT_RANKED = [INSTAGRAM, 'fawzi_1_1']; // keep in sync with settings.board
 const pricePaid = (a, apartmentPrice) => {
   if (a.type === 'mallshop') return MALL.shopPrice;
   if (a.type === 'apartment') return apartmentPrice;
-  if (a.type === 'outfit') return OUTFITS.find((o) => o.key === a.ref)?.price || 0;
+  if (a.type === 'outfit') return cloth(a.ref)?.price || 0;
   return SHOP.find((i) => i.key === a.type)?.price || 0;
 };
 
