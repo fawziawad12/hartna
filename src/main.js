@@ -13,7 +13,7 @@ import { makeLabel } from './labels.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW, EMAIL_REQUIRED } from './config.js';
-import { setupInstall } from './install.js';
+import { setupInstall, inApp, openInBrowser } from './install.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
@@ -787,11 +787,42 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 // Personal login link that we send by DM (#in=…). It works once, so it waits for a tap:
 // a link preview, or opening the page and closing it, must not use it up.
-let linkKey = location.hash.match(/^#in=([0-9a-f]{32})$/)?.[1] || null;
+// (?in=… is the same link after that tap, handed over from Instagram's browser to the phone's own: it logs in at once.)
+const LINK = /^[0-9a-f]{32}$/;
+const handedOver = !inApp && LINK.test(params.get('in') || '');
+let linkKey = [location.hash.replace('#in=', ''), params.get('in')].find((k) => LINK.test(k || '')) || null;
 const dropLink = () => {
   linkKey = null;
-  history.replaceState(null, '', location.pathname + location.search);
+  const q = new URLSearchParams(location.search);
+  q.delete('in');
+  history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : ''));
 };
+async function useLink() {
+  document.querySelectorAll('#acct-body button').forEach((b) => (b.disabled = true));
+  try {
+    const r = await rpc('login_link', { p_key: linkKey });
+    dropLink();
+    if (r.status !== 'ok') {
+      toast('هالرابط خلص أو انفتح قبل، ابعتلنا رسالة بالإنستغرام ومنعطيك غيره', true);
+      return renderAccount();
+    }
+    token = r.token;
+    store.set('hartna_token', token);
+    setPending(null);
+    toast(`أهلاً فيك @${r.username} 🎉`);
+    await loadMe();
+    refreshCity();
+  } catch (e) {
+    toast(e.message, true);
+    renderAccount();
+  }
+}
+
+// The new login, without typing a name: people message us, so we know the account, and we answer with their link.
+// Hidden until FAWZI approves it: open the site once with ?login=new (or ?login=old to go back).
+if (params.has('login')) store.set('hartna_new_login', params.get('login') === 'new' ? '1' : null);
+const newLogin = store.get('hartna_new_login') === '1';
+const DM_WORD = 'دخول';
 
 async function act(fn, args, okMsg) {
   try {
@@ -844,6 +875,50 @@ const SHOP_LABEL = (type, ref) => {
   return i ? `${i.emoji} ${i.ar}` : type;
 };
 
+async function passwordLogin() {
+  try {
+    const r = await rpc('login_password', { p_username: $('acct-user').value, p_password: $('acct-pw').value });
+    if (r.status === 'locked') return toast('جرّبت كتير، استنّى ربع ساعة وجرّب كمان مرة', true);
+    if (r.status !== 'ok') return toast('الاسم أو كلمة السر غلط', true);
+    token = r.token;
+    store.set('hartna_token', token);
+    setPending(null);
+    toast('أهلاً فيك من جديد 🎉');
+    await loadMe();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function askCode(username) {
+  try {
+    const r = await rpc('request_code', { p_username: username });
+    setPending({ username, code: r.code, secret: r.secret });
+    renderAccount();
+    pollLogin();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+function renderNewLogin(el) {
+  el.innerHTML = `<a class="gold dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(DM_WORD)}">📩 ادخل بالإنستغرام</a>
+    <p>ابعتلنا كلمة <b>«${DM_WORD}»</b>، ومنرد عليك برابط حسابك بأقرب وقت.</p>
+    <p class="muted">ما بدك تكتب اسمك، منعرفك من الرسالة.</p>
+    <details><summary>🔑 عندي كلمة سر</summary>
+      <input id="acct-user" placeholder="اسمك أو إيميلك" autocomplete="username" dir="auto" />
+      <input id="acct-pw" type="password" placeholder="كلمة سر الموقع (مش الإنستغرام)" autocomplete="current-password" dir="auto" />
+      <button class="gold" id="acct-login">ادخل</button></details>
+    <details><summary>💬 بدي أدخل بتعليق بدل الرسالة</summary>
+      <p class="muted">بنعطيك كود، بتعلّقه على أي بوست عنا.</p>
+      <button class="ghost" id="acct-go">جيب الكود</button></details>`;
+  // if Instagram opens the chat without the word already written, it can be pasted
+  $('acct-dm').onclick = () => void navigator.clipboard?.writeText(DM_WORD).catch(() => {});
+  $('acct-login').onclick = passwordLogin;
+  // the account that comments the code is the one that gets in (claimed_by), so no name is needed here either
+  $('acct-go').onclick = () => askCode('guest');
+}
+
 function renderAccount() {
   const el = $('acct-body');
   if (!online) {
@@ -853,27 +928,11 @@ function renderAccount() {
   if (!me) {
     if (linkKey) {
       el.innerHTML = `<p>أهلاً فيك! حسابك جاهز 🎉</p>
-        <button class="gold" id="acct-link">ادخل لحسابي</button>`;
-      $('acct-link').onclick = async () => {
-        $('acct-link').disabled = true;
-        try {
-          const r = await rpc('login_link', { p_key: linkKey });
-          dropLink();
-          if (r.status !== 'ok') {
-            toast('هالرابط خلص أو انفتح قبل، ابعتلنا رسالة بالإنستغرام ومنعطيك غيره', true);
-            return renderAccount();
-          }
-          token = r.token;
-          store.set('hartna_token', token);
-          setPending(null);
-          toast(`أهلاً فيك @${r.username} 🎉`);
-          await loadMe();
-          refreshCity();
-        } catch (e) {
-          toast(e.message, true);
-          renderAccount();
-        }
-      };
+        <button class="gold" id="acct-link">ادخل لحسابي</button>
+        ${inApp ? '<p class="muted">بتفتح المدينة بمتصفح جهازك، على كامل الشاشة.</p><button class="ghost" id="acct-link-here">ما فتح؟ ادخل من هون</button>' : ''}`;
+      // inside Instagram: carry the unused link over to the phone's own browser, which then logs in by itself
+      $('acct-link').onclick = inApp ? () => openInBrowser(`in=${linkKey}`) : useLink;
+      if (inApp) $('acct-link-here').onclick = useLink;
       return;
     }
     if (pendingLogin) {
@@ -889,6 +948,7 @@ function renderAccount() {
       };
       return;
     }
+    if (newLogin) return renderNewLogin(el);
     el.innerHTML = `<p>اكتب اسمك بالإنستغرام:</p>
       <input id="acct-user" placeholder="@username" autocomplete="off" dir="ltr" />
       <button class="gold" id="acct-go">جيب الكود</button>
@@ -897,31 +957,8 @@ function renderAccount() {
       <p class="muted">اكتب اسمك أو إيميلك فوق، وكلمة السر هون:</p>
       <input id="acct-pw" type="password" placeholder="كلمة السر" autocomplete="current-password" dir="ltr" />
       <button class="ghost" id="acct-login">ادخل</button>`;
-    $('acct-login').onclick = async () => {
-      try {
-        const r = await rpc('login_password', { p_username: $('acct-user').value, p_password: $('acct-pw').value });
-        if (r.status === 'locked') return toast('جرّبت كتير، استنّى ربع ساعة وجرّب كمان مرة', true);
-        if (r.status !== 'ok') return toast('الاسم أو كلمة السر غلط', true);
-        token = r.token;
-        store.set('hartna_token', token);
-        setPending(null);
-        toast('أهلاً فيك من جديد 🎉');
-        await loadMe();
-      } catch (e) {
-        toast(e.message, true);
-      }
-    };
-    $('acct-go').onclick = async () => {
-      const u = $('acct-user').value;
-      try {
-        const r = await rpc('request_code', { p_username: u });
-        setPending({ username: u, code: r.code, secret: r.secret });
-        renderAccount();
-        pollLogin();
-      } catch (e) {
-        toast(e.message, true);
-      }
-    };
+    $('acct-login').onclick = passwordLogin;
+    $('acct-go').onclick = () => askCode($('acct-user').value);
     return;
   }
   const houses = me.assets.filter((a) => a.type === 'home' || a.type === 'house');
@@ -1158,6 +1195,7 @@ if (isAdmin && online) {
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away
     if (online && !me && (linkKey || pendingLogin) && !$('acct').classList.contains('show')) $('btn-acct').click();
+    if (online && !me && linkKey && handedOver) useLink();
   });
   if (online) setInterval(() => refreshCity().catch(() => {}), 20000);
 })();

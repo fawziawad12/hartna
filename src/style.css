@@ -173,3 +173,7 @@ body.at-mall .brand { display: none; }
 #app li::before { content: counter(step); flex: none; width: 28px; height: 28px; display: grid; place-content: center; border-radius: 50%; background: var(--gold); color: #2a1606; font-weight: 900; }
 #app li small { display: block; direction: ltr; text-align: right; opacity: .7; font-size: 12px; }
 #app .share { width: 20px; height: 20px; vertical-align: -4px; fill: none; stroke: var(--gold); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+#acct .dm { display: block; text-align: center; text-decoration: none; font-size: 17px; padding: 13px 16px; }
+#acct details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+#acct summary { cursor: pointer; font-size: 14px; }
