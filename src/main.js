@@ -623,7 +623,7 @@ const MALL_VIEWS = {
 };
 const COMPLEX_VIEW = { cam: [13, 17, 42], at: [2, 12.3, 0], phone: { cam: [11, 18, 56], at: [0, 2.9, 0] } };
 const BAZAAR_VIEWS = {
-  bazaar: { cam: [92, 62, 118], at: [20, 4, 6], phone: { cam: [84, 84, 150], at: [-4, -22, 14] } },
+  bazaar: { cam: [36, 25, 66], at: [13, 2, 0], phone: { cam: [34, 32, 84], at: [2, -13, 0] } },
   'bazaar-in': { cam: [1.2, 3.6, 25], at: [0, 2.6, 13], phone: { cam: [1.2, 4, 26], at: [0, -1.5, 14] } },
 };
 let mallView = 'mall'; // which place the panel is about: a view of the mall, a complex's key, or 'bazaar'

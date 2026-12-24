@@ -5,7 +5,7 @@ import { mat, R, S } from './city.js';
 import { mulberry32, pick } from './rng.js';
 import { Building, G, shade } from './mall.js';
 
-// The stall market (سوق البسطات): an old popular souq under tall tents, on the right side of the city behind
+// The stall market (سوق البسطات): an old popular souq under high open tents, on the right side of the city behind
 // its back wall, away from the gates. It has a wall of its own with gates, and a small door in the city wall
 // leads into it. Inside: crowded rows, narrow alleys and odds and ends everywhere. Every stall anybody
 // buys stands here, whether they live in a house or an apartment.
@@ -19,8 +19,8 @@ export const BAZAAR_POS = { x: MID, z: FRONT - S };
 export const BAZAAR_LANES = { door: MID, xs: [-2, -1, 0, 1, 2].map((k) => MID + k * S), zs: [0, 1, 2].map((k) => FRONT - k * S) };
 // the ground inside its wall, and where the door in the city wall is
 export const BAZAAR_AREA = { door: MID, x0: MID - 2 * S - 4.5, x1: MID + 2 * S + 4.5, z0: FRONT - 2 * S - 4.5, z1: -R - 2.2 };
-const EAVES = 6.4; // the lowest edge of the tents
-const DETAIL = 80; // from further away the goods, signs and odds and ends are not drawn
+const EAVES = 13; // the edge of the tents, far above the stalls so that the market can be seen from outside
+const DETAIL = 105; // from further away the goods, signs and odds and ends are not drawn
 
 // ---- The places ---------------------------------------------------------------
 // The rows of one block, seen from its middle: [x, z, yaw]. Two rows on each long side stand back to
@@ -73,7 +73,7 @@ function gore(k, stripes, peak) {
   if (!gores.has(key)) {
     const [a, b] = [(2 * k) / stripes - 1, (2 * (k + 1)) / stripes - 1];
     const line = [0.02, 0.18, 0.4, 0.68, 1].map((t) => [t, peak * (1 - t) ** 1.6]);
-    line.push([1, -0.9]);
+    line.push([1, -0.7]);
     const v = [];
     for (let i = 0; i + 1 < line.length; i++) {
       const [[t, y], [u, h]] = [line[i], line[i + 1]];
@@ -456,25 +456,25 @@ class Quarter extends Building {
     for (let k = 0; k < 7; k++) teaTable(this._put(batch, mat(Math.cos(k * 0.9) * 4.2, 0.12, Math.sin(k * 0.9) * 4.2, 1, 1, 1, 0, k)));
   }
 
-  // the tents over everything, tall enough to be seen over the city wall: one on every block, in two
-  // straight rows with the colours taking turns, and the tallest over the square
+  // the tents over everything, flat and high up on poles: one on every block, in two straight rows with
+  // the colours taking turns, light falling in between them, and the tallest over the square
   _tents(batch) {
     const heart = this.at[0] === HEART[0] && this.at[1] === HEART[1];
-    const peak = heart ? 25 : 16;
+    const peak = heart ? 7 : 4.5;
     const color = heart ? '#d4a017' : (this.at[0] + this.at[1]) % 2 ? '#1f7a72' : '#b3262a';
     const p = this._put(batch, mat(0, 0, 0));
-    const [w, stripes] = [S / 2 - 0.12, 12];
+    const [w, stripes] = [S / 2 - 1.6, 12];
     for (let q = 0; q < 4; q++)
       for (let k = 0; k < stripes; k++) p('cloth', gore(k, stripes, peak), [0, EAVES, 0, w, 1, w, 0, (q * Math.PI) / 2], k % 2 ? CREAM : color);
     // the pole, a gold ball and a flag on top
     const top = EAVES + peak;
     p('solid', cyl, [0, top / 2, 0, 0.22, top, 0.22], '#5a3820');
-    p('gold', G.cyl, [0, top + 1.6, 0, 0.1, 3.4, 0.1], GOLD);
+    p('gold', G.cyl, [0, top + 1.2, 0, 0.08, 2.4, 0.08], GOLD);
     p('gold', lump, [0, top + 0.2, 0, 0.5, 0.5, 0.5], GOLD);
-    p('solid', G.box, [1.3, top + 2.6, 0, 2.4, 1.2, 0.08], color);
+    p('solid', G.box, [0.9, top + 1.9, 0, 1.7, 0.9, 0.08], color);
     // poles under the edges, and lanterns hanging over the alleys
-    for (const x of [-w, 0, w]) for (const z of [-w, 0, w]) if (x && z) p('solid', G.box, [x, EAVES / 2, z, 0.2, EAVES, 0.2], WOOD[1]);
-    if (!heart) for (const x of [-6, 0, 6]) for (const z of [-4, 4]) p('lantern', G.box, [x, 5.2, z, 0.34, 0.5, 0.34], '#c98a3c'), p('solid', G.box, [x, 7.4, z, 0.03, 4, 0.03], '#3a2e25');
+    for (const x of [-w, 0, w]) for (const z of [-w, 0, w]) if (x && z) p('solid', G.box, [x, EAVES / 2, z, 0.3, EAVES, 0.3], WOOD[1]);
+    if (!heart) for (const x of [-6, 0, 6]) for (const z of [-4, 4]) p('lantern', G.box, [x, 5.2, z, 0.34, 0.5, 0.34], '#c98a3c'), p('solid', G.box, [x, (EAVES + 6) / 2, z, 0.03, EAVES - 5, 0.03], '#3a2e25');
   }
 }
 
