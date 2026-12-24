@@ -98,6 +98,24 @@ export const PIECES = {
     ...trousers('#2a2a2a'),
   }),
   shoes: () => both(() => shoe('#1d1714', '#0f0c0a')),
+  // the same for a girl: a pink dress to the knee over light trousers
+  hartnaGirl: () => {
+    const DRESS = [[0.385, 0.46], [0.335, 0.68], [0.262, 0.98], [0.28, 1.3], [0.27, 1.46], [0.2, 1.57], [0.09, 1.63]];
+    const depth = 0.8;
+    return {
+      body: [
+        part(wrap(DRESS), '#ee7fae', { size: [1, 1, depth] }),
+        part(ring(0.383, 0.02, 30), '#fff0f6', { at: [0, 0.465, 0], turn: [Math.PI / 2, 0, 0], size: [1, depth, 1] }),
+        part(tube(0.27, 0.272, 0.06, 24), '#d4558c', { at: [0, 0.99, 0], size: [1, 1, depth] }),
+        part(ring(0.105, 0.024), '#fff0f6', { at: [0, 1.605, 0], turn: [Math.PI / 2, 0, 0] }),
+        ...buttons('#fff0f6', [1.44, 1.33, 1.22], (y) => front(DRESS, y, depth)),
+      ],
+      ...sleeves('#ee7fae', { r: 0.09 }),
+      ...trousers('#f9d3e2', { r: 0.105 }),
+      cuffs: ['#fff0f6', 0.074],
+    };
+  },
+  shoesGirl: () => both(() => shoe('#d4558c', '#fff0f6')),
 
   // ---- on the head
   beanie: () => ({
@@ -403,7 +421,7 @@ export const PIECES = {
 // ---- Dressing somebody --------------------------------------------------------------------------------
 const JOINTS = ['body', 'armL', 'armR', 'legL', 'legR'];
 
-function skinParts(skin) {
+function skinParts(skin, girl) {
   const dark = '#241710';
   return {
     body: [
@@ -415,6 +433,7 @@ function skinParts(skin) {
         part(ball(0.026, 10, 8), dark, { at: [s * 0.072, 1.805, 0.178], size: [0.85, 1.15, 0.6] }),
         part(ball(0.008, 6, 4), '#ffffff', { at: [s * 0.072 + 0.009, 1.816, 0.194] }),
         part(box(0.062, 0.012, 0.014), dark, { at: [s * 0.074, 1.857, 0.176], turn: [-0.3, s * 0.35, s * 0.02] }),
+        ...(girl ? [part(box(0.03, 0.009, 0.012), dark, { at: [s * 0.104, 1.828, 0.176], turn: [0, s * 0.5, s * 0.6] })] : []), // lashes
       ]),
       part(ring(0.055, 0.009, 12, Math.PI * 0.7), '#6b2a22', { at: [0, 1.752, 0.186], turn: [0.3, 0, Math.PI * 1.15] }),
     ],
@@ -423,15 +442,27 @@ function skinParts(skin) {
 }
 const hair = () => [part(dome(0.212, 20, 8, 0.52), HAIR, { at: [0, 1.815, -0.012], turn: [-0.42, 0, 0], size: [1, 1.03, 1.02] })];
 
+// long, down the back, with a pink bow on the lock at each side
+const longHair = () => [
+  ...hair(),
+  part(wrap([[0.22, 1.42], [0.25, 1.52], [0.238, 1.66], [0.214, 1.86]], { open: 1.12 }), HAIR, { at: [0, 0, -0.03] }),
+  part(ball(0.22, 18, 10), HAIR, { at: [0, 1.46, -0.12], size: [1, 0.66, 0.66] }),
+  ...[-1, 1].flatMap((s) => [
+    part(ball(0.06, 12, 12), HAIR, { at: [s * 0.2, 1.56, 0.1], turn: [-0.12, 0, s * 0.05], size: [0.85, 4, 0.9] }), // a lock in front of the shoulder
+    ...[-1, 1].map((k) => part(new THREE.ConeGeometry(0.036, 0.07, 10), '#ff6fae', { at: [s * 0.205 + k * 0.034, 1.655, 0.165], turn: [0, 0, k * Math.PI / 2], size: [1, 1, 0.6] })),
+    part(ball(0.017, 8, 6), '#d4558c', { at: [s * 0.205, 1.655, 0.172] }),
+  ]),
+];
+
 const fabric = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
 const shiny = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.25, side: THREE.DoubleSide });
 
 // The meshes' shapes for one look, one or two (matt and shining) for each joint.
-function sew(skin, look) {
-  const parts = skinParts(skin);
+function sew(skin, look, girl) {
+  const parts = skinParts(skin, girl);
   for (const j of JOINTS) parts[j] ||= [];
   const has = (keys) => keys.find((k) => look.includes(k));
-  const worn = [...(has(['hoodie', 'football', 'leather', 'suit', 'thobe', 'abaya', 'tatreez', 'gold']) ? [] : ['hartna']), ...(has(['sandals', 'sneakers', 'boots']) ? [] : ['shoes']), ...look];
+  const worn = [...(has(['hoodie', 'football', 'leather', 'suit', 'thobe', 'abaya', 'tatreez', 'gold']) ? [] : [girl ? 'hartnaGirl' : 'hartna']), ...(has(['sandals', 'sneakers', 'boots']) ? [] : [girl ? 'shoesGirl' : 'shoes']), ...look];
   let bald = false;
   for (const key of worn) {
     const p = PIECES[key](skin);
@@ -446,7 +477,7 @@ function sew(skin, look) {
       for (const j of ['legL', 'legR']) parts[j].push(trouser(skin, { r: 0.085, hem: 0.066 }));
     }
   }
-  if (!bald) parts.body.push(...hair());
+  if (!bald) parts.body.push(...(girl ? longHair() : hair()));
   const sewn = {};
   for (const j of JOINTS) {
     sewn[j] = [];
@@ -467,12 +498,12 @@ const pickMat = new THREE.MeshBasicMaterial({ visible: false });
 
 const closet = new Map(); // people in the same clothes share the same shapes
 
-// look: keys of CLOTHES. keep = false: shapes for a moment only (the fitting room), the caller calls dispose().
-export function buildPerson(skin, look = [], { keep = true, phone: withPhone = true } = {}) {
-  const key = `${skin}|${[...look].sort()}`;
+// look: keys of CLOTHES. girl: long hair, and pink instead of the city's own clothes. keep = false: shapes for a moment only (the fitting room), the caller calls dispose().
+export function buildPerson(skin, look = [], { girl = false, keep = true, phone: withPhone = true } = {}) {
+  const key = `${skin}|${girl}|${[...look].sort()}`;
   let sewn = closet.get(key);
   if (!sewn) {
-    sewn = sew(skin, look);
+    sewn = sew(skin, look, girl);
     if (keep) closet.set(key, sewn);
   }
   const at = { body: [0, 0, 0], armL: [-0.3, 1.49, 0], armR: [0.3, 1.49, 0], legL: [-0.115, 0.8, 0], legR: [0.115, 0.8, 0] };
