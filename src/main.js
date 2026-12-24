@@ -784,10 +784,9 @@ function renderAccount() {
     el.innerHTML = `<p>اكتب اسمك بالإنستغرام:</p>
       <input id="acct-user" placeholder="@username" autocomplete="off" dir="ltr" />
       <button class="gold" id="acct-go">جيب الكود</button>
-      <p class="muted">أول مرة؟ بنعطيك كود، بتعلّقه على بوست، وخلص. <b>ما في داعي لأي كلمة سر.</b></p>
-      <h3>🔑 عندك كلمة سر لمدينتنا؟</h3>
-      <p class="muted">⚠️ <b>مش كلمة سر الإنستغرام</b>، لا تكتبها هون. هاي بس للي عمل كلمة سر جديدة جوّا حسابه بالموقع.</p>
-      <input id="acct-pw" type="password" placeholder="كلمة سر مدينتنا" autocomplete="current-password" dir="ltr" />
+      <p class="muted">أول مرة؟ بنعطيك كود، بتعلّقه على بوست، وخلص.</p>
+      <h3>🔑 عندك كلمة سر؟</h3>
+      <input id="acct-pw" type="password" placeholder="كلمة السر" autocomplete="current-password" dir="ltr" />
       <button class="ghost" id="acct-login">ادخل</button>`;
     $('acct-login').onclick = async () => {
       try {
@@ -847,7 +846,7 @@ function renderAccount() {
       .join('')}</div>
     <p class="muted">اشتري أواعي وبيوت وأغراض من 🛍️ المتجر.</p>
     <h3>🔑 كلمة السر</h3>
-    <p class="muted">${me.hasPassword ? 'محطوطة ✅ بتقدر تدخل فيها من أي جهاز. فيك تغيّرها:' : 'حط كلمة سر عشان تدخل من أي جهاز بدون كود:'} <b>اختار كلمة جديدة، مش كلمة سر الإنستغرام.</b></p>
+    <p class="muted">${me.hasPassword ? 'محطوطة ✅ بتقدر تدخل فيها من أي جهاز. فيك تغيّرها:' : 'حط كلمة سر عشان تدخل من أي جهاز بدون كود:'}</p>
     <input id="me-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="new-password" dir="ltr" />
     <button class="gold" id="me-pw-save">${me.hasPassword ? 'غيّر كلمة السر' : 'احفظ كلمة السر'}</button>
     <button class="ghost" id="me-logout">تسجيل خروج</button>`;
