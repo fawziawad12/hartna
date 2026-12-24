@@ -8,6 +8,7 @@ const ERRORS = {
   'already owned': 'هاد عندك أصلاً',
   'you need a house first': 'لازم يكون عندك بيت أول',
   'you need a home first': 'لازم يكون عندك بيت أو شقة أول',
+  'price changed': 'السعر تغيّر، حدّث الصفحة وجرّب كمان مرة',
   'buy it first': 'لازم تشتريه أول',
   'bad username': 'اسم المستخدم مش مزبوط',
   'not admin': 'كلمة سر الأدمن غلط',
