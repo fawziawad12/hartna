@@ -3,10 +3,11 @@
 --   1) a daily shift, 8:00 to 16:00 in Jordan (UTC+3 all year), for everybody, with no visit needed;
 --   2) overtime: every visit of its owner gives 4 more hours from that moment. Hours that fall inside the
 --      shift don't count against them, and visiting again starts the 4 hours over (they don't pile up).
--- The phone pays 3 an hour (was 6 around the clock) and food is 16 a day (was 48), taken out of the shift only (2 an hour):
--- a day without a visit still ends 8 up, and money never goes down while nobody plays.
--- From zero, somebody who works around the clock and gets paid for 5 comments a day needs 7 days for the stall,
--- 24 for the shop and 42 for a mall shop; with one visit a day and no comments 26, 70 and 110. Prices stay as they were.
+-- The phone pays 4 an hour (was 6 around the clock) and food is 16 a day (was 48), taken out of the shift only (2 an hour):
+-- a day without a visit still ends 16 up, and money never goes down while nobody plays.
+-- From zero, somebody who works around the clock and gets paid for 5 comments a day needs 5 days for the stall,
+-- 15 for the shop and 25 for a mall shop; without any visit 32, 69 and 100. Prices stay as they were, and what a stall (8),
+-- a shop (30), a mall shop (60) and an extra house (8) bring in an hour of work is double what it was an hour before.
 -- Keep in sync with src/economy.js (SHIFT_HOURS, OVERTIME_HOURS, FOOD_PER_DAY).
 begin;
 
@@ -18,9 +19,9 @@ alter table players add column if not exists work_until timestamptz;
 -- income of one hour of work; food is no longer taken out here (it is in hartna_balance)
 create or replace function hartna_income(p_username text) returns numeric
 language sql stable security definer set search_path = public as $$
-  select 3
-    + 4 * greatest(count(*) filter (where type in ('home', 'house')) - 1, 0)
-    + coalesce(sum(case type when 'stall' then 4 when 'shop' then 15 when 'mallshop' then 30
+  select 4
+    + 8 * greatest(count(*) filter (where type in ('home', 'house')) - 1, 0)
+    + coalesce(sum(case type when 'stall' then 8 when 'shop' then 30 when 'mallshop' then 60
         when 'building' then 120 when 'tower' then 600 else 0 end), 0)
   from items where owner = p_username
 $$;
