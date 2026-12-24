@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildPerson } from './clothes.js';
-import { CLOTHES, CLOTHES_PLACES, CURRENCY, change, clothesIn, fmt, priceOf } from './economy.js';
+import { CLOTHES, CLOTHES_PLACES, CURRENCY, change, clothesIn, fmt, outfitName, priceOf } from './economy.js';
 
 // The fitting room: a big character that turns, and every piece of clothing to try on.
 
@@ -15,9 +15,12 @@ const VIEW = {
 };
 const SPECIAL = { balloons: [1.5, 3.9, 0.4], bisht: [1.0, 3.5, 0.45], football: [1.0, 3.5, 2.75], backpack: [1.25, 2.4, 2.5] };
 
+// account(): what the person trying things on has: { owned, worn, money }, or null when nobody is logged in.
+// save(look, price): buy what is missing for this price and put it all on.
 export class Wardrobe {
-  constructor(el, { onShow }) {
+  constructor(el, { account, save, login, onShow, onClose }) {
     this.el = el;
+    this.account = account;
     this.isOpen = false;
     this.place = CLOTHES_PLACES[0].key;
     this.pictures = new Map();
@@ -30,10 +33,13 @@ export class Wardrobe {
       <div class="w-side">
         <div class="w-tabs" role="tablist">${CLOTHES_PLACES.map((p) => `<button role="tab" data-place="${p.key}">${p.emoji}<span>${p.ar}</span></button>`).join('')}</div>
         <div class="w-items"></div>
-        <div class="w-foot"><div class="w-sum"></div><button class="ghost" data-do="clear">شيل الكل</button><button class="gold" data-do="show">شوفني بالمدينة</button></div>
+        <div class="w-foot"><div class="w-sum"></div><button class="ghost" data-do="clear">شيل الكل</button><button class="ghost" data-do="show">شوفني بالمدينة</button><button class="gold" data-do="save"></button></div>
       </div>`;
     this.canvas = el.querySelector('canvas');
-    el.querySelector('.w-close').onclick = () => this.close();
+    el.querySelector('.w-close').onclick = () => {
+      this.close();
+      onClose();
+    };
     el.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -51,6 +57,18 @@ export class Wardrobe {
         const look = this.look;
         this.close();
         onShow(look);
+      } else if (b.dataset.do === 'save') {
+        if (!this.account()) {
+          this.close();
+          onClose();
+          return login();
+        }
+        this.busy = true;
+        this.renderFoot();
+        save(this.look, this.missing()).finally(() => {
+          this.busy = false;
+          if (this.isOpen) this.renderItems();
+        });
       }
     });
     let grab = null;
@@ -96,7 +114,8 @@ export class Wardrobe {
     if (this.skin !== skin) this.pictures.clear();
     Object.assign(this, { skin, look, isOpen: true, yaw: -0.35, goal: -0.35, idle: 0, time: 0 });
     this.el.hidden = false;
-    this.el.querySelector('.w-who bdi').textContent = '@' + username;
+    this.el.querySelector('.w-who bdi').textContent = username ? '@' + username : '';
+    this.el.querySelector('[data-do=show]').hidden = !username;
     this.dress();
     this.last = performance.now();
     requestAnimationFrame(this._frame);
@@ -156,12 +175,30 @@ export class Wardrobe {
     missing.forEach((c) => this._picture(c));
     this._size();
     this.el.querySelectorAll('[data-place]').forEach((b) => b.setAttribute('aria-selected', b.dataset.place === this.place));
+    const owned = this.account()?.owned || [];
     this.el.querySelector('.w-items').innerHTML = clothesIn(this.place)
-      .map((c) => `<button class="w-item" data-piece="${c.key}" aria-pressed="${this.look.includes(c.key)}"><img src="${this.pictures.get(c.key)}" alt="" /><b>${c.ar}</b><span>${fmt(c.price)} ${CURRENCY.emoji}</span></button>`)
+      .map((c) => `<button class="w-item" data-piece="${c.key}" aria-pressed="${this.look.includes(c.key)}"><img src="${this.pictures.get(c.key)}" alt="" /><b>${c.ar}</b>${owned.includes(c.key) ? '<span class="own">عندك ✅</span>' : `<span>${fmt(c.price)} ${CURRENCY.emoji}</span>`}</button>`)
       .join('');
-    const names = CLOTHES.filter((c) => this.look.includes(c.key));
-    this.el.querySelector('.w-sum').innerHTML = names.length ? `<b>${fmt(priceOf(this.look))} ${CURRENCY.emoji}</b><span>${names.map((c) => c.ar).join(' + ')}</span>` : '<b>لبس مدينتنا</b><span>مجاني لكل الساكنين. اختار قطعة لتجرّبها</span>';
+    this.renderFoot();
+  }
+
+  // the price of what they have on and don't own yet
+  missing() {
+    const owned = this.account()?.owned || [];
+    return priceOf(this.look.filter((k) => !owned.includes(k)));
+  }
+
+  renderFoot() {
+    const mine = this.account();
+    const price = this.missing();
+    const names = CLOTHES.filter((c) => this.look.includes(c.key)).map((c) => c.ar);
+    const worn = !!mine && outfitName([...mine.worn].sort()) === outfitName([...this.look].sort());
+    const short = mine ? Math.ceil(price - mine.money) : 0;
+    this.el.querySelector('.w-sum').innerHTML = `<b>${price ? `${fmt(price)} ${CURRENCY.emoji}` : names.length ? 'كله عندك' : 'لبس مدينتنا'}</b><span>${names.join(' + ') || 'مجاني لكل الساكنين. اختار قطعة لتجرّبها'}</span>${mine ? `<span>معك ${fmt(mine.money)} ${CURRENCY.emoji}</span>` : ''}`;
     this.el.querySelector('[data-do=clear]').disabled = !names.length;
+    const b = this.el.querySelector('[data-do=save]');
+    b.disabled = this.busy || worn || short > 0;
+    b.textContent = !mine ? 'سجّل دخول لتشتري' : this.busy ? 'لحظة…' : worn ? 'لابسه' : short > 0 ? `ناقصك ${fmt(short)} ${CURRENCY.emoji}` : price ? `اشتري والبس · ${fmt(price)}` : 'البس';
   }
 
   _size() {

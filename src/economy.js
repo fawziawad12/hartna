@@ -159,7 +159,7 @@ export const fmt = (n) => Math.floor(n).toLocaleString('en-US');
 
 // ---- Clothes ---------------------------------------------------------------
 // Everyone starts in the city's own clothes; every piece here is bought once and mixed with the others,
-// one piece for each place on the body. How each one looks is PIECES in clothes.js, under the same key.
+// one piece for each place on the body. Keys, places and prices are also in hartna_cloth() (022_clothes.sql). How each one looks is PIECES in clothes.js, under the same key.
 export const CLOTHES_PLACES = [
   { key: 'body', ar: 'لبس', emoji: '👕' },
   { key: 'head', ar: 'راس', emoji: '🧢' },

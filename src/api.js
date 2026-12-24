@@ -11,6 +11,7 @@ const ERRORS = {
   'not your house': 'هاد مش بيتك',
   'not for sale': 'هاد البيت مش معروض للبيع',
   'already yours': 'هاد بيتك أصلاً',
+  'price changed': 'السعر تغيّر، حدّث الصفحة وجرّب كمان مرة',
   'buy it first': 'لازم تشتريه أول',
   'bad username': 'اسم المستخدم مش مزبوط',
   'not admin': 'كلمة سر الأدمن غلط',

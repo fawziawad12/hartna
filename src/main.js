@@ -14,7 +14,7 @@ import { makeLabel } from './labels.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW, EMAIL_REQUIRED } from './config.js';
-import { setupInstall, inApp, openInBrowser } from './install.js';
+import { keepInstalledCopyFresh, inApp, openInBrowser } from './browser.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
@@ -102,7 +102,7 @@ let mode = 'orbit';
 let followed = null;
 const lookNow = new THREE.Vector3(0, 10, 0);
 
-const closePanels = (except) => ['shop', 'acct', 'mall', 'rich', 'app'].forEach((id) => id !== except && $(id).classList.remove('show'));
+const closePanels = (except) => ['shop', 'acct', 'mall', 'rich'].forEach((id) => id !== except && $(id).classList.remove('show'));
 
 function setMode(m) {
   const wasTour = mode === 'cinema';
@@ -422,13 +422,14 @@ $('search').addEventListener('change', (e) => {
 });
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
-  if (wardrobe.isOpen) return e.key === 'Escape' ? wardrobe.close() : undefined;
+  if (wardrobe.isOpen) return e.key === 'Escape' ? $('wardrobe').querySelector('.w-close').click() : undefined;
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') {
     document.body.classList.remove('clean');
     closePanels();
     if (mode === 'show') openClothes();
   }
+  if (mode === 'show') return;
   if (k === 'h') toggleUI();
   if (k === 'n') toggleNight();
   if (k === 'r') toggleReels();
@@ -471,32 +472,49 @@ $('btn-shop').onclick = () => {
 };
 $('shop-close').onclick = () => $('shop').classList.remove('show');
 
-// ---- The fitting room: everybody can try everything on; so far only in the preview, buying comes after FAWZI's yes ----
-let dressed = null; // whose clothes we are changing
+// ---- The fitting room: everybody can try everything on, residents can buy it ----------------------------------
+let trying = null; // { username, outfit }: seen in the city before it is bought, only on this screen
 let showAngle = 0; // the camera goes slowly around them
+const inCity = (username) => residents.list.find((x) => x.data.username === username);
+const PLAYER = PREVIEW ? 'fawzi_fmd' : null; // the preview has no login
 const wardrobe = new Wardrobe($('wardrobe'), {
+  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit), money: myMoney() },
+  save: (look, price) => act('dress', { p_outfit: outfitName(look), p_pay: price }, price ? 'مبروك اللبس الجديد 👕' : 'لبست ✅'),
+  login: () => {
+    closePanels('acct');
+    $('acct').classList.add('show');
+  },
   // go around them in the city with what they have on now
   onShow: (look) => {
-    const w = residents.list.find((x) => x.data.username === dressed);
+    const username = me?.username || PLAYER;
+    const w = inCity(username);
     if (!w) return;
-    followed = residents.replace(w, { ...w.data, outfit: outfitName(look) });
+    trying = { username, outfit: outfitName(look) };
+    followed = residents.replace(w, { ...w.data, outfit: trying.outfit });
     placeOwnerLabels();
     showAngle = 0.5;
     setMode('show');
   },
+  onClose: () => {
+    const w = trying && inCity(trying.username);
+    trying = null;
+    if (w && me) residents.replace(w, { ...w.data, outfit: me.outfit });
+    if (w) placeOwnerLabels();
+  },
 });
 function openClothes() {
-  const w = residents.list.find((x) => x.data.username === (me?.username || 'fawzi_fmd'));
-  if (!w) return;
+  const username = me?.username || PLAYER;
+  const w = inCity(username);
   closePanels();
   if (mode === 'show') {
     // closing the fitting room then leaves us above this place, not on the ground
-    lookNow.set(w.pos.x, 4, w.pos.z);
-    camera.position.set(w.pos.x + 30, 32, w.pos.z + 36);
+    const { x, z } = followed.pos;
+    lookNow.set(x, 4, z);
+    camera.position.set(x + 30, 32, z + 36);
     setMode('orbit');
   }
-  dressed = w.data.username;
-  wardrobe.open({ skin: w.skin, look: lookOf(w.data.outfit), username: dressed });
+  // a guest dresses somebody without a name
+  wardrobe.open({ skin: (w || residents.list[0])?.skin, look: lookOf(trying?.outfit || me?.outfit || w?.data.outfit), username: w ? username : null });
 }
 $('shop-try').onclick = $('exit-show').onclick = openClothes;
 
@@ -599,6 +617,7 @@ function buildTheCity(list, hasMall) {
 function syncResidents(list) {
   const byName = new Map(residents.list.map((w) => [w.data.username, w]));
   for (const r of list) {
+    if (trying?.username === r.username) r.outfit = trying.outfit;
     const w = byName.get(r.username);
     if (!w) residents.add(r);
     else if (w.data.outfit !== r.outfit) {
@@ -857,10 +876,6 @@ async function useLink() {
   }
 }
 
-// The new login, without typing a name: people message us, so we know the account, and we answer with their link.
-// Hidden until FAWZI approves it: open the site once with ?login=new (or ?login=old to go back).
-if (params.has('login')) store.set('hartna_new_login', params.get('login') === 'new' ? '1' : null);
-const newLogin = store.get('hartna_new_login') === '1';
 const DM_WORD = 'دخول';
 
 async function act(fn, args, okMsg) {
@@ -929,10 +944,10 @@ async function passwordLogin() {
   }
 }
 
-async function askCode(username) {
+async function askCode() {
   try {
-    const r = await rpc('request_code', { p_username: username });
-    setPending({ username, code: r.code, secret: r.secret });
+    const r = await rpc('request_code', { p_username: 'guest' }); // whoever comments it is the one who gets in (claimed_by)
+    setPending({ username: 'guest', code: r.code, secret: r.secret });
     renderAccount();
     pollLogin();
   } catch (e) {
@@ -940,7 +955,8 @@ async function askCode(username) {
   }
 }
 
-function renderNewLogin(el) {
+// Nobody types a name: the account that messages us, or comments, is the one that gets the link.
+function renderLogin(el) {
   el.innerHTML = `<a class="gold dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(DM_WORD)}">📩 ادخل بالإنستغرام</a>
     <p>ابعتلنا كلمة <b>«${DM_WORD}»</b>، ومنرد عليك برابط حسابك بأقرب وقت.</p>
     <p class="muted">ما بدك تكتب اسمك، منعرفك من الرسالة.</p>
@@ -954,8 +970,7 @@ function renderNewLogin(el) {
   // if Instagram opens the chat without the word already written, it can be pasted
   $('acct-dm').onclick = () => void navigator.clipboard?.writeText(DM_WORD).catch(() => {});
   $('acct-login').onclick = passwordLogin;
-  // the account that comments the code is the one that gets in (claimed_by), so no name is needed here either
-  $('acct-go').onclick = () => askCode('guest');
+  $('acct-go').onclick = askCode;
 }
 
 function renderAccount() {
@@ -967,11 +982,17 @@ function renderAccount() {
   if (!me) {
     if (linkKey) {
       el.innerHTML = `<p>أهلاً فيك! حسابك جاهز 🎉</p>
-        <button class="gold" id="acct-link">ادخل لحسابي</button>
-        ${inApp ? '<p class="muted">بتفتح المدينة بمتصفح جهازك، على كامل الشاشة.</p><button class="ghost" id="acct-link-here">ما فتح؟ ادخل من هون</button>' : ''}`;
-      // inside Instagram: carry the unused link over to the phone's own browser, which then logs in by itself
-      $('acct-link').onclick = inApp ? () => openInBrowser(`in=${linkKey}`) : useLink;
-      if (inApp) $('acct-link-here').onclick = useLink;
+        ${inApp ? '<p>وين بتحب تفتح المدينة؟</p>' : ''}
+        <button class="gold" id="acct-link">${inApp ? 'كمّل هون' : 'ادخل لحسابي'}</button>
+        ${inApp ? '<button class="ghost" id="acct-link-out">🌐 افتح بمتصفح جوالي</button><p class="muted" id="acct-link-help" hidden>ما فتح؟ اضغط <b>•••</b> فوق، واختار «فتح في متصفح خارجي».</p>' : ''}`;
+      $('acct-link').onclick = useLink;
+      // carry the unused link over to the phone's own browser, which then logs in by itself. Not every phone lets us out
+      // (nothing reports back), and then Instagram's own menu opens this same page, link included.
+      if (inApp)
+        $('acct-link-out').onclick = () => {
+          openInBrowser(`in=${linkKey}`);
+          setTimeout(() => $('acct-link-help') && ($('acct-link-help').hidden = false), 1500);
+        };
       return;
     }
     if (pendingLogin) {
@@ -987,18 +1008,7 @@ function renderAccount() {
       };
       return;
     }
-    if (newLogin) return renderNewLogin(el);
-    el.innerHTML = `<p>اكتب اسمك بالإنستغرام:</p>
-      <input id="acct-user" placeholder="@username" autocomplete="off" dir="ltr" />
-      <button class="gold" id="acct-go">جيب الكود</button>
-      <p class="muted">أول مرة؟ بنعطيك كود، بتعلّقه على بوست، وخلص.</p>
-      <h3>🔑 عندك كلمة سر؟</h3>
-      <p class="muted">اكتب اسمك أو إيميلك فوق، وكلمة السر هون:</p>
-      <input id="acct-pw" type="password" placeholder="كلمة السر" autocomplete="current-password" dir="ltr" />
-      <button class="ghost" id="acct-login">ادخل</button>`;
-    $('acct-login').onclick = passwordLogin;
-    $('acct-go').onclick = () => askCode($('acct-user').value);
-    return;
+    return renderLogin(el);
   }
   const houses = me.assets.filter((a) => a.type === 'home' || a.type === 'house');
   const others = me.assets.filter((a) => !['home', 'house', 'outfit'].includes(a.type));
@@ -1062,10 +1072,10 @@ function renderAccount() {
   );
 }
 
+const myMoney = () => Number(me.balance) + ((Date.now() - (me._at ||= Date.now())) / 3600000) * Number(me.income);
 function updateMyMoney() {
   if (!me || !$('me-money')) return;
-  const m = Number(me.balance) + ((Date.now() - (me._at ||= Date.now())) / 3600000) * Number(me.income);
-  $('me-money').textContent = `${CURRENCY.emoji} ${fmt(m)} ${CURRENCY.ar}`;
+  $('me-money').textContent = `${CURRENCY.emoji} ${fmt(myMoney())} ${CURRENCY.ar}`;
 }
 setInterval(updateMyMoney, 1000);
 
@@ -1146,17 +1156,8 @@ $('shop-login').onclick = () => {
   $('acct').classList.add('show');
 };
 
-// the site as an icon on the phone; ?app=1 is how the button brings people here from Instagram's browser
-setupInstall({
-  closePanels,
-  openAccount: () => {
-    closePanels('acct');
-    $('acct').classList.add('show');
-  },
-  account: () => ({ me, pending: pendingLogin }),
-  autoOpen: params.has('app'),
-});
-if (params.has('app')) history.replaceState(null, '', location.pathname);
+keepInstalledCopyFresh();
+addEventListener('beforeinstallprompt', (e) => e.preventDefault()); // no install banner from Chrome either
 if ('serviceWorker' in navigator && import.meta.env.PROD && !PREVIEW) navigator.serviceWorker.register('./sw.js').catch(() => {});
 
 // admin tools (only in admin mode)
