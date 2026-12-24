@@ -13,12 +13,12 @@ import { Cinematic } from './cinematic.js';
 import { makeLabel } from './labels.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
-import { INSTAGRAM, PREVIEW, EMAIL_REQUIRED } from './config.js';
+import { INSTAGRAM, PREVIEW } from './config.js';
 import { keepInstalledCopyFresh, inApp, openInBrowser } from './browser.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
-import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents, rankByWealth, LEADERS, lookOf, outfitName } from './economy.js';
+import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, EARN_RULES, EXPENSE_RULES, fmt, moneyNow, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -445,7 +445,6 @@ $('shop-items').innerHTML = SHOP.map(
 ).join('');
 $('shop-earn').innerHTML = EARN_RULES.map((r) => `<div class="rule"><span>${r.emoji} ${r.ar}${r.note ? `<small> (${r.note})</small>` : ''}</span><b>+${fmt(r.amount)} ${CURRENCY.emoji}${r.perHour ? ' بالساعة' : ''}</b>${r.live ? '' : '<i>قريباً</i>'}</div>`).join('');
 $('shop-spend').innerHTML = EXPENSE_RULES.map((r) => `<div class="rule spend"><span>${r.emoji} ${r.ar}<small> (${r.note})</small></span><b>−${fmt(r.amount)} ${CURRENCY.emoji} باليوم</b></div>`).join('');
-$('shop-market').innerHTML = MARKET_RULES.map((m) => `<div class="item"><div class="ic">${m.emoji}</div><div class="tx"><b>${m.ar}</b><span>${m.desc}</span></div></div>`).join('') + '<h3>🏷️ بيوت معروضة</h3><div id="market-list"></div>';
 // ---- Sound: starts on the first tap anywhere (browsers need a tap), the 🔊 button mutes it ----------------
 const audio = new CityAudio();
 const setSoundIcon = (on) => ($('btn-sound').firstChild.textContent = on ? '🔊' : '🔇');
@@ -651,7 +650,6 @@ async function refreshCity() {
   cityList = list;
   updateStats(data);
   audio.setPopulation(residents.list.length);
-  renderMarket();
   renderRich();
   refreshCard();
 }
@@ -868,6 +866,7 @@ async function useLink() {
     store.set('hartna_token', token);
     setPending(null);
     toast(`أهلاً فيك @${r.username} 🎉`);
+    firstLogin = true;
     await loadMe();
     refreshCity();
   } catch (e) {
@@ -878,9 +877,10 @@ async function useLink() {
 
 const DM_WORD = 'دخول';
 
-async function act(fn, args, okMsg) {
+async function act(fn, args, okMsg, onOk) {
   try {
     me = await rpc(fn, { p_token: token, ...args });
+    onOk?.();
     if (okMsg) toast(okMsg);
     renderAccount();
     renderShopButtons();
@@ -1010,66 +1010,97 @@ function renderAccount() {
     }
     return renderLogin(el);
   }
-  const houses = me.assets.filter((a) => a.type === 'home' || a.type === 'house');
-  const others = me.assets.filter((a) => !['home', 'house', 'outfit'].includes(a.type));
-  // without a password the account is lost with this browser, so that box comes first until there is one
-  const pwBox = `<h3>🔑 دخولك</h3>
-    <p class="muted">${me.hasPassword ? 'بتدخل من أي جهاز باسمك أو إيميلك مع كلمة السر.' : 'حط كلمة سر عشان تدخل من أي جهاز بدون كود.'}</p>
-    <label>الإيميل ${EMAIL_REQUIRED ? '' : '(اختياري) '}<input id="me-email" type="email" value="${esc(me.email || '')}" maxlength="254" autocomplete="email" dir="ltr" /></label>
-    <label>كلمة السر <input id="me-pw" type="password" placeholder="${me.hasPassword ? 'فاضي = بتضل نفسها' : '6 حروف أو أكثر'}" autocomplete="new-password" dir="ltr" /></label>
-    <button class="gold" id="me-pw-save">حفظ الدخول</button>
-    <p class="muted">إيميلك ما بيظهر لحدا غيرك.</p>`;
+  if (firstLogin && !me.hasPassword) return renderFirstLogin(el);
+  me._at ||= Date.now(); // when the balance was read: it keeps growing on the page
   el.innerHTML = `
     <div class="me-head"><b>@${esc(me.username)}</b><span>ساكن رقم ${me.number}</span></div>
     <div class="money big" id="me-money"></div>
-    <div class="muted">بتكسب ${fmt(me.income)} ${CURRENCY.emoji} كل ساعة، بعد ما ينخصم أكلك (${fmt(FOOD_PER_DAY)} ${CURRENCY.emoji} باليوم)</div>
-    ${me.hasPassword ? '' : pwBox}
-    <h3>معلوماتي</h3>
-    <label>الاسم <input id="me-name" value="${esc(me.name || '')}" maxlength="40" /></label>
-    <label>العمر <input id="me-age" type="number" min="5" max="120" value="${esc(me.age || '')}" /></label>
-    <button class="gold" id="me-save">حفظ</button>
-    <h3>بيوتي</h3>
-    ${houses
-      .map(
-        (h) => `<div class="row"><span>${SHOP_LABEL(h.type)} · رقم ${h.plotIndex}</span>${
-          h.forSale
-            ? `<em>معروض بـ ${fmt(h.forSale)} ${CURRENCY.emoji}${h.forSaleTo ? ` لـ @${esc(h.forSaleTo)} بس` : ' لكل الناس'}</em><button class="ghost" data-unlist="${h.id}">شيله من البيع</button>`
-            : `<input type="number" min="1" placeholder="السعر" id="price-${h.id}" /><input placeholder="لصاحبك؟ @username (اختياري)" id="to-${h.id}" dir="ltr" /><button class="ghost" data-list="${h.id}">اعرضه للبيع</button>`
-        }</div>`,
-      )
-      .join('') || '<p class="muted">لسا ما عندك بيت.</p>'}
-    ${others.length ? `<h3>أغراضي</h3><p>${others.map((a) => SHOP_LABEL(a.type, a.ref)).join(' · ')}</p>` : ''}
-    <button class="ghost" id="me-clothes">👕 أواعي</button>
-    ${me.hasPassword ? pwBox : ''}
-    <button class="ghost" id="me-logout">تسجيل خروج</button>`;
-  $('me-pw-save').onclick = () => {
-    const email = $('me-email').value.trim();
-    if (EMAIL_REQUIRED && !email) return toast('اكتب إيميلك', true);
-    act('set_login', { p_email: email, p_password: $('me-pw').value }, 'انحفظ دخولك 🔑');
-  };
+    <div class="muted">بتكسب ${fmt(me.income)} ${CURRENCY.emoji} كل ساعة</div>
+    <div class="me-btns">
+      <button class="gold" id="me-info" aria-expanded="${infoOpen}">📋 معلوماتي</button>
+      <button class="gold" id="me-clothes">👕 أواعي</button>
+    </div>
+    ${infoOpen ? myInfo() : ''}`;
   updateMyMoney();
-  $('me-save').onclick = () => act('update_profile', { p_name: $('me-name').value, p_age: Number($('me-age').value) || null }, 'انحفظ ✅');
+  $('me-info').onclick = () => {
+    infoOpen = !infoOpen;
+    saved = {};
+    renderAccount();
+  };
+  $('me-clothes').onclick = openClothes;
+  if (!infoOpen) return;
+  $('me-save').onclick = () => act('update_profile', { p_name: $('me-name').value, p_age: Number($('me-age').value) || null }, null, () => (saved = { info: true }));
+  $('me-pw-save').onclick = () => act('set_login', { p_email: null, p_password: $('me-pw').value }, null, () => (saved = { pw: true }));
   $('me-logout').onclick = async () => {
     try {
       await rpc('logout', { p_token: token });
     } catch {}
     token = null;
     me = null;
+    infoOpen = firstLogin = false;
     store.set('hartna_token', null);
     renderAccount();
     renderShopButtons();
   };
-  $('me-clothes').onclick = openClothes;
-  el.querySelectorAll('[data-unlist]').forEach((b) => (b.onclick = () => act('list_house', { p_item: Number(b.dataset.unlist), p_price: null, p_to: null }, 'شلته من البيع')));
-  el.querySelectorAll('[data-list]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        const price = Number($('price-' + b.dataset.list).value);
-        if (!(price > 0)) return toast('اكتب سعر', true);
-        const to = $('to-' + b.dataset.list).value.trim() || null;
-        act('list_house', { p_item: Number(b.dataset.list), p_price: price, p_to: to }, to ? `عرضت بيتك على ${to} 🤝` : 'بيتك صار معروض بسوق البيوت 🏷️');
-      }),
-  );
+}
+
+// What «معلوماتي» opens: name and age, everything they own, and the password folded away.
+let infoOpen = false;
+let saved = {}; // which save just worked: it gets a ✓ next to its button
+
+// Right after getting in by link or code: a password (and an email if they like), then off to the city.
+let firstLogin = false;
+function goToCity() {
+  firstLogin = false;
+  renderAccount();
+  closePanels();
+  setMode('orbit');
+  controls.autoRotate = true;
+}
+function renderFirstLogin(el) {
+  el.innerHTML = `<p>أهلاً فيك <b><bdi>@${esc(me.username)}</bdi></b> 🎉</p>
+    <p class="muted">حط كلمة سر عشان تدخل من أي جهاز.</p>
+    <label>الإيميل (اختياري) <input id="me-email" type="email" maxlength="254" autocomplete="email" dir="ltr" value="${esc(me.email || '')}" /></label>
+    <label>كلمة السر <input id="me-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="new-password" dir="auto" /></label>
+    <button class="gold" id="me-pw-save">حفظ</button>
+    <button class="ghost" id="me-city">بعدين، خدني عالمدينة</button>`;
+  $('me-city').onclick = goToCity;
+  $('me-pw-save').onclick = async () => {
+    const email = $('me-email').value.trim();
+    $('me-pw-save').disabled = true;
+    try {
+      me = await rpc('set_login', { p_token: token, p_email: email, p_password: $('me-pw').value });
+    } catch (e) {
+      $('me-pw-save').disabled = false;
+      return toast(e.message, true);
+    }
+    el.innerHTML = `<p class="ok">✓ انحفظت كلمة السر</p>
+      ${me.email ? `<p class="ok">✓ انحفظ إيميلك <bdi>${esc(me.email)}</bdi></p>` : ''}
+      <p class="muted">المرة الجاي بتدخل باسمك${me.email ? ' أو إيميلك' : ''} مع كلمة السر.</p>
+      <button class="gold" id="me-city">🏙️ روح عالمدينة وشوفها</button>`;
+    $('me-city').onclick = goToCity;
+  };
+}
+function myInfo() {
+  const owned = new Map(); // the same thing twice is one line with a count
+  for (const a of me.assets) {
+    const label = SHOP_LABEL(a.type, a.ref);
+    owned.set(label, (owned.get(label) || 0) + 1);
+  }
+  const wealth = wealthOf({ ...me, balanceAt: new Date(me._at).toISOString() }, mallState?.apartmentPrice);
+  return `<div class="me-info">
+    <label>الاسم <input id="me-name" value="${esc(me.name || '')}" maxlength="40" /></label>
+    <label>العمر (اختياري، ما بيظهر لحدا غيرك) <input id="me-age" type="number" min="5" max="120" value="${esc(me.age || '')}" /></label>
+    <button class="gold sm" id="me-save">حفظ</button>${saved.info ? '<span class="ok">✓ انحفظت معلوماتك</span>' : ''}
+    <h3>شو بملك</h3>
+    <div class="rule"><span>📱 موبايل</span></div>
+    ${[...owned].map(([label, n]) => `<div class="rule"><span>${label}</span>${n > 1 ? `<b>×${n}</b>` : ''}</div>`).join('')}
+    <div class="rule"><span>ثروتي كلها</span><b>${fmt(wealth)} ${CURRENCY.emoji}</b></div>
+    <details ${saved.pw ? 'open' : ''}><summary>🔑 ${me.hasPassword ? 'غيّر كلمة السر' : 'حط كلمة سر'}</summary>
+      <input id="me-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="new-password" dir="auto" />
+      <button class="gold sm" id="me-pw-save">حفظ كلمة السر</button>${saved.pw ? '<span class="ok">✓ انحفظت كلمة السر</span>' : ''}</details>
+    <button class="ghost" id="me-logout">تسجيل خروج</button>
+  </div>`;
 }
 
 const myMoney = () => Number(me.balance) + ((Date.now() - (me._at ||= Date.now())) / 3600000) * Number(me.income);
@@ -1094,6 +1125,7 @@ async function pollLogin() {
         store.set('hartna_token', token);
         setPending(null);
         toast('أهلاً فيك بمدينتنا 🎉');
+        firstLogin = true;
         await loadMe();
         refreshCity();
         break;
@@ -1124,22 +1156,6 @@ function renderShopButtons() {
   });
   $('shop-login').hidden = !online || !!me;
   renderMall();
-  renderMarket();
-}
-
-function renderMarket() {
-  const forSale = [];
-  for (const r of cityList) for (const a of r.assets) if (a.forSale && (!a.forSaleTo || a.forSaleTo === me?.username || r.username === me?.username)) forSale.push({ r, a });
-  $('market-list').innerHTML = forSale.length
-    ? forSale
-        .map(
-          ({ r, a }) => `<div class="item"><div class="ic">🏠</div><div class="tx"><b>بيت @${esc(r.username)}</b><span>رقم ${a.plotIndex}${a.forSaleTo ? ` · معروض إلك من صاحبك 🤝` : ''}</span></div><div class="pr">${fmt(a.forSale)} ${CURRENCY.emoji}</div>${
-            me && me.username !== r.username ? `<button class="gold sm" data-buy-house="${a.id}">اشتري</button>` : ''
-          }</div>`,
-        )
-        .join('')
-    : '<p class="muted">ما في بيوت معروضة هلأ.</p>';
-  document.querySelectorAll('[data-buy-house]').forEach((b) => (b.onclick = () => act('buy_house', { p_item: Number(b.dataset.buyHouse) }, 'مبروك البيت الجديد 🏠')));
 }
 
 document.addEventListener('click', (e) => {
