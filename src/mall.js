@@ -13,15 +13,16 @@ export const GARDEN_BLOCK = [2, 2];
 export const MALL_POS = { x: MALL_BLOCK[0] * S, z: MALL_BLOCK[1] * S };
 
 // a square building with four equal sides, each FLOORS x BAYS apartments over the street level
-const SIDES = [0, Math.PI, Math.PI / 2, -Math.PI / 2]; // street side, souq side, the two ends
-const BAYS = MALL.shops / (SIDES.length - 1); // the front has the entrance instead of shops
+// (the apartment complexes in complexes.js have the same measures)
+export const SIDES = [0, Math.PI, Math.PI / 2, -Math.PI / 2]; // street side, souq side, the two ends
+export const BAYS = MALL.shops / (SIDES.length - 1); // the front has the entrance instead of shops
 const FLOORS = MALL.apartments / (SIDES.length * BAYS);
 const BAY = 3.1;
-const LEN = BAYS * BAY + 1;
-const HALF = LEN / 2;
-const GROUND = 4.6; // height of the shops
+export const LEN = BAYS * BAY + 1;
+export const HALF = LEN / 2;
+export const GROUND = 4.6; // height of the shops
 const FLOOR = 2.95;
-const ROOF = GROUND + FLOORS * FLOOR;
+export const ROOF = GROUND + FLOORS * FLOOR;
 const BOARD = { w: 15, h: 7.5, y: ROOF + 6.1 };
 export const MALL_TOP = BOARD.y + BOARD.h / 2;
 
@@ -31,9 +32,9 @@ const WOOD = '#6b4226';
 const TEAL = '#2f8f86';
 const AWNINGS = ['#c0392b', '#2e86ab', '#e67e22', '#27ae60', '#8e44ad'];
 const SHUTTERS = ['#2f8f86', '#8a4b2a', '#35618e', '#9c3f3f', '#5b7a3a'];
-const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
+export const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
 
-const G = {
+export const G = {
   box: new THREE.BoxGeometry(1, 1, 1),
   cyl: new THREE.CylinderGeometry(1, 1, 1, 14),
   oct: new THREE.CylinderGeometry(1, 1, 1, 8),
@@ -46,7 +47,7 @@ const archWindow = archGeometry(1.8, 2.0, 1.5, 1.25, 0.1);
 const portal = archGeometry(5.6, 4.3, 3.4, 2.3, 1.7);
 const sideArch = archGeometry(2.6, 3.4, 1.9, 1.9, 0.3);
 
-const bayX = (k) => (k - (BAYS - 1) / 2) * BAY;
+export const bayX = (k) => (k - (BAYS - 1) / 2) * BAY;
 function star(ctx, x, y, r) {
   ctx.beginPath();
   for (let k = 0; k < 16; k++) {
@@ -109,15 +110,94 @@ export function drawBoard(top = [], fmt = String) {
   return c;
 }
 
-export class Mall {
-  constructor(scene, materials) {
+// One big door in a stone portal, with lit arches on both sides. at() is the front wall's frame.
+export function entrance(batch, at, stone = STONE) {
+  const box = (key, M, color) => batch.add(key, G.box, M, color);
+  batch.add('solid', portal, at(0, 0, 0.85), shade(stone, 1.06));
+  box('gold', at(0, 4.35, 0.9, 5.9, 0.18, 1.9), GOLD);
+  // the double door, light above it
+  for (const s of [-1, 1]) {
+    box('solid', at(s * 0.82, 1.2, 0.12, 1.58, 2.4, 0.16), WOOD);
+    for (const y of [0.7, 1.75]) box('solid', at(s * 0.82, y, 0.22, 1.1, 0.75, 0.06), shade(WOOD, 1.5));
+    box('gold', at(s * 0.16, 1.25, 0.26, 0.08, 0.5, 0.1), GOLD);
+  }
+  batch.add('window', G.halfDisc, at(0, 2.42, 0.12, 1.68, 1.55, 0.1), '#d79a55');
+  for (const a of [-0.6, 0, 0.6]) box('solid', at(Math.sin(a) * 0.8, 2.42 + Math.cos(a) * 0.75, 0.2, 0.07, 1.5, 0.06, 0, 0, -a), WOOD);
+  // steps
+  for (let k = 0; k < 2; k++) box('solid', at(0, 0.12 + k * 0.1, 2.1 - k * 0.4, 5.2 - k * 0.5, 0.2, 1.2), shade(stone, 1.08 - k * 0.08));
+  for (const s of [-1, 1]) {
+    // lanterns on the portal
+    box('lantern', at(s * 2.25, 2.9, 1.85, 0.28, 0.45, 0.28), '#ffb347');
+    batch.add('solid', G.cone, at(s * 2.25, 3.25, 1.85, 0.24, 0.24, 0.24), '#3a2e25');
+    for (const x of [4.25, 6.35]) {
+      batch.add('solid', sideArch, at(s * x, 0, 0.15, 0.72, 1, 1), shade(stone, 1.02));
+      box('window', at(s * x, 1.35, 0.06, 1.3, 1.5, 0.08), '#8f6a3c');
+      batch.add('window', G.halfDisc, at(s * x, 2.1, 0.06, 0.65, 0.65, 0.08), '#8f6a3c');
+      box('solid', at(s * x, 0.35, 0.5, 1.7, 0.6, 0.6), '#8a4b2a');
+      for (const q of [-0.5, 0, 0.5]) batch.add('solid', G.sphere, at(s * x + q, 0.8, 0.5, 0.36, 0.34, 0.34), q ? '#5b8a3c' : '#c0507a');
+    }
+  }
+}
+
+// One side of a building: a balcony and a wide window for each apartment, the owner's name on the
+// balcony. at() is the wall's frame, `first` the number of the building's first apartment.
+export function apartmentWall(batch, signs, at, side, apartments, { first = 1, stone = STONE, shutters = SHUTTERS } = {}) {
+  const box = (key, M, color) => batch.add(key, G.box, M, color);
+  for (let f = 0; f < FLOORS; f++) {
+    const y = GROUND + f * FLOOR;
+    box('solid', at(0, y + 0.1, 0.6, LEN, 0.2, 1.2), shade(stone, 0.86));
+    box('solid', at(0, y + 0.55, 1.12, LEN, 0.8, 0.1), shade(stone, 0.97));
+    box('solid', at(0, y + 1.0, 1.12, LEN, 0.1, 0.2), WOOD);
+    for (let k = 0; k <= BAYS; k++) batch.add('solid', G.oct, at(bayX(k) - BAY / 2, y + FLOOR / 2, 1.05, 0.11, FLOOR, 0.11), shade(stone, 1.05));
+    for (let k = 0; k < BAYS; k++) {
+      const n = f * SIDES.length * BAYS + side * BAYS + k + first;
+      const x = bayX(k);
+      const owner = apartments[n];
+      // somebody lives here: the light is on
+      const key = owner ? 'window' : 'solid';
+      const glass = owner ? '#ffc47a' : '#35506b';
+      batch.add('solid', archWindow, at(x, y + 0.75, 0.05), shade(stone, 0.72));
+      box(key, at(x, y + 1.45, 0.06, 1.5, 1.1, 0.1), glass);
+      batch.add(key, G.halfDisc, at(x, y + 2.0, 0.06, 0.75, 0.55, 0.1), glass);
+      for (const q of [-0.38, 0, 0.38]) box('solid', at(x + q, y + 1.6, 0.13, 0.06, 1.4, 0.05), WOOD);
+      box('solid', at(x, y + 2.0, 0.13, 1.5, 0.07, 0.05), WOOD);
+      // coloured shutters
+      for (const q of [-1, 1]) box('solid', at(x + q * 1.08, y + 1.5, 0.1, 0.42, 1.25, 0.08), shutters[(n * 3 + f) % shutters.length]);
+      box('lantern', at(x + BAY / 2 - 0.3, y + 2.6, 0.7, 0.16, 0.24, 0.16), '#ffb347');
+      signs.add(owner ? ltr(`@${owner}`) : `شقة ${n}`, at(x, y + 0.56, 1.19), owner ? 2.5 : 2.0, owner ? 0.62 : 0.5, owner ? '#7a2e12' : '#cdb68c', owner ? '#ffe9bd' : '#5a4020');
+    }
+  }
+}
+
+// A building that stands on a block of its own and is built again when its owners change.
+export class Building {
+  constructor(scene, materials, pos, top) {
     this.materials = materials;
     this.group = new THREE.Group();
-    this.group.position.set(MALL_POS.x, 0, MALL_POS.z);
+    this.group.position.set(pos.x, 0, pos.z);
     scene.add(this.group);
-    // what a tap on the mall hits
-    this.hit = new THREE.Mesh(new THREE.BoxGeometry(LEN + 2, MALL_TOP, LEN + 2).translate(0, MALL_TOP / 2, 0), new THREE.MeshBasicMaterial({ visible: false }));
+    // what a tap on the building hits
+    this.hit = new THREE.Mesh(new THREE.BoxGeometry(LEN + 2, top, LEN + 2).translate(0, top / 2, 0), new THREE.MeshBasicMaterial({ visible: false }));
     this.sig = null;
+  }
+
+  clear() {
+    const shared = Object.values(this.materials);
+    for (const o of [...this.group.children]) {
+      this.group.remove(o);
+      if (o === this.hit) continue;
+      o.geometry.dispose();
+      if (!shared.includes(o.material)) {
+        o.material.map?.dispose();
+        o.material.dispose();
+      }
+    }
+  }
+}
+
+export class Mall extends Building {
+  constructor(scene, materials) {
+    super(scene, materials, MALL_POS, MALL_TOP);
   }
 
   // apartments / shops: { number: username }, top: the billboard
@@ -135,19 +215,6 @@ export class Mall {
       this.group.add(m);
     }
     this.group.add(this.hit);
-  }
-
-  clear() {
-    const shared = Object.values(this.materials);
-    for (const o of [...this.group.children]) {
-      this.group.remove(o);
-      if (o === this.hit) continue;
-      o.geometry.dispose();
-      if (!shared.includes(o.material)) {
-        o.material.map?.dispose();
-        o.material.dispose();
-      }
-    }
   }
 
   _building(apartments, shops) {
@@ -177,7 +244,7 @@ export class Mall {
       for (let x = -HALF + 1.6; x < HALF - 1; x += 1.2) box('solid', at(x, ROOF + 0.65, 0, 0.65, 0.9, 0.35), shade(STONE, 0.95));
 
       // street level: the entrance in front, shops on the other three sides
-      if (side === 0) this._entrance(batch, at);
+      if (side === 0) entrance(batch, at);
       else for (let k = 0; k < BAYS; k++) {
         const n = (side - 1) * BAYS + k + 1;
         const x = bayX(k);
@@ -193,31 +260,7 @@ export class Mall {
         signs.add(owner ? `محل ${ltr('@' + owner)}` : `محل ${n} · للبيع`, at(x, 3.93, 0.2), 2.2, 0.55, owner ? '#7a2e12' : '#3a2a1c', owner ? '#ffe9bd' : '#d9c6a0');
       }
 
-      // apartments: a balcony and a wide window each, the owner's name on the balcony
-      for (let f = 0; f < FLOORS; f++) {
-        const y = GROUND + f * FLOOR;
-        box('solid', at(0, y + 0.1, 0.6, LEN, 0.2, 1.2), shade(STONE, 0.86));
-        box('solid', at(0, y + 0.55, 1.12, LEN, 0.8, 0.1), shade(STONE, 0.97));
-        box('solid', at(0, y + 1.0, 1.12, LEN, 0.1, 0.2), WOOD);
-        for (let k = 0; k <= BAYS; k++) batch.add('solid', G.oct, at(bayX(k) - BAY / 2, y + FLOOR / 2, 1.05, 0.11, FLOOR, 0.11), shade(STONE, 1.05));
-        for (let k = 0; k < BAYS; k++) {
-          const n = f * SIDES.length * BAYS + side * BAYS + k + 1;
-          const x = bayX(k);
-          const owner = apartments[n];
-          // somebody lives here: the light is on
-          const key = owner ? 'window' : 'solid';
-          const glass = owner ? '#ffc47a' : '#35506b';
-          batch.add('solid', archWindow, at(x, y + 0.75, 0.05), shade(STONE, 0.72));
-          box(key, at(x, y + 1.45, 0.06, 1.5, 1.1, 0.1), glass);
-          batch.add(key, G.halfDisc, at(x, y + 2.0, 0.06, 0.75, 0.55, 0.1), glass);
-          for (const q of [-0.38, 0, 0.38]) box('solid', at(x + q, y + 1.6, 0.13, 0.06, 1.4, 0.05), WOOD);
-          box('solid', at(x, y + 2.0, 0.13, 1.5, 0.07, 0.05), WOOD);
-          // coloured shutters
-          for (const q of [-1, 1]) box('solid', at(x + q * 1.08, y + 1.5, 0.1, 0.42, 1.25, 0.08), SHUTTERS[(n * 3 + f) % SHUTTERS.length]);
-          box('lantern', at(x + BAY / 2 - 0.3, y + 2.6, 0.7, 0.16, 0.24, 0.16), '#ffb347');
-          signs.add(owner ? ltr(`@${owner}`) : `شقة ${n}`, at(x, y + 0.56, 1.19), owner ? 2.5 : 2.0, owner ? 0.62 : 0.5, owner ? '#7a2e12' : '#cdb68c', owner ? '#ffe9bd' : '#5a4020');
-        }
-      }
+      apartmentWall(batch, signs, at, side, apartments);
       // the name of the mall over the last floor
       signs.add('مجمّع مدينتنا', at(0, ROOF + 1.0, 0.35), 6.4, 1.6, '#1d4f4a', '#ffc94d');
     });
@@ -236,35 +279,6 @@ export class Mall {
 
     for (const m of Object.values(batch.build(this.materials, { shadows: ['solid', 'gold'] }))) this.group.add(m);
     this.group.add(signs.build());
-  }
-
-  // One big door in a stone portal, with lit arches on both sides. at() is the front wall's frame.
-  _entrance(batch, at) {
-    const box = (key, M, color) => batch.add(key, G.box, M, color);
-    batch.add('solid', portal, at(0, 0, 0.85), shade(STONE, 1.06));
-    box('gold', at(0, 4.35, 0.9, 5.9, 0.18, 1.9), GOLD);
-    // the double door, light above it
-    for (const s of [-1, 1]) {
-      box('solid', at(s * 0.82, 1.2, 0.12, 1.58, 2.4, 0.16), WOOD);
-      for (const y of [0.7, 1.75]) box('solid', at(s * 0.82, y, 0.22, 1.1, 0.75, 0.06), shade(WOOD, 1.5));
-      box('gold', at(s * 0.16, 1.25, 0.26, 0.08, 0.5, 0.1), GOLD);
-    }
-    batch.add('window', G.halfDisc, at(0, 2.42, 0.12, 1.68, 1.55, 0.1), '#d79a55');
-    for (const a of [-0.6, 0, 0.6]) box('solid', at(Math.sin(a) * 0.8, 2.42 + Math.cos(a) * 0.75, 0.2, 0.07, 1.5, 0.06, 0, 0, -a), WOOD);
-    // steps
-    for (let k = 0; k < 2; k++) box('solid', at(0, 0.12 + k * 0.1, 2.1 - k * 0.4, 5.2 - k * 0.5, 0.2, 1.2), shade(STONE, 1.08 - k * 0.08));
-    for (const s of [-1, 1]) {
-      // lanterns on the portal
-      box('lantern', at(s * 2.25, 2.9, 1.85, 0.28, 0.45, 0.28), '#ffb347');
-      batch.add('solid', G.cone, at(s * 2.25, 3.25, 1.85, 0.24, 0.24, 0.24), '#3a2e25');
-      for (const x of [4.25, 6.35]) {
-        batch.add('solid', sideArch, at(s * x, 0, 0.15, 0.72, 1, 1), shade(STONE, 1.02));
-        box('window', at(s * x, 1.35, 0.06, 1.3, 1.5, 0.08), '#8f6a3c');
-        batch.add('window', G.halfDisc, at(s * x, 2.1, 0.06, 0.65, 0.65, 0.08), '#8f6a3c');
-        box('solid', at(s * x, 0.35, 0.5, 1.7, 0.6, 0.6), '#8a4b2a');
-        for (const q of [-0.5, 0, 0.5]) batch.add('solid', G.sphere, at(s * x + q, 0.8, 0.5, 0.36, 0.34, 0.34), q ? '#5b8a3c' : '#c0507a');
-      }
-    }
   }
 
   // The walkway to the entrance: from the garden block, over the street, between two rows of trees.
