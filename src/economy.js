@@ -130,13 +130,21 @@ export const SHOP = [
 
 
 // ---- The mall --------------------------------------------------------------
-// Keep in sync with supabase/migrations/010_mall.sql.
+// Keep in sync with supabase/migrations/011_mall.sql.
 export const MALL = {
   apartments: 100, // given to newcomers once the free houses are gone, or sold once the server sets a price
   shops: 15, // on the three sides without the entrance; bought with game money, one per person
   shopPrice: 10000,
   shopIncomePerHour: 30,
 };
+
+// The two apartment complexes. Apartments are numbered on from the mall's, so a number names one
+// door in the whole city. Keep the total in sync with hartna_free_apartment() (018_two_complexes.sql).
+export const COMPLEXES = [
+  { key: 'jasmine', ar: 'مجمّع الياسمين', emoji: '🌼', first: 101, apartments: 100 },
+  { key: 'olive', ar: 'مجمّع الزيتون', emoji: '🫒', first: 201, apartments: 100 },
+];
+export const complexOf = (n) => COMPLEXES.find((c) => n >= c.first && n < c.first + c.apartments);
 
 // The house market: list your house for sale at your own price, or buy a house a friend listed.
 export const MARKET_RULES = [
