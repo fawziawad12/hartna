@@ -488,7 +488,7 @@ function frame() {
     l.scale.set(l.userData.baseScale.x * k, l.userData.baseScale.y * k, 1);
   }
   minaret.update(dt);
-  bazaar?.tick(camera);
+  bazaar?.tick(camera, night);
   // the shadows cover the city; they move over when we look at the market behind the wall
   sun.target.position.z = lookNow.z < -R + 8 ? -80 : 0;
   sun.position.copy(sun.target.position).add(sunOffset);

@@ -87,6 +87,7 @@ function gore(k, stripes) {
   return gores.get(key);
 }
 
+const NIGHT_GLOW = new THREE.Color('#7a4316');
 const TENTS = ['#a3282a', '#a3282a', '#c98a2b', '#2f8f86', '#8a4b2a', '#b5742a', '#35618e'];
 const FABRIC = ['#c0392b', '#2e86ab', '#e67e22', '#27ae60', '#8e44ad', '#e0a81c', '#b03a5b', '#2f8f86'];
 const CREAM = '#f6ead2';
@@ -484,9 +485,8 @@ class Quarter extends Building {
 export class Bazaar {
   constructor(scene, materials) {
     // the cloth is seen from below too, and lets some light through
-    const cloth = materials.solid.clone();
+    const cloth = (this.cloth = materials.solid.clone());
     cloth.side = THREE.DoubleSide;
-    cloth.emissive.set('#2a1c10');
     materials = { ...materials, goods: materials.solid, cloth };
     this.quarters = BAZAAR_BLOCKS.map((_, block) => new Quarter(scene, materials, block));
     this.stalls = [];
@@ -499,7 +499,9 @@ export class Bazaar {
   }
 
   // every frame: build one waiting block, so the city itself never waits for the market
-  tick(camera) {
+  tick(camera, night) {
+    this.cloth.emissive.set('#2a1c10').lerp(NIGHT_GLOW, night); // at night the lanterns shine through
+
     this.waiting.shift()?.build(this.stalls);
     for (const q of this.quarters) {
       const near = camera.position.distanceTo(q.group.position) < DETAIL;
