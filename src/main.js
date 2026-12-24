@@ -875,6 +875,12 @@ const setPending = (v) => {
 const toast = (msg, bad) => {
   const t = $('toast');
   t.textContent = msg;
+  // with the keyboard open a phone shows only a part of the page, maybe zoomed in: put the message inside that part
+  const view = window.visualViewport;
+  if (view) {
+    t.style.top = `${view.pageTop + 18}px`;
+    t.style.left = `${view.pageLeft + view.width / 2 - stage.offsetLeft}px`;
+  }
   t.classList.toggle('bad', !!bad);
   t.classList.add('show');
   clearTimeout(toast.t);
@@ -1105,16 +1111,43 @@ let saved = {}; // which save just worked: it gets a ✓ next to its button
 // A new password is typed twice, and can be shown while typing.
 const PASSWORD = `<input id="me-pw" type="password" aria-label="كلمة السر" placeholder="كلمة السر (6 حروف أو أكثر)" autocomplete="new-password" />
       <input id="me-pw2" type="password" aria-label="أكّد كلمة السر" placeholder="أكّد كلمة السر" autocomplete="new-password" />
-      <label class="show-pw"><input id="me-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>`;
+      <label class="show-pw"><input id="me-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>
+      <p class="bad" id="me-error" role="alert" hidden></p>`;
 function wirePassword() {
   $('me-pw-show').onchange = (e) => {
     for (const id of ['me-pw', 'me-pw2']) $(id).type = e.target.checked ? 'text' : 'password';
   };
+  for (const id of ['me-email', 'me-pw', 'me-pw2']) $(id)?.addEventListener('input', () => formError(null));
+}
+// What is wrong stays written above the save button, with the box it is about marked in red.
+function formError(msg, id) {
+  $('me-error').textContent = msg || '';
+  $('me-error').hidden = !msg;
+  for (const k of ['me-email', 'me-pw', 'me-pw2']) $(k)?.classList.toggle('wrong', !!msg && k === id);
+  if (msg) $('me-error').scrollIntoView({ block: 'nearest' });
+}
+// The same check as set_login in the database, but it says what is missing. Returns null when the email can't be right.
+function typedEmail() {
+  // phone keyboards add spaces, invisible direction marks and a full stop at the end
+  const email = $('me-email').value.replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\.+$/, '');
+  $('me-email').value = email;
+  const why = !email
+    ? null
+    : !email.includes('@')
+      ? 'الإيميل ناقصه @'
+      : !/^[^@]+@[^@]+$/.test(email)
+        ? 'الإيميل مش مزبوط'
+        : !/@[^@]+\.[^@.]{2,}$/.test(email)
+          ? 'الإيميل ناقص من آخره، لازم يكون زي ali@gmail.com'
+          : null;
+  if (!why) return email;
+  formError(`${why}. صلّحه، أو امسحه واحفظ كلمة السر لحالها.`, 'me-email');
+  return null;
 }
 function newPassword() {
   const password = $('me-pw').value;
-  if (password.length < 6) toast('كلمة السر لازم تكون 6 حروف أو أكثر', true);
-  else if (password !== $('me-pw2').value) toast('كلمة السر والتأكيد مش زي بعض', true);
+  if (password.length < 6) formError('كلمة السر لازم تكون 6 حروف أو أكثر', 'me-pw');
+  else if (password !== $('me-pw2').value) formError('كلمة السر والتأكيد مش زي بعض', 'me-pw2');
   else return password;
   return null;
 }
@@ -1161,15 +1194,19 @@ function renderFirstLogin(el) {
   wireOutside();
   $('me-city').onclick = goToCity;
   $('me-pw-save').onclick = async () => {
-    const email = $('me-email').value.trim();
-    const password = newPassword();
+    formError(null);
+    const email = typedEmail();
+    const password = email != null && newPassword();
     if (!password) return;
     $('me-pw-save').disabled = true;
+    $('me-pw-save').textContent = 'عم نحفظ…';
     try {
       me = await rpc('set_login', { p_token: token, p_email: email, p_password: password });
     } catch (e) {
       $('me-pw-save').disabled = false;
-      return toast(e.message, true);
+      $('me-pw-save').textContent = 'حفظ';
+      const about = { 'bad email': 'me-email', 'email taken': 'me-email', 'password too short': 'me-pw' }[e.raw];
+      return formError(e.raw === 'not logged in' ? 'هالصفحة طلعت من حسابك لأنك فتحته بمكان ثاني. ارجع افتح الرابط من الرسالة.' : `ما انحفظ: ${e.message}`, about);
     }
     el.innerHTML = `<p class="ok">✓ انحفظت كلمة السر</p>
       ${me.email ? `<p class="ok">✓ انحفظ إيميلك <bdi>${esc(me.email)}</bdi></p>` : ''}
