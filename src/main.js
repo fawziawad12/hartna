@@ -818,10 +818,6 @@ async function useLink() {
   }
 }
 
-// The new login, without typing a name: people message us, so we know the account, and we answer with their link.
-// Hidden until FAWZI approves it: open the site once with ?login=new (or ?login=old to go back).
-if (params.has('login')) store.set('hartna_new_login', params.get('login') === 'new' ? '1' : null);
-const newLogin = store.get('hartna_new_login') === '1';
 const DM_WORD = 'دخول';
 
 async function act(fn, args, okMsg) {
@@ -890,10 +886,10 @@ async function passwordLogin() {
   }
 }
 
-async function askCode(username) {
+async function askCode() {
   try {
-    const r = await rpc('request_code', { p_username: username });
-    setPending({ username, code: r.code, secret: r.secret });
+    const r = await rpc('request_code', { p_username: 'guest' }); // whoever comments it is the one who gets in (claimed_by)
+    setPending({ username: 'guest', code: r.code, secret: r.secret });
     renderAccount();
     pollLogin();
   } catch (e) {
@@ -901,7 +897,8 @@ async function askCode(username) {
   }
 }
 
-function renderNewLogin(el) {
+// Nobody types a name: the account that messages us, or comments, is the one that gets the link.
+function renderLogin(el) {
   el.innerHTML = `<a class="gold dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(DM_WORD)}">📩 ادخل بالإنستغرام</a>
     <p>ابعتلنا كلمة <b>«${DM_WORD}»</b>، ومنرد عليك برابط حسابك بأقرب وقت.</p>
     <p class="muted">ما بدك تكتب اسمك، منعرفك من الرسالة.</p>
@@ -915,8 +912,7 @@ function renderNewLogin(el) {
   // if Instagram opens the chat without the word already written, it can be pasted
   $('acct-dm').onclick = () => void navigator.clipboard?.writeText(DM_WORD).catch(() => {});
   $('acct-login').onclick = passwordLogin;
-  // the account that comments the code is the one that gets in (claimed_by), so no name is needed here either
-  $('acct-go').onclick = () => askCode('guest');
+  $('acct-go').onclick = askCode;
 }
 
 function renderAccount() {
@@ -928,11 +924,17 @@ function renderAccount() {
   if (!me) {
     if (linkKey) {
       el.innerHTML = `<p>أهلاً فيك! حسابك جاهز 🎉</p>
-        <button class="gold" id="acct-link">ادخل لحسابي</button>
-        ${inApp ? '<p class="muted">بتفتح المدينة بمتصفح جهازك، على كامل الشاشة.</p><button class="ghost" id="acct-link-here">ما فتح؟ ادخل من هون</button>' : ''}`;
-      // inside Instagram: carry the unused link over to the phone's own browser, which then logs in by itself
-      $('acct-link').onclick = inApp ? () => openInBrowser(`in=${linkKey}`) : useLink;
-      if (inApp) $('acct-link-here').onclick = useLink;
+        ${inApp ? '<p>وين بتحب تفتح المدينة؟</p>' : ''}
+        <button class="gold" id="acct-link">${inApp ? 'كمّل هون' : 'ادخل لحسابي'}</button>
+        ${inApp ? '<button class="ghost" id="acct-link-out">🌐 افتح بمتصفح جوالي</button><p class="muted" id="acct-link-help" hidden>ما فتح؟ اضغط <b>•••</b> فوق، واختار «فتح في متصفح خارجي».</p>' : ''}`;
+      $('acct-link').onclick = useLink;
+      // carry the unused link over to the phone's own browser, which then logs in by itself. Not every phone lets us out
+      // (nothing reports back), and then Instagram's own menu opens this same page, link included.
+      if (inApp)
+        $('acct-link-out').onclick = () => {
+          openInBrowser(`in=${linkKey}`);
+          setTimeout(() => $('acct-link-help') && ($('acct-link-help').hidden = false), 1500);
+        };
       return;
     }
     if (pendingLogin) {
@@ -948,18 +950,7 @@ function renderAccount() {
       };
       return;
     }
-    if (newLogin) return renderNewLogin(el);
-    el.innerHTML = `<p>اكتب اسمك بالإنستغرام:</p>
-      <input id="acct-user" placeholder="@username" autocomplete="off" dir="ltr" />
-      <button class="gold" id="acct-go">جيب الكود</button>
-      <p class="muted">أول مرة؟ بنعطيك كود، بتعلّقه على بوست، وخلص.</p>
-      <h3>🔑 عندك كلمة سر؟</h3>
-      <p class="muted">اكتب اسمك أو إيميلك فوق، وكلمة السر هون:</p>
-      <input id="acct-pw" type="password" placeholder="كلمة السر" autocomplete="current-password" dir="ltr" />
-      <button class="ghost" id="acct-login">ادخل</button>`;
-    $('acct-login').onclick = passwordLogin;
-    $('acct-go').onclick = () => askCode($('acct-user').value);
-    return;
+    return renderLogin(el);
   }
   const houses = me.assets.filter((a) => a.type === 'home' || a.type === 'house');
   const others = me.assets.filter((a) => !['home', 'house', 'outfit'].includes(a.type));
