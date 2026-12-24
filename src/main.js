@@ -814,6 +814,7 @@ async function useLink() {
     store.set('hartna_token', token);
     setPending(null);
     toast(`أهلاً فيك @${r.username} 🎉`);
+    firstLogin = true;
     await loadMe();
     refreshCity();
   } catch (e) {
@@ -822,15 +823,12 @@ async function useLink() {
   }
 }
 
-// The new login, without typing a name: people message us, so we know the account, and we answer with their link.
-// Hidden until FAWZI approves it: open the site once with ?login=new (or ?login=old to go back).
-if (params.has('login')) store.set('hartna_new_login', params.get('login') === 'new' ? '1' : null);
-const newLogin = store.get('hartna_new_login') === '1';
 const DM_WORD = 'دخول';
 
-async function act(fn, args, okMsg) {
+async function act(fn, args, okMsg, onOk) {
   try {
     me = await rpc(fn, { p_token: token, ...args });
+    onOk?.();
     if (okMsg) toast(okMsg);
     renderAccount();
     renderShopButtons();
@@ -894,10 +892,10 @@ async function passwordLogin() {
   }
 }
 
-async function askCode(username) {
+async function askCode() {
   try {
-    const r = await rpc('request_code', { p_username: username });
-    setPending({ username, code: r.code, secret: r.secret });
+    const r = await rpc('request_code', { p_username: 'guest' }); // whoever comments it is the one who gets in (claimed_by)
+    setPending({ username: 'guest', code: r.code, secret: r.secret });
     renderAccount();
     pollLogin();
   } catch (e) {
@@ -905,7 +903,8 @@ async function askCode(username) {
   }
 }
 
-function renderNewLogin(el) {
+// Nobody types a name: the account that messages us, or comments, is the one that gets the link.
+function renderLogin(el) {
   el.innerHTML = `<a class="gold dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(DM_WORD)}">📩 ادخل بالإنستغرام</a>
     <p>ابعتلنا كلمة <b>«${DM_WORD}»</b>، ومنرد عليك برابط حسابك بأقرب وقت.</p>
     <p class="muted">ما بدك تكتب اسمك، منعرفك من الرسالة.</p>
@@ -919,8 +918,7 @@ function renderNewLogin(el) {
   // if Instagram opens the chat without the word already written, it can be pasted
   $('acct-dm').onclick = () => void navigator.clipboard?.writeText(DM_WORD).catch(() => {});
   $('acct-login').onclick = passwordLogin;
-  // the account that comments the code is the one that gets in (claimed_by), so no name is needed here either
-  $('acct-go').onclick = () => askCode('guest');
+  $('acct-go').onclick = askCode;
 }
 
 function renderAccount() {
@@ -932,11 +930,17 @@ function renderAccount() {
   if (!me) {
     if (linkKey) {
       el.innerHTML = `<p>أهلاً فيك! حسابك جاهز 🎉</p>
-        <button class="gold" id="acct-link">ادخل لحسابي</button>
-        ${inApp ? '<p class="muted">بتفتح المدينة بمتصفح جهازك، على كامل الشاشة.</p><button class="ghost" id="acct-link-here">ما فتح؟ ادخل من هون</button>' : ''}`;
-      // inside Instagram: carry the unused link over to the phone's own browser, which then logs in by itself
-      $('acct-link').onclick = inApp ? () => openInBrowser(`in=${linkKey}`) : useLink;
-      if (inApp) $('acct-link-here').onclick = useLink;
+        ${inApp ? '<p>وين بتحب تفتح المدينة؟</p>' : ''}
+        <button class="gold" id="acct-link">${inApp ? 'كمّل هون' : 'ادخل لحسابي'}</button>
+        ${inApp ? '<button class="ghost" id="acct-link-out">🌐 افتح بمتصفح جوالي</button><p class="muted" id="acct-link-help" hidden>ما فتح؟ اضغط <b>•••</b> فوق، واختار «فتح في متصفح خارجي».</p>' : ''}`;
+      $('acct-link').onclick = useLink;
+      // carry the unused link over to the phone's own browser, which then logs in by itself. Not every phone lets us out
+      // (nothing reports back), and then Instagram's own menu opens this same page, link included.
+      if (inApp)
+        $('acct-link-out').onclick = () => {
+          openInBrowser(`in=${linkKey}`);
+          setTimeout(() => $('acct-link-help') && ($('acct-link-help').hidden = false), 1500);
+        };
       return;
     }
     if (pendingLogin) {
@@ -952,19 +956,9 @@ function renderAccount() {
       };
       return;
     }
-    if (newLogin) return renderNewLogin(el);
-    el.innerHTML = `<p>اكتب اسمك بالإنستغرام:</p>
-      <input id="acct-user" placeholder="@username" autocomplete="off" dir="ltr" />
-      <button class="gold" id="acct-go">جيب الكود</button>
-      <p class="muted">أول مرة؟ بنعطيك كود، بتعلّقه على بوست، وخلص.</p>
-      <h3>🔑 عندك كلمة سر؟</h3>
-      <p class="muted">اكتب اسمك أو إيميلك فوق، وكلمة السر هون:</p>
-      <input id="acct-pw" type="password" placeholder="كلمة السر" autocomplete="current-password" dir="ltr" />
-      <button class="ghost" id="acct-login">ادخل</button>`;
-    $('acct-login').onclick = passwordLogin;
-    $('acct-go').onclick = () => askCode($('acct-user').value);
-    return;
+    return renderLogin(el);
   }
+  if (firstLogin && !me.hasPassword) return renderFirstLogin(el);
   me._at ||= Date.now(); // when the balance was read: it keeps growing on the page
   el.innerHTML = `
     <div class="me-head"><b>@${esc(me.username)}</b><span>ساكن رقم ${me.number}</span></div>
@@ -978,19 +972,20 @@ function renderAccount() {
   updateMyMoney();
   $('me-info').onclick = () => {
     infoOpen = !infoOpen;
+    saved = {};
     renderAccount();
   };
   $('me-clothes').onclick = openClothes;
   if (!infoOpen) return;
-  $('me-save').onclick = () => act('update_profile', { p_name: $('me-name').value, p_age: Number($('me-age').value) || null }, 'انحفظ ✅');
-  $('me-pw-save').onclick = () => act('set_login', { p_email: null, p_password: $('me-pw').value }, 'انحفظت كلمة السر 🔑');
+  $('me-save').onclick = () => act('update_profile', { p_name: $('me-name').value, p_age: Number($('me-age').value) || null }, null, () => (saved = { info: true }));
+  $('me-pw-save').onclick = () => act('set_login', { p_email: null, p_password: $('me-pw').value }, null, () => (saved = { pw: true }));
   $('me-logout').onclick = async () => {
     try {
       await rpc('logout', { p_token: token });
     } catch {}
     token = null;
     me = null;
-    infoOpen = false;
+    infoOpen = firstLogin = false;
     store.set('hartna_token', null);
     renderAccount();
     renderShopButtons();
@@ -999,6 +994,41 @@ function renderAccount() {
 
 // What «معلوماتي» opens: name and age, everything they own, and the password folded away.
 let infoOpen = false;
+let saved = {}; // which save just worked: it gets a ✓ next to its button
+
+// Right after getting in by link or code: a password (and an email if they like), then off to the city.
+let firstLogin = false;
+function goToCity() {
+  firstLogin = false;
+  renderAccount();
+  closePanels();
+  setMode('orbit');
+  controls.autoRotate = true;
+}
+function renderFirstLogin(el) {
+  el.innerHTML = `<p>أهلاً فيك <b><bdi>@${esc(me.username)}</bdi></b> 🎉</p>
+    <p class="muted">حط كلمة سر عشان تدخل من أي جهاز.</p>
+    <label>الإيميل (اختياري) <input id="me-email" type="email" maxlength="254" autocomplete="email" dir="ltr" value="${esc(me.email || '')}" /></label>
+    <label>كلمة السر <input id="me-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="new-password" dir="auto" /></label>
+    <button class="gold" id="me-pw-save">حفظ</button>
+    <button class="ghost" id="me-city">بعدين، خدني عالمدينة</button>`;
+  $('me-city').onclick = goToCity;
+  $('me-pw-save').onclick = async () => {
+    const email = $('me-email').value.trim();
+    $('me-pw-save').disabled = true;
+    try {
+      me = await rpc('set_login', { p_token: token, p_email: email, p_password: $('me-pw').value });
+    } catch (e) {
+      $('me-pw-save').disabled = false;
+      return toast(e.message, true);
+    }
+    el.innerHTML = `<p class="ok">✓ انحفظت كلمة السر</p>
+      ${me.email ? `<p class="ok">✓ انحفظ إيميلك <bdi>${esc(me.email)}</bdi></p>` : ''}
+      <p class="muted">المرة الجاي بتدخل باسمك${me.email ? ' أو إيميلك' : ''} مع كلمة السر.</p>
+      <button class="gold" id="me-city">🏙️ روح عالمدينة وشوفها</button>`;
+    $('me-city').onclick = goToCity;
+  };
+}
 function myInfo() {
   const owned = new Map(); // the same thing twice is one line with a count
   for (const a of me.assets) {
@@ -1009,14 +1039,14 @@ function myInfo() {
   return `<div class="me-info">
     <label>الاسم <input id="me-name" value="${esc(me.name || '')}" maxlength="40" /></label>
     <label>العمر (اختياري، ما بيظهر لحدا غيرك) <input id="me-age" type="number" min="5" max="120" value="${esc(me.age || '')}" /></label>
-    <button class="gold sm" id="me-save">حفظ</button>
+    <button class="gold sm" id="me-save">حفظ</button>${saved.info ? '<span class="ok">✓ انحفظت معلوماتك</span>' : ''}
     <h3>شو بملك</h3>
     <div class="rule"><span>📱 موبايل</span></div>
     ${[...owned].map(([label, n]) => `<div class="rule"><span>${label}</span>${n > 1 ? `<b>×${n}</b>` : ''}</div>`).join('')}
     <div class="rule"><span>ثروتي كلها</span><b>${fmt(wealth)} ${CURRENCY.emoji}</b></div>
-    <details><summary>🔑 ${me.hasPassword ? 'غيّر كلمة السر' : 'حط كلمة سر'}</summary>
+    <details ${saved.pw ? 'open' : ''}><summary>🔑 ${me.hasPassword ? 'غيّر كلمة السر' : 'حط كلمة سر'}</summary>
       <input id="me-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="new-password" dir="auto" />
-      <button class="gold sm" id="me-pw-save">حفظ كلمة السر</button></details>
+      <button class="gold sm" id="me-pw-save">حفظ كلمة السر</button>${saved.pw ? '<span class="ok">✓ انحفظت كلمة السر</span>' : ''}</details>
     <button class="ghost" id="me-logout">تسجيل خروج</button>
   </div>`;
 }
@@ -1043,6 +1073,7 @@ async function pollLogin() {
         store.set('hartna_token', token);
         setPending(null);
         toast('أهلاً فيك بمدينتنا 🎉');
+        firstLogin = true;
         await loadMe();
         refreshCity();
         break;
