@@ -16,7 +16,7 @@ import { INSTAGRAM, PREVIEW } from './config.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
-import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents } from './economy.js';
+import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents, rankByWealth, LEADERS } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -100,6 +100,8 @@ let mode = 'orbit';
 let followed = null;
 const lookNow = new THREE.Vector3(0, 10, 0);
 
+const closePanels = (except) => ['shop', 'acct', 'mall', 'rich'].forEach((id) => id !== except && $(id).classList.remove('show'));
+
 function setMode(m) {
   const wasTour = mode === 'cinema';
   mode = m;
@@ -107,9 +109,7 @@ function setMode(m) {
   document.body.classList.toggle('touring', m === 'cinema');
   if (m === 'cinema') {
     // the tour needs the whole screen: close the panels that were open
-    $('shop').classList.remove('show');
-    $('acct').classList.remove('show');
-    $('mall').classList.remove('show');
+    closePanels();
     showHome(null);
   }
   if (wasTour && m === 'orbit') {
@@ -422,9 +422,7 @@ addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') {
     document.body.classList.remove('clean');
-    $('shop').classList.remove('show');
-    $('acct').classList.remove('show');
-    $('mall').classList.remove('show');
+    closePanels();
   }
   if (k === 'h') toggleUI();
   if (k === 'n') toggleNight();
@@ -466,8 +464,7 @@ addEventListener(
 );
 
 $('btn-shop').onclick = () => {
-  $('mall').classList.remove('show');
-  $('acct').classList.remove('show');
+  closePanels('shop');
   $('shop').classList.toggle('show');
 };
 $('shop-close').onclick = () => $('shop').classList.remove('show');
@@ -596,8 +593,44 @@ async function refreshCity() {
   updateStats(data);
   audio.setPopulation(residents.list.length);
   renderMarket();
+  renderRich();
   refreshCard();
 }
+
+// ---- The richest residents right now (the billboard over the mall shows the week's top 3) -------------------
+const OWNED_ICONS = { home: '🏠', apartment: '🔑', mallshop: '🏬', ...Object.fromEntries(SHOP.map((i) => [i.key, i.emoji])) };
+function renderRich() {
+  const ranked = rankByWealth(cityList, mallState?.apartmentPrice);
+  const html = ranked
+    .slice(0, LEADERS)
+    .map(({ resident: r, wealth }, k) => {
+      const owns = [...new Set(r.assets.map((a) => OWNED_ICONS[a.type]).filter(Boolean))].join(' ');
+      return `<button class="leader${r.username === me?.username ? ' me' : ''}" data-user="${esc(r.username)}"><i>${['🥇', '🥈', '🥉'][k] || k + 1}</i><bdi>@${esc(r.username)}</bdi><small>📱 ${owns}</small><b>${fmt(wealth)} ${CURRENCY.emoji}</b></button>`;
+    })
+    .join('');
+  const mine = me ? ranked.findIndex((x) => x.resident.username === me.username) : -1;
+  const note = mine >= LEADERS ? `<p>إنت رقم <b>${mine + 1}</b> من ${ranked.length}، وناقصك ${fmt(ranked[LEADERS - 1].wealth - ranked[mine].wealth + 1)} ${CURRENCY.emoji} لتدخل اللائحة 💪</p>` : '';
+  const body = (html || '<p>لسا ما في حدا باللائحة.</p>') + note;
+  if (renderRich.shown === body) return; // don't swap the buttons under somebody's finger
+  renderRich.shown = body;
+  $('rich-body').innerHTML = body;
+  $('rich-body').querySelectorAll('[data-user]').forEach((b) => {
+    b.onclick = () => {
+      const w = residents.list.find((x) => x.data.username === b.dataset.user);
+      if (!w) return;
+      closePanels();
+      followed = w;
+      setMode('follow');
+    };
+  });
+}
+function openRich() {
+  renderRich();
+  closePanels('rich');
+  $('rich').classList.add('show');
+}
+$('btn-rich').onclick = () => ($('rich').classList.contains('show') ? closePanels() : openRich());
+$('rich-close').onclick = () => closePanels();
 
 // ---- The mall -----------------------------------------------------------------------------------------------
 let mallState = null; // { apartments: {n: username}, shops: {n: username}, top: [...] }
@@ -634,8 +667,7 @@ function openMall(view = 'mall') {
   $('mall').scrollTop = 0;
   setMode('orbit');
   showHome(null);
-  $('shop').classList.remove('show');
-  $('acct').classList.remove('show');
+  closePanels('mall');
   $('mall').classList.add('show');
   controls.autoRotate = false;
   // on a phone the panel covers the lower half, so aim lower
@@ -683,6 +715,7 @@ function renderMall() {
   const wire = () => {
     $('mall-body').querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => openMall(b.dataset.view)));
     $('mall-body').querySelectorAll('[data-buy-mall]').forEach((b) => (b.onclick = () => (BUY_MSG[b.dataset.buyMall] ? act('buy', { p_type: b.dataset.buyMall, p_ref: null }, BUY_MSG[b.dataset.buyMall]) : act('buy', { p_type: 'mallshop', p_ref: b.dataset.buyMall }, 'مبروك المحل الجديد 🏬'))));
+    if ($('mall-rich')) $('mall-rich').onclick = openRich;
     if ($('mall-login')) $('mall-login').onclick = () => $('btn-acct').click();
   };
   if (complex) {
@@ -712,6 +745,7 @@ function renderMall() {
       .map((n) => (top[n - 1] ? `<div class="rule"><span>${n}. <bdi>@${esc(top[n - 1].username)}</bdi></span><b>${fmt(top[n - 1].wealth)} ${CURRENCY.emoji}</b></div>` : `<div class="rule"><span>${n}. لسا فاضي</span></div>`))
       .join('')}
     <p class="muted">اللوحة بتتجدد كل يوم جمعة الساعة 8 المسا. الثروة = مصاريك + سعر كل شي اشتريته.</p>
+    <button class="ghost" id="mall-rich">🏆 شوف أغنى ${LEADERS} هلّق</button>
     <h3>🔑 الشقق</h3>
     <p>${howTo}</p>
     ${flats(MALL)}
@@ -1000,8 +1034,7 @@ document.addEventListener('click', (e) => {
   }
 });
 $('btn-acct').onclick = () => {
-  $('mall').classList.remove('show');
-  $('shop').classList.remove('show');
+  closePanels('acct');
   $('acct').classList.toggle('show');
 };
 $('acct-close').onclick = () => $('acct').classList.remove('show');
@@ -1057,7 +1090,7 @@ if (isAdmin && online) {
     console.error(e);
   }
   if (params.get('mode')) setMode(params.get('mode'));
-  if (PREVIEW) openMall('bazaar'); // the preview is about the stall market: start there
+  if (PREVIEW) openRich(); // the preview is about the leaderboard: start there
   $('loading').classList.add('done');
   window.hartna = { scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();

@@ -1,3 +1,5 @@
+import { INSTAGRAM } from './config.js';
+
 // The progression ladder (phase 3). Phase 1 only shows it; nothing earns money yet.
 // Money is virtual only and never converts to real money.
 // Every resident starts with ONLY a phone (no house),
@@ -166,3 +168,24 @@ export const OUTFITS = [
   { key: 'gold', ar: 'لبس ذهبي', emoji: '✨', price: 20000, cloth: '#d4a94a', pants: '#3a2e25', robe: true, head: 'keffiyeh', headColor: '#d4a94a' },
 ];
 export const outfitOf = (resident) => OUTFITS.find((o) => o.key === resident.outfit) || OUTFITS[0];
+
+// ---- The leaderboard ---------------------------------------------------------
+// Same rules as hartna_wealth() and hartna_close_week() in supabase/migrations/011_mall.sql:
+// wealth = live money + the price of everything bought (gifts count as 0), the city's own accounts left out.
+export const LEADERS = 10;
+const NOT_RANKED = [INSTAGRAM, 'fawzi_1_1']; // keep in sync with settings.board_exclude
+
+const pricePaid = (a, apartmentPrice) => {
+  if (a.type === 'mallshop') return MALL.shopPrice;
+  if (a.type === 'apartment') return apartmentPrice;
+  if (a.type === 'outfit') return OUTFITS.find((o) => o.key === a.ref)?.price || 0;
+  return SHOP.find((i) => i.key === a.type)?.price || 0;
+};
+
+export function rankByWealth(list, apartmentPrice = 0) {
+  return list
+    .filter((r) => !NOT_RANKED.includes(r.username))
+    .map((resident) => ({ resident, wealth: moneyNow(resident) + resident.assets.reduce((n, a) => n + pricePaid(a, apartmentPrice), 0) }))
+    .filter((x) => x.wealth > 0)
+    .sort((a, b) => b.wealth - a.wealth || a.resident.number - b.resident.number);
+}
