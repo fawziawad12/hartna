@@ -171,13 +171,13 @@ export function apartmentWall(batch, signs, at, side, apartments, { first = 1, s
 
 // A building that stands on a block of its own and is built again when its owners change.
 export class Building {
-  constructor(scene, materials, pos, top) {
+  constructor(scene, materials, pos, top, size = LEN + 2) {
     this.materials = materials;
     this.group = new THREE.Group();
     this.group.position.set(pos.x, 0, pos.z);
     scene.add(this.group);
     // what a tap on the building hits
-    this.hit = new THREE.Mesh(new THREE.BoxGeometry(LEN + 2, top, LEN + 2).translate(0, top / 2, 0), new THREE.MeshBasicMaterial({ visible: false }));
+    this.hit = new THREE.Mesh(new THREE.BoxGeometry(size, top, size).translate(0, top / 2, 0), new THREE.MeshBasicMaterial({ visible: false }));
     this.sig = null;
   }
 
