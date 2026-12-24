@@ -14,7 +14,7 @@ import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW } from './config.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP } from './mall.js';
-import { Complex, COMPLEX_BLOCKS, COMPLEX_TOP } from './complexes.js';
+import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents } from './economy.js';
 
 const params = new URLSearchParams(location.search);
@@ -605,7 +605,7 @@ const MALL_VIEWS = {
   market: { cam: [-7, 6.5, -20], at: [2.5, 2, -11], phone: { cam: [-10, 10, -26], at: [0, -3.5, -11] } },
   entrance: { cam: [5, 7, 41], at: [3, 6, 8], phone: { cam: [0, 9, 42], at: [0, -7, 8] } },
 };
-const COMPLEX_VIEW = { cam: [13, 17, 42], at: [2, COMPLEX_TOP * 0.42, 0], phone: { cam: [11, 18, 56], at: [0, COMPLEX_TOP * 0.1, 0] } };
+const COMPLEX_VIEW = { cam: [13, 17, 42], at: [2, 12.3, 0], phone: { cam: [11, 18, 56], at: [0, 2.9, 0] } };
 let mallView = 'mall'; // which building the panel is about: a view of the mall, or a complex's key
 function openMall(view = 'mall') {
   const complex = complexes.find((c) => c.info.key === view);
