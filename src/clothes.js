@@ -330,9 +330,9 @@ export const PIECES = {
     const net = (u, v, n, m) => (cell(v, m) === 0 || (cell(u, n) % 2) === (cell(v, m) % 2) ? '#17151a' : '#f7f3ea');
     return {
       body: [
-        part(wrap(rows([[0.33, 1.38], [0.31, 1.46], [0.235, 1.57], [0.19, 1.64]], 7), { n: 40 }), (u, v) => net(u, v, 40, 7), { size: [1, 1, 0.9] }),
+        part(wrap(rows([[0.365, 1.37], [0.345, 1.46], [0.26, 1.57], [0.19, 1.64]], 7), { n: 40 }), (u, v) => net(u, v, 40, 7), { size: [1, 1, 0.9] }),
         part(new THREE.TorusGeometry(0.165, 0.05, 10, 32), (u, v) => net(u, v, 32, 10), { at: [0, 1.625, 0.01], turn: [Math.PI / 2 + 0.12, 0, 0] }),
-        part(new THREE.ConeGeometry(0.21, 0.34, 32, 8, true), (u, v) => net(u, 1 - v, 32, 8), { at: [0, 1.31, 0.2], turn: [Math.PI + 0.1, 0, 0], size: [1, 1, 0.42] }),
+        part(new THREE.ConeGeometry(0.21, 0.34, 32, 8, true), (u, v) => net(u, 1 - v, 32, 8), { at: [0, 1.29, 0.235], turn: [Math.PI + 0.1, 0, 0], size: [1, 1, 0.42] }),
       ],
     };
   },
