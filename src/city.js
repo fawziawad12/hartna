@@ -74,8 +74,8 @@ export function createMaterials() {
 // ---- The builder ------------------------------------------------------------
 // owners[k] = { username, color } owns house lot k+1. Lots are counted from the square
 // outwards, so lot 1 is the best spot; lots 1..100 are the free homes, in join order.
-// market = [{ username, color, type: 'stall' | 'shop' }], oldest first: what residents of the mall's
-// apartments bought. Each takes one place in the souq, the nearest to `marketX` first.
+// market = [{ username, color, type: 'stall' | 'shop' }], oldest first: the shops of people who live in
+// an apartment, and the stalls the stall market (bazaar.js) has no place for. Each takes one place in the souq, the nearest to `marketX` first.
 // reserved = blocks [i, j] kept free of houses (the mall); keep them outside lots 1..100.
 export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [], market = [], marketX = 0 } = {}) {
   const mainRng = mulberry32(seed);

@@ -15,6 +15,7 @@ import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW } from './config.js';
 import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
+import { Bazaar, BAZAAR_BLOCKS, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
 import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, OUTFITS, MARKET_RULES, EARN_RULES, EXPENSE_RULES, FOOD_PER_DAY, fmt, moneyNow, incomePerHour, normalizeResidents } from './economy.js';
 
 const params = new URLSearchParams(location.search);
@@ -70,6 +71,8 @@ const graph = buildStreetGraph();
 const minaret = new Minaret(scene, materials);
 let mall = null; // appears when the city data has a mall
 let complexes = []; // the two apartment complexes, together with the mall
+let bazaar = null; // the stall market, together with the mall
+let stalls = []; // what stands in it: { id, username, color }, oldest first
 const residents = new Residents(scene, graph);
 const cinema = new Cinematic(Number(params.get('duration')) || 60);
 
@@ -332,10 +335,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     followed = hit.object.userData.resident;
     setMode('follow');
   } else {
-    const buildings = mall ? [mall, ...complexes] : [];
+    const buildings = mall ? [mall, ...complexes, bazaar] : [];
     const first = ray.intersectObjects(buildings.map((b) => b.hit), false)[0];
     const b = first && buildings.find((x) => x.hit === first.object);
-    if (b) openMall(b.info?.key);
+    if (b) openMall(b === bazaar ? 'bazaar' : b.info?.key);
   }
 });
 controls.addEventListener('start', () => (controls.autoRotate = false));
@@ -510,17 +513,23 @@ let shownFollowers = null;
 
 function buildTheCity(list, hasMall) {
   const owners = [];
-  const market = []; // people living in an apartment have their stall and shop in the souq by the mall
+  const market = []; // people living in an apartment have their shop in the souq by the mall
+  stalls = []; // everybody's stall is in the stall market
   for (const r of list) {
     const houses = r.assets.filter((a) => (a.type === 'home' || a.type === 'house') && a.plotIndex);
     // the house they live in: the free home if they still have it, else the first house they own
     const live = houses.find((a) => a.type === 'home') || houses[0];
     const flat = r.assets.some((a) => a.type === 'apartment');
     const has = (t) => r.assets.some((a) => a.type === t);
-    if (flat) for (const a of r.assets) if (a.type === 'stall' || a.type === 'shop') market.push({ id: a.id, type: a.type, username: r.username, color: colorFor(r.number) });
+    for (const a of r.assets) {
+      const to = a.type === 'stall' && hasMall ? stalls : flat && (a.type === 'stall' || a.type === 'shop') ? market : null;
+      to?.push({ id: a.id, type: a.type, username: r.username, color: colorFor(r.number) });
+    }
     for (const a of houses)
-      owners[a.plotIndex - 1] = { username: r.username, color: colorFor(r.number), ...(a === live ? { floors: has('floor') ? 1 : 0, stall: has('stall') && !flat, shop: has('shop') && !flat } : {}) };
+      owners[a.plotIndex - 1] = { username: r.username, color: colorFor(r.number), ...(a === live ? { floors: has('floor') ? 1 : 0, stall: has('stall') && !flat && !hasMall, shop: has('shop') && !flat } : {}) };
   }
+  stalls.sort((a, b) => a.id - b.id);
+  market.push(...stalls.splice(PLACES.length)); // the stall market is full: the rest stand in the souq
   market.sort((a, b) => a.id - b.id); // by purchase, so nobody's place moves when somebody else buys
   const sig = Array.from(owners, (o, i) => (o ? `${i}:${o.username}:${o.floors | 0}${o.stall ? 's' : ''}${o.shop ? 'd' : ''}` : '')).join(',') + '|' + market.map((m) => m.type + m.username).join(',');
   if (city && sig === ownersSig && hasMall === cityHasMall) return;
@@ -528,7 +537,7 @@ function buildTheCity(list, hasMall) {
   const firstBuild = !city;
   if (city) city.dispose();
   ownersSig = sig;
-  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [], market, marketX: MALL_POS.x });
+  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS, ...BAZAAR_BLOCKS] : [], market, marketX: MALL_POS.x });
   if (firstBuild) {
     // A few real lights around the square for the night.
     city.lights
@@ -596,6 +605,8 @@ function updateMall(data, list) {
   mall.update(mallState, fmt);
   if (!complexes.length) complexes = COMPLEXES.map((c) => new Complex(scene, materials, c));
   for (const c of complexes) c.update(mallState.apartments);
+  bazaar ||= new Bazaar(scene, materials);
+  bazaar.update(stalls);
   renderMall();
 }
 
@@ -606,7 +617,8 @@ const MALL_VIEWS = {
   entrance: { cam: [5, 7, 41], at: [3, 6, 8], phone: { cam: [0, 9, 42], at: [0, -7, 8] } },
 };
 const COMPLEX_VIEW = { cam: [13, 17, 42], at: [2, 12.3, 0], phone: { cam: [11, 18, 56], at: [0, 2.9, 0] } };
-let mallView = 'mall'; // which building the panel is about: a view of the mall, or a complex's key
+const BAZAAR_VIEW = { cam: [27, 23, 33], at: [3, 0, 3], phone: { cam: [27, 38, 46], at: [2, -13, 4] } };
+let mallView = 'mall'; // which place the panel is about: a view of the mall, a complex's key, or 'bazaar'
 function openMall(view = 'mall') {
   const complex = complexes.find((c) => c.info.key === view);
   mallView = view;
@@ -619,9 +631,9 @@ function openMall(view = 'mall') {
   $('mall').classList.add('show');
   controls.autoRotate = false;
   // on a phone the panel covers the lower half, so aim lower
-  const views = complex ? COMPLEX_VIEW : MALL_VIEWS[view];
+  const views = view === 'bazaar' ? BAZAAR_VIEW : complex ? COMPLEX_VIEW : MALL_VIEWS[view];
   const v = camera.aspect < 1 ? views.phone : views;
-  const pos = complex ? complex.pos : MALL_POS;
+  const pos = view === 'bazaar' ? BAZAAR_POS : complex ? complex.pos : MALL_POS;
   controls.target.set(...v.at);
   camera.position.set(...v.cam);
   for (const p of [controls.target, camera.position]) (p.x += pos.x), (p.z += pos.z);
@@ -632,6 +644,8 @@ $('btn-mall').onclick = () => ($('mall').classList.contains('show') ? $('mall').
 new MutationObserver(() => document.body.classList.toggle('at-mall', $('mall').classList.contains('show'))).observe($('mall'), { attributes: true, attributeFilter: ['class'] });
 $('mall-close').onclick = () => $('mall').classList.remove('show');
 
+const BAZAAR = { key: 'bazaar', emoji: '🛒', ar: 'سوق البسطات' };
+const BUY_MSG = { apartment: 'مبروك الشقة الجديدة 🔑', stall: 'مبروك البسطة الجديدة 🛒' };
 function renderMall() {
   if (!mallState) return;
   const { apartments, shops, top, apartmentPrice } = mallState;
@@ -654,22 +668,36 @@ function renderMall() {
     ${taken.length ? `<div class="units">${taken.map((n) => `<span class="on">${n}<bdi>@${esc(apartments[n])}</bdi></span>`).join('')}</div>` : ''}`;
   };
   const complex = COMPLEXES.find((c) => c.key === mallView);
-  const places = `<div class="chips">${[{ key: 'mall', emoji: '🏬', ar: 'المجمع التجاري' }, ...COMPLEXES]
-    .map((c) => `<button class="chip ${c === complex || (c.key === 'mall' && !complex) ? 'on' : ''}" data-view="${c.key}">${c.emoji} ${c.ar.replace('مجمّع ', '')}</button>`)
+  const places = `<div class="chips">${[{ key: 'mall', emoji: '🏬', ar: 'المجمع التجاري' }, ...COMPLEXES, BAZAAR]
+    .map((c) => `<button class="chip ${c.key === (mallView === 'bazaar' ? 'bazaar' : complex?.key || 'mall') ? 'on' : ''}" data-view="${c.key}">${c.emoji} ${c.ar.replace('مجمّع ', '')}</button>`)
     .join('')}</div>`;
   $('mall-title').textContent = complex ? `${complex.emoji} ${complex.ar}` : '🏬 مجمّع مدينتنا';
   const wire = () => {
     $('mall-body').querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => openMall(b.dataset.view)));
-    $('mall-body').querySelectorAll('[data-buy-mall]').forEach((b) => (b.onclick = () => (b.dataset.buyMall === 'apartment' ? act('buy', { p_type: 'apartment', p_ref: null }, 'مبروك الشقة الجديدة 🔑') : act('buy', { p_type: 'mallshop', p_ref: b.dataset.buyMall }, 'مبروك المحل الجديد 🏬'))));
+    $('mall-body').querySelectorAll('[data-buy-mall]').forEach((b) => (b.onclick = () => (BUY_MSG[b.dataset.buyMall] ? act('buy', { p_type: b.dataset.buyMall, p_ref: null }, BUY_MSG[b.dataset.buyMall]) : act('buy', { p_type: 'mallshop', p_ref: b.dataset.buyMall }, 'مبروك المحل الجديد 🏬'))));
     if ($('mall-login')) $('mall-login').onclick = () => $('btn-acct').click();
   };
   if (complex) {
     $('mall-body').innerHTML = `${places}<h3>🔑 الشقق</h3><p>${howTo}</p>${flats(complex)}`;
     return wire();
   }
+  if (mallView === 'bazaar') {
+    const item = SHOP.find((i) => i.key === 'stall');
+    const myStall = me ? stalls.findIndex((s) => s.username === me.username) + 1 : 0;
+    $('mall-title').textContent = `${BAZAAR.emoji} ${BAZAAR.ar}`;
+    $('mall-body').innerHTML = `${places}
+      <h3>${item.emoji} البسطة · ${fmt(item.price)} ${CURRENCY.emoji}</h3>
+      <p>بسطة باسمك بتجيبلك ${fmt(item.incomePerHour)} ${CURRENCY.emoji} بالساعة، وحدة لكل ساكن. اللي بيشتري أول بياخد أقرب مكان لنص السوق.</p>
+      <div class="rule"><span>بسطات مباعة</span><b>${stalls.length} من ${PLACES.length}</b></div>
+      ${myStall ? `<p>بسطتك رقم ${myStall} · ${kindOf(myStall)} ✅</p>` : ''}
+      ${me && !me.assets.some((a) => a.type === 'stall') ? '<button class="gold" data-buy-mall="stall">اشتري بسطة</button>' : ''}
+      ${stalls.length ? `<div class="units">${stalls.map((s, k) => `<span class="on">${k + 1} · ${kindOf(k + 1)}<bdi>@${esc(s.username)}</bdi></span>`).join('')}</div>` : ''}
+      ${online && !me ? '<button class="gold" id="mall-login">👤 سجّل دخول لتشتري</button>' : ''}`;
+    return wire();
+  }
   const canBuy = me && !me.assets.some((a) => a.type === 'mallshop');
   $('mall-body').innerHTML = `${places}
-    <div class="chips"><button class="chip" data-view="board">🏆 اللوحة</button><button class="chip" data-view="market">🛒 السوق</button><button class="chip" data-view="entrance">🌳 المدخل</button></div>
+    <div class="chips"><button class="chip" data-view="board">🏆 اللوحة</button><button class="chip" data-view="market">🏪 الدكاكين</button><button class="chip" data-view="entrance">🌳 المدخل</button></div>
     <h3>🏆 أغنى 3 سكان هالأسبوع</h3>
     ${range(3)
       .map((n) => (top[n - 1] ? `<div class="rule"><span>${n}. <bdi>@${esc(top[n - 1].username)}</bdi></span><b>${fmt(top[n - 1].wealth)} ${CURRENCY.emoji}</b></div>` : `<div class="rule"><span>${n}. لسا فاضي</span></div>`))
@@ -1020,7 +1048,7 @@ if (isAdmin && online) {
     console.error(e);
   }
   if (params.get('mode')) setMode(params.get('mode'));
-  if (PREVIEW) openMall('jasmine'); // the preview is about the new complexes: start there
+  if (PREVIEW) openMall('bazaar'); // the preview is about the stall market: start there
   $('loading').classList.add('done');
   window.hartna = { scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
