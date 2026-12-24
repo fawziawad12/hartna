@@ -18,7 +18,7 @@ import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW } from './config.js';
 import { keepInstalledCopyFresh, inApp, openInBrowser } from './browser.js';
-import { Mall, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
+import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { ltr } from './signs.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
@@ -282,6 +282,9 @@ function showCard(w) {
   const hasHouse = d.assets.some((a) => a.type === 'home' || a.type === 'house');
   const next = SHOP.find((i) => !i.soon && (i.key !== 'floor' || hasHouse) && !d.assets.some((a) => a.type === i.key));
   $('card-next').textContent = next ? `بيقدر يشتري: ${next.emoji} ${next.ar} بـ ${fmt(next.price)} ${CURRENCY.emoji}` : '';
+  const mine = d.username === me?.username;
+  $('card-me').hidden = !mine;
+  $('card').classList.toggle('mine', mine);
   $('card').classList.add('show');
 }
 let cardResident = null;
@@ -316,9 +319,10 @@ function showHome(plot) {
   highlightPlot = plot;
   highlight.visible = !!plot;
   if (!plot) return;
+  beam.visible = ring.visible = !plot.out; // on an apartment they would cover the names on the wall
   highlight.position.set(plot.x, 0, plot.z);
   shell.scale.set(plot.w + 0.4, plot.h + 1.2, plot.d + 0.4);
-  shell.position.y = (plot.h + 1.2) / 2;
+  shell.position.y = (plot.y || 0) + (plot.h + 1.2) / 2;
 }
 function updateHighlight(time) {
   if (!highlightPlot) return;
@@ -327,7 +331,7 @@ function updateHighlight(time) {
   beamMat.opacity = 0.1 + 0.12 * p;
   const r = Math.max(highlightPlot.w, highlightPlot.d) * 0.8 + p * 1.5;
   ring.scale.set(r, 1, r);
-  ring.position.y = 0.3;
+  ring.position.y = 0.3 + (highlightPlot.y || 0);
   arrow.position.y = highlightPlot.top + 3 + p * 1.2;
   arrow.rotation.y = time;
 }
@@ -406,16 +410,53 @@ $('card-home').onclick = () => {
     $('card-home').textContent = '🏠 وين بيته؟';
     return;
   }
-  const who = followed;
+  lightHouse(followed);
+};
+// the camera goes to somebody's house, or to the window of their apartment, with the light on it
+function lightHouse(who) {
+  const h = who.home;
   setMode('orbit');
   showHome(h);
   showCard(who);
-  $('card-home').textContent = '💡 طفّي الضو';
   controls.autoRotate = true;
-  lookNow.set(h.x, h.top - 3, h.z);
+  // on a phone the card covers the lower half, so aim lower
+  lookNow.set(h.x, h.top - (camera.aspect < 1 ? 7 : 3), h.z);
   controls.target.copy(lookNow);
   camera.position.set(h.x + 16, h.top + 12, h.z + 16);
-};
+}
+function lightApartment(who, n) {
+  const complex = complexOf(n);
+  const spot = apartmentSpot(n - (complex?.first || 1), complex ? complexes.find((c) => c.info === complex).pos : MALL_POS);
+  setMode('orbit');
+  showHome(spot);
+  showCard(who);
+  controls.autoRotate = false; // turning around it would go through the building
+  lookNow.set(spot.x, spot.y + (camera.aspect < 1 ? -1.5 : 1), spot.z);
+  controls.target.copy(lookNow);
+  camera.position.set(spot.x + spot.out.x * 15, spot.y + 5, spot.z + spot.out.z * 15);
+}
+const myself = () => residents.list.find((w) => w.data.username === me?.username);
+function showMyPlayer() {
+  const w = myself();
+  if (!w) return;
+  closePanels();
+  followed = w;
+  setMode('follow');
+}
+function showMyHome() {
+  const w = myself();
+  const flat = w?.data.assets.find((a) => a.type === 'apartment');
+  if (!w?.home && !flat) return toast('لسا ما عندك بيت');
+  closePanels();
+  followed = w;
+  if (w.home) lightHouse(w);
+  else lightApartment(w, Number(flat.ref));
+}
+function openAccount() {
+  closePanels('acct');
+  $('acct').classList.add('show');
+}
+$('card-me').onclick = openAccount;
 $('search').addEventListener('change', (e) => {
   const w = residents.find(e.target.value);
   if (w) {
@@ -1100,8 +1141,16 @@ function renderAccount() {
       <button class="gold" id="me-info" aria-expanded="${infoOpen}">📋 معلوماتي</button>
       <button class="gold" id="me-clothes">👕 أواعي</button>
     </div>
-    ${infoOpen ? myInfo() : ''}`;
+    <div class="me-btns">
+      <button class="ghost" id="me-player">🚶 وين لاعبي؟</button>
+      <button class="ghost" id="me-home">🏠 وين بيتي؟</button>
+    </div>
+    ${infoOpen ? myInfo() : ''}
+    ${OUTSIDE}`;
   updateMyMoney();
+  wireOutside();
+  $('me-player').onclick = showMyPlayer;
+  $('me-home').onclick = showMyHome;
   $('me-info').onclick = () => {
     infoOpen = !infoOpen;
     saved = {};
@@ -1110,7 +1159,11 @@ function renderAccount() {
   $('me-clothes').onclick = openClothes;
   if (!infoOpen) return;
   $('me-save').onclick = () => act('update_profile', { p_name: $('me-name').value, p_age: Number($('me-age').value) || null }, null, () => (saved = { info: true }));
-  $('me-pw-save').onclick = () => act('set_login', { p_email: null, p_password: $('me-pw').value }, null, () => (saved = { pw: true }));
+  wirePassword();
+  $('me-pw-save').onclick = () => {
+    const password = newPassword();
+    if (password) act('set_login', { p_email: null, p_password: password }, null, () => (saved = { pw: true }));
+  };
   $('me-logout').onclick = async () => {
     try {
       await rpc('logout', { p_token: token });
@@ -1118,6 +1171,7 @@ function renderAccount() {
     token = null;
     me = null;
     infoOpen = firstLogin = false;
+    outKey = null;
     store.set('hartna_token', null);
     renderAccount();
     renderShopButtons();
@@ -1127,6 +1181,44 @@ function renderAccount() {
 // What «معلوماتي» opens: name and age, everything they own, and the password folded away.
 let infoOpen = false;
 let saved = {}; // which save just worked: it gets a ✓ next to its button
+
+// A new password is typed twice, and can be shown while typing.
+const PASSWORD = `<input id="me-pw" type="password" aria-label="كلمة السر" placeholder="كلمة السر (6 حروف أو أكثر)" autocomplete="new-password" />
+      <input id="me-pw2" type="password" aria-label="أكّد كلمة السر" placeholder="أكّد كلمة السر" autocomplete="new-password" />
+      <label class="show-pw"><input id="me-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>`;
+function wirePassword() {
+  $('me-pw-show').onchange = (e) => {
+    for (const id of ['me-pw', 'me-pw2']) $(id).type = e.target.checked ? 'text' : 'password';
+  };
+}
+function newPassword() {
+  const password = $('me-pw').value;
+  if (password.length < 6) toast('كلمة السر لازم تكون 6 حروف أو أكثر', true);
+  else if (password !== $('me-pw2').value) toast('كلمة السر والتأكيد مش زي بعض', true);
+  else return password;
+  return null;
+}
+
+// Inside Instagram: carry on in the phone's own browser. The login doesn't come along, so the browser gets a one-time key,
+// made as soon as the button shows because an iPhone only lets us out directly inside a tap.
+const OUTSIDE = inApp ? '<button class="ghost wide" id="me-out" disabled>🌐 افتحها بمتصفح جوالي</button><p class="muted" id="me-out-help" hidden>ما فتح؟ اضغط <b>•••</b> فوق، واختار «فتح في متصفح خارجي».</p>' : '';
+const OUT_KEY_MS = 12 * 3600000; // it works for 3 days, unless a newer one was made
+let outKey = null; // { key, at }
+async function wireOutside() {
+  if (!$('me-out')) return;
+  $('me-out').onclick = () => {
+    if (!outKey) return;
+    const { key } = outKey;
+    // Instagram's own menu opens the address of this page, so the key has to be in it too
+    history.replaceState(null, '', `${location.pathname}#in=${key}`);
+    openInBrowser(`in=${key}`);
+    setTimeout(() => $('me-out-help') && ($('me-out-help').hidden = false), 1500);
+  };
+  try {
+    if (!outKey || Date.now() - outKey.at > OUT_KEY_MS) outKey = { key: await rpc('my_login_key', { p_token: token }), at: Date.now() };
+    if ($('me-out')) $('me-out').disabled = false;
+  } catch {}
+}
 
 // Right after getting in by link or code: a password (and an email if they like), then off to the city.
 let firstLogin = false;
@@ -1141,15 +1233,20 @@ function renderFirstLogin(el) {
   el.innerHTML = `<p>أهلاً فيك <b><bdi>@${esc(me.username)}</bdi></b> 🎉</p>
     <p class="muted">حط كلمة سر عشان تدخل من أي جهاز.</p>
     <label>الإيميل (اختياري) <input id="me-email" type="email" maxlength="254" autocomplete="email" dir="ltr" value="${esc(me.email || '')}" /></label>
-    <label>كلمة السر <input id="me-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="new-password" dir="auto" /></label>
+    ${PASSWORD}
     <button class="gold" id="me-pw-save">حفظ</button>
-    <button class="ghost" id="me-city">بعدين، خدني عالمدينة</button>`;
+    <button class="ghost" id="me-city">بعدين، خدني عالمدينة</button>
+    ${OUTSIDE}`;
+  wirePassword();
+  wireOutside();
   $('me-city').onclick = goToCity;
   $('me-pw-save').onclick = async () => {
     const email = $('me-email').value.trim();
+    const password = newPassword();
+    if (!password) return;
     $('me-pw-save').disabled = true;
     try {
-      me = await rpc('set_login', { p_token: token, p_email: email, p_password: $('me-pw').value });
+      me = await rpc('set_login', { p_token: token, p_email: email, p_password: password });
     } catch (e) {
       $('me-pw-save').disabled = false;
       return toast(e.message, true);
@@ -1157,8 +1254,10 @@ function renderFirstLogin(el) {
     el.innerHTML = `<p class="ok">✓ انحفظت كلمة السر</p>
       ${me.email ? `<p class="ok">✓ انحفظ إيميلك <bdi>${esc(me.email)}</bdi></p>` : ''}
       <p class="muted">المرة الجاي بتدخل باسمك${me.email ? ' أو إيميلك' : ''} مع كلمة السر.</p>
-      <button class="gold" id="me-city">🏙️ روح عالمدينة وشوفها</button>`;
+      <button class="gold" id="me-city">🏙️ روح عالمدينة وشوفها</button>
+      ${OUTSIDE}`;
     $('me-city').onclick = goToCity;
+    wireOutside();
   };
 }
 function myInfo() {
@@ -1177,7 +1276,7 @@ function myInfo() {
     ${[...owned].map(([label, n]) => `<div class="rule"><span>${label}</span>${n > 1 ? `<b>×${n}</b>` : ''}</div>`).join('')}
     <div class="rule"><span>ثروتي كلها</span><b>${fmt(wealth)} ${CURRENCY.emoji}</b></div>
     <details ${saved.pw ? 'open' : ''}><summary>🔑 ${me.hasPassword ? 'غيّر كلمة السر' : 'حط كلمة سر'}</summary>
-      <input id="me-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="new-password" dir="auto" />
+      ${PASSWORD}
       <button class="gold sm" id="me-pw-save">حفظ كلمة السر</button>${saved.pw ? '<span class="ok">✓ انحفظت كلمة السر</span>' : ''}</details>
     <button class="ghost" id="me-logout">تسجيل خروج</button>
   </div>`;
