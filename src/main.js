@@ -722,7 +722,12 @@ $('go-home').onclick = () => {
 // shoes off, no running and no music in the mosque; the prayers for going in and out are said once each time
 let inMosque = false;
 function mosqueManners() {
-  for (const w of residents.list) if (w.drive || w.inMosque) residents.setInMosque(w, !!w.drive && mosque.zone(w.pos.x, w.pos.z) === 'hall');
+  for (const w of residents.list) {
+    if (!w.drive && !w.inMosque && !w.nameless) continue;
+    const zone = w.drive ? mosque.zone(w.pos.x, w.pos.z) : null;
+    residents.setInMosque(w, zone === 'hall');
+    w.nameless = !!zone; // no names over people's heads in there
+  }
   const inside = mode === 'walk' && !!residentOf(walkName)?.inMosque;
   walker.calm = inside;
   audio.hush(inside);

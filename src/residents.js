@@ -199,7 +199,7 @@ export class Residents {
         w.label.scale.set(w.label.userData.baseScale.x * k, w.label.userData.baseScale.y * k, 1);
         w.label.position.y = 2.3 + k * 0.25;
       }
-      w.label.visible = this.labelsVisible;
+      w.label.visible = this.labelsVisible && !w.nameless;
     }
   }
 

@@ -248,4 +248,4 @@ export function rankByWealth(list, apartmentPrice = 0) {
 }
 
 // People whose idea was built in the city: their home is decorated and says so. It is a prize, not something to buy.
-export const HONOURS = { karamabughname: 'صاحب فكرة المسجد' };
+export const HONOURS = { karamabughname: 'مؤسس المسجد' };
