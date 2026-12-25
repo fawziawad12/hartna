@@ -81,7 +81,7 @@ The minaret in the square grows with the follower count (`src/minaret.js`): abou
 
 ## The mosque
 
-`src/mosque.js`: مسجد كرم, the idea with the most likes on reel 4, by @karamabughname. Players walk into it. The whole building is turned so that the mihrab wall faces the qibla from Amman (160.7° from north), the minbar stands to the right of the mihrab, and women have a door and a place of their own. Inside: shoes off, hijab for girls, no running and no music, and no names over people's heads. No verses on the walls, no pictures of living beings, nothing for sale.
+`src/mosque.js`: مسجد كرم, the idea with the most likes on reel 4, by @karamabughname. Players walk into it. The whole building is turned so that the mihrab wall faces the qibla from Amman (160.7° from north), the minbar stands to the right of the mihrab, and women have a door and a place of their own. Inside: shoes off, hijab for girls, no running and no music, and no names over people's heads. No verses on the walls, no pictures of living beings, nothing for sale. A marble way (`_way`) leads to it along the souq street, from the square and from the market gate, through an arch and the garden.
 
 The writer's home gets a decoration of its own: `HONOURS` in `src/economy.js`, drawn by `honourHome` in `src/mall.js`.
 

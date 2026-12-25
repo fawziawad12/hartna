@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Batch } from './batch.js';
-import { mat, S, W } from './city.js';
+import { mat, S, SOUQ_Z, W } from './city.js';
 import { G, shade } from './mall.js';
 import { GOLD, fitText, ltr, texture } from './signs.js';
 import { makeLabel } from './labels.js';
@@ -236,7 +236,7 @@ const PAINT = {
 };
 
 // a sign with Arabic letters: gold on deep green, or on wood
-function signMesh(text, w, h, { small = null, bg = '#0f4a45', ink = '#ffe2a0', font = '"Reem Kufi", Cairo, sans-serif' } = {}) {
+function signMesh(text, w, h, { small = null, arrow = null, bg = '#0f4a45', ink = '#ffe2a0', font = '"Reem Kufi", Cairo, sans-serif' } = {}) {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = Math.round((1024 * h) / w);
@@ -253,7 +253,15 @@ function signMesh(text, w, h, { small = null, bg = '#0f4a45', ink = '#ffe2a0', f
   x.textBaseline = 'middle';
   x.direction = 'rtl';
   x.fillStyle = ink;
-  fitText(x, text, c.width / 2, c.height * (small ? 0.42 : 0.54), c.width * 0.82, c.height * (small ? 0.56 : 0.62), font);
+  if (arrow !== null) {
+    x.save();
+    x.translate(c.width * 0.15, c.height / 2);
+    x.rotate(arrow);
+    x.scale(c.height / 100, c.height / 100);
+    x.fill(new Path2D('M0-26 24 0H9V26H-9V0H-24Z'));
+    x.restore();
+  }
+  fitText(x, text, c.width * (arrow === null ? 0.5 : 0.6), c.height * (small ? 0.42 : 0.54), c.width * (arrow === null ? 0.82 : 0.62), c.height * (small ? 0.56 : 0.62), font);
   if (small) fitText(x, small, c.width / 2, c.height * 0.8, c.width * 0.8, c.height * 0.19, 'Cairo, sans-serif');
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture(c), color: new THREE.Color(0.86, 0.86, 0.86) }));
 }
@@ -301,6 +309,7 @@ export class Mosque {
     this._minarets();
     this._add(this.house);
     this._garden();
+    this._way();
     this._add(this.group);
     // the inside is drawn only for somebody who is near
     this.inside = new THREE.Group();
@@ -551,6 +560,53 @@ export class Mosque {
     for (const [x, z] of [[x0 + 3, 84], [x0 + 3, 76], [x0 + 8, 85], [x1 - 3, 48], [x1 - 3, 85], [x0 + 3, 46]]) this._palm(x, z, 7.5);
     for (const [x, z] of [[x0 + 3, 54], [x0 + 3, 62], [x0 + 3, 69], [x1 - 2.4, 78]]) this._cypress(x, z, 5);
     for (const [x, z] of [[axis - 13, 38], [axis + 15, 38]]) this._lamp(x, z);
+  }
+  // ---- The way to it: marble along the souq street, from the square and from the market gate, and an arch ------------
+  _way() {
+    const axis = this.toWorld(0, 0, Z0).x;
+    const paved = (x0, x1, z0, z1) => {
+      const [w, d] = [x1 - x0, z1 - z0];
+      this.add('marble', tiled(floorPlane, w / 3, d / 3), mat((x0 + x1) / 2, 0.075, (z0 + z1) / 2, w, 1, d));
+    };
+    const [z0, z1] = [SOUQ_Z - 1.2, SOUQ_Z + 1.2];
+    const [west, east] = [-3.5 * S - W / 2, 1.2];
+    paved(west, east, z0, z1);
+    paved(-1.2, 1.2, 9.6, z0);
+    paved(axis - 3, axis + 3, z1, 16.2);
+    const edge = (x, z, w, d) => this.box(x, 0.05, z, w, 0.1, d, TEAL);
+    edge((west - 1.35) / 2, z0 - 0.08, -1.35 - west, 0.16);
+    edge((west + axis - 3) / 2, z1 + 0.08, axis - 3 - west, 0.16);
+    edge((axis + 3 + east) / 2, z1 + 0.08, east - axis - 3, 0.16);
+
+    const z = 17.4;
+    const H = 9.6;
+    this.add('stone', wallWith(9.4, H, [[0, 0, 3.1, 3.3]], 1.3), mat(axis, 0, z));
+    for (const f of [-1, 1]) this.add('gold', archFrame(3.1, 3.3, 0.22, 0.14), mat(axis, 0, z + f * 0.68), GOLD);
+    this.box(axis, H, z, 10, 0.4, 1.9, MARBLE);
+    for (const s of [-1, 1]) {
+      this.box(axis + s * 3.95, 0.5, z, 1.75, 1, 1.75, MARBLE);
+      this.add('shell', pointedDome(0.95, 1.9, 20), mat(axis + s * 3.7, H + 0.2, z), TEAL);
+      this.add('lantern', G.box, mat(axis + s * 3.95, 4.2, z - 0.85, 0.4, 0.6, 0.4), '#ffbe5c');
+    }
+    for (const f of [-1, 1]) {
+      const name = signMesh(MOSQUE.name, 5.6, 1.45);
+      name.position.set(axis, 8.55, z + f * 0.7);
+      name.rotation.y = f < 0 ? Math.PI : 0;
+      this.group.add(name);
+    }
+    // signposts: at the square, and at the corner of the garden
+    this._signpost(-10.6, 10.5, 0);
+    this._signpost(LAND.x1 + 0.6, 16.4, -Math.PI / 2);
+  }
+  // read by somebody who comes from the square; arrow = its turn, 0 points ahead
+  _signpost(x, z, arrow) {
+    this.box(x, 0.2, z, 0.6, 0.4, 0.6, MARBLE);
+    this.add('solid', G.cyl, mat(x, 1.8, z, 0.08, 3.4, 0.08), DARKWOOD);
+    this.box(x, 3.3, z, 0.12, 0.95, 2.9, DARKWOOD);
+    const board = signMesh(MOSQUE.name, 2.8, 0.85, { arrow });
+    board.position.set(x + 0.08, 3.3, z);
+    board.rotation.y = Math.PI / 2;
+    this.group.add(board);
   }
   _cypress(x, z, h) {
     this.add('solid', G.cyl, mat(x, 0.5, z, 0.16, 1, 0.16), '#6b4a2f');
