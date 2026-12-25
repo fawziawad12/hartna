@@ -441,6 +441,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
   for (const i of [-3, -2, -1, 1, 2, 3]) {
     const x = i * S - B / 2 + 0.7;
     const stone = pick(rng, STONE);
+    if (open?.(x, SOUQ_Z + W)) continue; // the mosque's garden stays in sight
     batch.add('solid', archG, mat(x, 0, SOUQ_Z, 1, 1, 1, 0, Math.PI / 2, 0), stone);
     box('solid', mat(x, 8.15, SOUQ_Z, 1.7, 0.3, W + 1.6), shade(stone, 0.85));
     for (let k = -3; k <= 3; k++) box('solid', mat(x, 8.6, SOUQ_Z + k * 1.05, 1.4, 0.6, 0.5), shade(stone, 0.92));

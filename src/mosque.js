@@ -7,8 +7,9 @@ import { makeLabel } from './labels.js';
 
 // The mosque (مسجد كرم): the idea that got the most likes under the reel of 2026-12-24. People walk into it.
 //
-// - It faces the qibla of Amman, whose time the city follows. In the city x points east and z south (the market
-//   gate is the western one), so the building is turned away from the streets: its own +z is the qibla.
+// - It stands in the south-western corner of the city, straight with the streets. Only its inside is turned: the
+//   qibla wall, the mihrab, the minbar and the rows of the carpet face the qibla of Amman, whose time the city
+//   follows (x points east and z south). What is left between that wall and the outer one is closed.
 // - Mihrab in the middle of the qibla wall, minbar on its right for somebody who faces it, rows of the carpet
 //   across the qibla, entrance at the back, a place for women with its own door, shoes left at the door.
 // - No verses and no names of God on the walls, since people run around in here, and no pictures of living things.
@@ -19,21 +20,29 @@ const YAW = Math.PI - QIBLA;
 
 export const MOSQUE = { name: 'مسجد كرم', by: 'karamabughname' };
 export const MOSQUE_BLOCKS = [-3, -2].flatMap((i) => [1, 2, 3].map((j) => [i, j])); // the streets between them are closed
-export const MOSQUE_POS = { x: -61.5, z: 64 };
 const LAND = { x0: -3 * S - 10, x1: -2 * S + 10, z0: S / 2 + W / 2 + 0.2, z1: 3 * S + 10 };
+export const MOSQUE_POS = { x: (LAND.x0 + LAND.x1) / 2, z: 64 };
 export const closedStreet = (x, z) => x > LAND.x0 && x < LAND.x1 && z > LAND.z0 && z < LAND.z1;
 
 // ---- Measures, seen from the middle of the building ------------------------------------------------------------
 const HW = 14; // half its width
 const Z0 = -18; // the portal
 const ZH = -5; // the front of the prayer hall
-const Z1 = 18; // the qibla wall
+const Z1 = 23; // the back wall
 const T = 0.8; // thickness of the walls
 const FLOOR = 0.36;
 const ROOF = 10.2;
 const COURT = 6.4; // height of the courtyard's walls
 const DOME = { z: 6.4, r: 6.4, y: 12.9 };
 const PIER = 7; // the four piers under the dome stand this far from its middle
+const INNER = HW - T; // half the width inside
+const PORCH = ZH - 3.6; // the columns of the porch before the hall
+const WALK = 3.3; // width of the covered walks beside the courtyard
+const QZ = 17.4; // the middle of the qibla wall, where the mihrab is
+const qiblaAt = (x) => QZ - x * Math.tan(YAW); // where that wall meets a line along the hall
+const QHW = INNER / Math.cos(YAW); // half its length
+// from the qibla wall's own directions (the wall at z = 0, the worshippers at z < 0) to the building's
+const QIBLA_TURN = mat(0, 0, QZ, 1, 1, 1, 0, YAW);
 
 const STONE = '#f4ead6';
 const MARBLE = '#f7f3ea';
@@ -272,7 +281,6 @@ export class Mosque {
     scene.add(this.group);
     this.house = new THREE.Group();
     this.house.position.set(MOSQUE_POS.x, 0, MOSQUE_POS.z);
-    this.house.rotation.y = YAW;
     this.group.add(this.house);
 
     // glow: how much light it gives back in the shade; the portal looks away from the sun
@@ -298,11 +306,22 @@ export class Mosque {
     this.lamps = [[0, 6.2, DOME.z], [-9.8, 5.5, 1.5], [9.8, 5.5, 1.5], [-9.8, 5.5, 12], [9.8, 5.5, 12], [0, 5.4, 12.6], [0, 5, -7]].map((p) => this.toWorld(...p));
 
     // for the camera of somebody who walks inside, see Ground
-    this.rooms = [{
-      turn: { ...MOSQUE_POS, yaw: YAW },
-      ...{ x0: -HW + T, x1: HW - T, z0: ZH + T, z1: Z1 - T, top: ROOF - 0.8 },
-      doors: [{ x: 0, z: ZH + T / 2, w: 3.8, h: FLOOR + 6 }, { x: 10.4, z: ZH + T / 2, w: 1.9, h: FLOOR + 3.8 }],
-    }];
+    // The hall, the porch in front of it and the covered walks; each door is [x, z, width, height].
+    const room = (x0, x1, z0, z1, top, doors) => ({
+      ...{ x0: MOSQUE_POS.x + x0, x1: MOSQUE_POS.x + x1, z0: MOSQUE_POS.z + z0, z1: MOSQUE_POS.z + z1, top },
+      doors: doors.map(([x, z, w, h]) => ({ x: MOSQUE_POS.x + x, z: MOSQUE_POS.z + z, w, h: FLOOR + h })),
+    });
+    const bay = (INNER * 2) / 5;
+    const toHall = [[0, ZH + T / 2, 3.8, 6], [10.4, ZH + T / 2, 1.9, 3.8]];
+    this.rooms = [
+      room(-INNER, INNER, ZH + T, Z1 - T, ROOF - 0.8, toHall),
+      room(-INNER, INNER, PORCH, ZH, COURT - 0.1, [...toHall, ...[-2, -1, 0, 1, 2].map((k) => [k * bay, PORCH, bay - 0.4, 6])]),
+      ...[-1, 1].map((s) => {
+        const [x, z] = [s * (INNER - WALK), Z0 + WALK + 0.1];
+        const long = (PORCH - z) / 2;
+        return room(Math.min(x, s * INNER), Math.max(x, s * INNER), Z0 + T, PORCH, COURT - 0.6, [[s * (INNER - WALK / 2), PORCH, 4, 6], [x, (Z0 + T + z) / 2, z - Z0 - T, 6], [x, z + long / 2, long - 0.2, 5.4], [x, z + long * 1.5, long - 0.2, 5.4]]);
+      }),
+    ];
     this.batch = new Batch(); // what is seen from far away
     this._shell();
     this._portal();
@@ -316,14 +335,17 @@ export class Mosque {
     this.house.add(this.inside);
     this._courtyard();
     this._hall();
+    this.turn = QIBLA_TURN;
+    this._qiblaWall();
     this._mihrab();
     this._minbar();
+    this.turn = null;
     this._add(this.inside);
 
     this.label = makeLabel(`🕌 ${MOSQUE.name}`, { height: 1.9, size: 60 });
     this.label.position.copy(this.toWorld(0, 29.5, DOME.z));
     this.group.add(this.label);
-    this.hit = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, 21, Z1 - Z0).translate(0, 10.5, 0), new THREE.MeshBasicMaterial({ visible: false }));
+    this.hit = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, 21, Z1 - Z0).translate(0, 10.5, (Z0 + Z1) / 2), new THREE.MeshBasicMaterial({ visible: false }));
     this.house.add(this.hit);
     this.surfaces = ['stone', 'marble', 'tile', 'dome', 'lattice'].map((k) => [this.materials[k], this.materials[k].emissiveIntensity]);
     this.setNight(0);
@@ -335,28 +357,26 @@ export class Mosque {
   }
   add(key, geometry, M, color = '#ffffff') {
     if (key === 'stone' && geometry.type === 'ExtrudeGeometry') geometry = tiled(geometry, 0.25, 0.25); // painted 4 x 4 m
+    if (this.turn) M = M ? this.turn.clone().multiply(M) : this.turn;
     this.batch.add(key, geometry, M, color);
   }
   box(x, y, z, w, h, d, color, key = 'solid', yaw = 0) {
-    this.batch.add(key, G.box, mat(x, y, z, w, h, d, 0, yaw), color);
+    this.add(key, G.box, mat(x, y, z, w, h, d, 0, yaw), color);
   }
 
   toWorld(x, y, z) {
-    const [s, c] = [Math.sin(YAW), Math.cos(YAW)];
-    return new THREE.Vector3(MOSQUE_POS.x + x * c + z * s, y, MOSQUE_POS.z - x * s + z * c);
+    return new THREE.Vector3(MOSQUE_POS.x + x, y, MOSQUE_POS.z + z);
   }
   // which part of the mosque this place in the city is: 'hall', 'court' or null
   zone(x, z) {
-    const [s, c] = [Math.sin(YAW), Math.cos(YAW)];
     const [dx, dz] = [x - MOSQUE_POS.x, z - MOSQUE_POS.z];
-    const [lx, lz] = [dx * c - dz * s, dx * s + dz * c];
-    if (Math.abs(lx) > HW || lz < Z0 || lz > Z1) return null;
-    return lz > ZH - 0.2 ? 'hall' : 'court';
+    if (Math.abs(dx) > HW || dz < Z0 || dz > Z1) return null;
+    return dz > ZH - 0.2 ? 'hall' : 'court';
   }
   // in front of the portal, looking at it
   get door() {
     const p = this.toWorld(0, 0, Z0 - 7);
-    return { x: p.x, z: p.z, yaw: YAW };
+    return { x: p.x, z: p.z, yaw: 0 };
   }
 
   setNight(t) {
@@ -374,8 +394,8 @@ export class Mosque {
 
   // ---- Walls, roofs and domes ---------------------------------------------------------------------------------
   _shell() {
-    const side = [ZH + 2.4, ZH + 7, ZH + 11.5, ZH + 16, ZH + 20.4];
-    this.box(0, FLOOR / 2, 0, HW * 2 + 1.6, FLOOR, Z1 - Z0 + 1.6, shade(STONE, 0.85));
+    const side = [ZH + 2.4, ZH + 7, ZH + 11.5, ZH + 16, ZH + 20.4, ZH + 24.9];
+    this.box(0, FLOOR / 2, (Z0 + Z1) / 2, HW * 2 + 1.6, FLOOR, Z1 - Z0 + 1.6, shade(STONE, 0.85));
     // the hall
     for (const s of [-1, 1]) {
       const len = Z1 - ZH;
@@ -386,17 +406,12 @@ export class Mosque {
         this.box(s * HW, FLOOR + 3, z, 0.4, 0.18, 2.4, MARBLE);
       }
     }
-    const back = [-10.6, -7, 7, 10.6];
-    this.add('stone', wallWith(HW * 2, ROOF - FLOOR, [...back.map((x) => [x, 3.1, 0.85, 5.6]), [0, 0.01, 1.35, 3.1]]), mat(0, FLOOR, Z1 - T / 2));
+    const back = [-10.6, -5.3, 0, 5.3, 10.6];
+    this.add('stone', wallWith(HW * 2, ROOF - FLOOR, back.map((x) => [x, 3.1, 0.85, 5.6])), mat(0, FLOOR, Z1 - T / 2));
     for (const x of back) {
       this.add('glass', pane(0.85, 2.5), mat(x, FLOOR + 3.1, Z1 - T / 2));
-      for (const o of [0, T]) this.add('solid', archFrame(0.85, 2.5, 0.2, 0.12), mat(x, FLOOR + 3.1, Z1 - o), o ? GOLD : MARBLE);
+      this.add('solid', archFrame(0.85, 2.5, 0.2, 0.12), mat(x, FLOOR + 3.1, Z1), MARBLE);
     }
-    // the mihrab stands out at the back
-    this.box(0, 3.4, Z1 + 1.1, 3.6, 6.8, 0.4, STONE);
-    for (const s of [-1, 1]) this.box(s * 1.6, 3.4, Z1 + 0.5, 0.4, 6.8, 1.2, STONE);
-    this.box(0, 6.5, Z1 + 0.5, 3.6, 0.6, 1.2, STONE);
-    this.add('shell', G.dome, mat(0, 6.8, Z1 + 0.5, 1.8, 1.2, 1.2), TEAL);
     // its front towards the courtyard: the big door, a door for women, windows with wooden lattice
     const front = [[0, 0, 1.9, 4.1], [10.4, 0, 0.95, 2.9], [-10.4, 0.9, 0.95, 2.9], [-6, 0.9, 0.95, 2.9], [6, 0.9, 0.95, 2.9]];
     this.add('stone', wallWith(HW * 2, ROOF - FLOOR, front), mat(0, FLOOR, ZH + T / 2));
@@ -428,7 +443,7 @@ export class Mosque {
     for (let k = 0; k < 16; k++) this.add('gold', rib, mat(0, DOME.y + 0.2, DOME.z, 1, 1, 1, 0, (k / 16) * Math.PI * 2), GOLD);
     this._finial(0, DOME.y + 8.3, DOME.z, 1.7);
     // small domes over the four corners of the hall
-    for (const x of [-10.4, 10.4]) for (const z of [-1.4, 14.2]) this._smallDome(x, ROOF, z, 2.2);
+    for (const x of [-10.4, 10.4]) for (const z of [ZH + 3.6, Z1 - 3.6]) this._smallDome(x, ROOF, z, 2.2);
   }
 
   _smallDome(x, y, z, r, color = TEAL) {
@@ -553,14 +568,15 @@ export class Mosque {
     };
     lawn(x0 + 0.6, axis - 10.6, 17.6, 34);
     lawn(axis + 10.6, x1 - 0.6, 17.6, 34);
-    this._palm(x0 + 4, 21, 8);
-    this._palm(x0 + 4.6, 30, 7);
-    for (const [x, z] of [[x1 - 3.5, 20], [x1 - 8, 25], [x1 - 3.5, 30.5]]) this._palm(x, z, 7 + (x % 2));
-    // around the building, where the turned walls leave corners free
-    for (const [x, z] of [[x0 + 3, 84], [x0 + 3, 76], [x0 + 8, 85], [x1 - 3, 48], [x1 - 3, 85], [x0 + 3, 46]]) this._palm(x, z, 7.5);
-    for (const [x, z] of [[x0 + 3, 54], [x0 + 3, 62], [x0 + 3, 69], [x1 - 2.4, 78]]) this._cypress(x, z, 5);
-    for (const [x, z] of [[axis - 13, 38], [axis + 15, 38]]) this._lamp(x, z);
+    // the same on both sides
+    for (const s of [-1, 1]) {
+      const at = (d) => cx + (s * (x1 - x0)) / 2 - s * d;
+      for (const [d, z, h] of [[3.5, 21, 7.6], [8, 25.8, 6.6], [3.5, 30.6, 7.6], [4, 47, 7.5], [4, 85, 7.5]]) this._palm(at(d), z, h);
+      for (let z = 53; z < 82; z += 5.4) this._cypress(at(4), z, 5);
+      this._lamp(cx + s * 14, 38);
+    }
   }
+
   // ---- The way to it: marble along the souq street, from the square and from the market gate, and an arch ------------
   _way() {
     const axis = this.toWorld(0, 0, Z0).x;
@@ -647,17 +663,17 @@ export class Mosque {
     }
   }
   _courtyard() {
-    const inner = HW - T;
+    const inner = INNER;
     this.add('marble', tiled(floorPlane, 9, 4), mat(0, FLOOR + 0.02, (Z0 + ZH) / 2 + 0.2, inner * 2, 1, ZH - Z0 - 0.4));
     // the porch in front of the hall, five bays with a small dome over each
-    const zp = ZH - 3.6;
+    const zp = PORCH;
     this._arcade(-inner, zp, inner, zp, 5, 3.6, COURT + 0.3);
     this.box(0, COURT + 0.15, ZH - 1.75, inner * 2, 0.3, 4.2, STONE);
     for (let k = 0; k < 5; k++) this._smallDome((k - 2) * ((inner * 2) / 5), COURT + 0.1, ZH - 1.9, 1.55, k === 2 ? '#d8ae57' : TEAL);
     // covered walks on both sides
     for (const s of [-1, 1]) {
-      const x = s * (inner - 3.3);
-      this._arcade(x, Z0 + 3.4, x, zp, 2, 3.1, COURT - 0.5);
+      const x = s * (inner - WALK);
+      this._arcade(x, Z0 + WALK + 0.1, x, zp, 2, 3.1, COURT - 0.5);
       this.box(s * (inner - 1.6), COURT - 0.4, (Z0 + zp) / 2 + 0.4, 3.8, 0.25, zp - Z0 - 0.4, STONE);
     }
     // water to wash before praying: a basin under its own little dome
@@ -696,28 +712,34 @@ export class Mosque {
     }
   }
 
+  // a band of tiles along the foot of a wall, with a gold line on it
+  _band(x, z, len, yaw) {
+    this.add('tile', tiled(plane, len / 0.9, 1.8 / 0.9), mat(x, FLOOR + 0.95, z, len, 1.9, 1, 0, yaw));
+    const across = Math.abs(Math.sin(yaw)) > 0.5;
+    this.box(x, FLOOR + 1.94, z, across ? 0.1 : len, 0.1, across ? len : 0.1, GOLD, 'gold');
+  }
+
   // ---- The prayer hall -------------------------------------------------------------------------------------------------
   _hall() {
-    const inner = HW - T;
+    const inner = INNER;
     const [a, b] = [ZH + T, Z1 - T];
-    // carpet: every row 1.2 m, every person 0.7 m
-    const [w, d] = [inner * 2, 16 * 1.2];
-    this.add('carpet', tiled(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).rotateY(Math.PI), Math.round(w / 0.7), 16), mat(0, FLOOR + 0.03, b - d / 2, w, 1, d));
-    this.add('marble', tiled(floorPlane, 13, 1), mat(0, FLOOR + 0.02, (a - T + b - d) / 2, w, 1, b - d - a + T));
+    // carpet: every row 1.2 m, every person 0.7 m, counted from the qibla wall
+    const edge = a + 1.8;
+    const carpet = new THREE.ShapeGeometry(new THREE.Shape([[-inner, edge], [inner, edge], [inner, qiblaAt(inner)], [-inner, qiblaAt(-inner)]].map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2);
+    const [at, back] = [new THREE.Vector3(), QIBLA_TURN.clone().invert()];
+    for (let k = 0; k < carpet.attributes.uv.count; k++) {
+      at.fromBufferAttribute(carpet.attributes.position, k).applyMatrix4(back);
+      carpet.attributes.uv.setXY(k, -at.x / 0.7, at.z / 1.2);
+    }
+    this.add('carpet', carpet, mat(0, FLOOR + 0.03, 0));
+    this.add('marble', tiled(floorPlane, 13, 1), mat(0, FLOOR + 0.02, (ZH + edge) / 2, inner * 2, 1, edge - ZH));
 
-    // a band of tiles around the walls, with a gold line on it
-    const band = (x, z, len, yaw) => {
-      this.add('tile', tiled(plane, len / 0.9, 1.8 / 0.9), mat(x, FLOOR + 0.95, z, len, 1.9, 1, 0, yaw));
-      this.box(x, FLOOR + 1.94, z, yaw ? 0.1 : len, 0.1, yaw ? len : 0.1, GOLD, 'gold');
-    };
     for (const s of [-1, 1]) {
-      band(s * (inner - 0.02), (a + b) / 2, b - a, (-s * Math.PI) / 2);
-      band(s * (inner + 2.6) * 0.5, b - 0.02, inner - 2.6, Math.PI);
+      const end = qiblaAt(s * inner);
+      this._band(s * (inner - 0.02), (a + end) / 2, end - a, (-s * Math.PI) / 2);
+      for (const y of [8.7, 9.5]) this.box(s * (inner - 0.05), y, (a + end) / 2, 0.16, 0.12, end - a, GOLD, 'gold');
     }
-    for (const y of [8.7, 9.5]) for (const s of [-1, 1]) {
-      this.box(s * (inner - 0.05), y, (a + b) / 2, 0.16, 0.12, b - a, GOLD, 'gold');
-      this.box(0, y, s > 0 ? b - 0.05 : a + 0.05, inner * 2, 0.12, 0.16, GOLD, 'gold');
-    }
+    for (const y of [8.7, 9.5]) this.box(0, y, a + 0.05, inner * 2, 0.12, 0.16, GOLD, 'gold');
 
     // four piers and the great arches that carry the dome
     const H = ROOF - 0.4 - FLOOR;
@@ -753,7 +775,8 @@ export class Mosque {
     this.add('dome', G.dome.clone(), mat(0, DOME.y + 0.05, DOME.z, DOME.r, 7, DOME.r));
 
     this._chandelier(0, 5.4, DOME.z, 2.7, DOME.y + 7, 3);
-    for (const x of [-10.2, 10.2]) for (const z of [1.2, 11.6]) this._chandelier(x, 5.6, z, 1.05, ROOF - 0.5, 1);
+    for (const x of [-10.2, 10.2]) for (const z of [1.2, 9.6]) this._chandelier(x, 5.6, z, 1.05, ROOF - 0.5, 1);
+    this._chandelier(-10.2, 5.6, 17.2, 1.05, ROOF - 0.5, 1);
 
     // shelves of books along the walls
     for (const s of [-1, 1])
@@ -803,9 +826,21 @@ export class Mosque {
     }
   }
 
+  // The wall people pray towards. It and all that belongs to it is measured in the qibla's own directions.
+  _qiblaWall() {
+    const windows = [-10.8, -7.2, 7.2, 10.8];
+    this.add('stone', wallWith(QHW * 2, ROOF - 0.4 - FLOOR, [...windows.map((x) => [x, 3.1, 0.85, 5.6]), [0, 0.01, 1.35, 3.1]]), mat(0, FLOOR, T / 2));
+    for (const x of windows) {
+      this.add('glass', pane(0.85, 2.5), mat(x, FLOOR + 3.1, T / 2));
+      this.add('solid', archFrame(0.85, 2.5, 0.2, 0.12), mat(x, FLOOR + 3.1, 0), GOLD);
+    }
+    for (const s of [-1, 1]) this._band((s * (QHW + 2.6)) / 2, -0.02, QHW - 2.6, Math.PI);
+    for (const y of [8.7, 9.5]) this.box(0, y, -0.05, QHW * 2, 0.12, 0.16, GOLD, 'gold');
+  }
+
   // The niche that shows the direction of prayer, in the middle of the qibla wall.
   _mihrab() {
-    const z = Z1 - T;
+    const z = 0;
     const r = 1.35;
     // marble around it, a frame of tiles and gold
     const face = new THREE.Shape().moveTo(-2.6, 0).lineTo(-2.6, 7).lineTo(2.6, 7).lineTo(2.6, 0).lineTo(r, 0).lineTo(r, 3.1);
@@ -833,8 +868,8 @@ export class Mosque {
 
   // The pulpit, on the right of the mihrab for somebody who faces it: here that is -x.
   _minbar() {
-    const x = -4.1;
-    const [foot, head] = [11.6, Z1 - T - 1.35];
+    const x = -3.55;
+    const [foot, head] = [-5.6, -1.35];
     const top = 2.5;
     const n = 9;
     const run = (head - foot) / n;
