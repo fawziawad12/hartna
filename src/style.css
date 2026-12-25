@@ -233,3 +233,25 @@ body.showing #exit-show { display: block; top: auto; bottom: calc(28px + env(saf
 #note .gold { min-height: 44px; }
 #note-close { position: absolute; top: 2px; left: 2px; width: 44px; height: 44px; background: none; border: 0; color: var(--ink); font-size: 16px; cursor: pointer; }
 @media (max-width: 640px) { #note { bottom: 140px; } }
+
+/* the short guide on the first visit: only its card, and the city behind it */
+body.guiding #hud > :not(#guide, #toast), body.guiding .hint { display: none; }
+#guide { position: absolute; bottom: calc(20px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(400px, calc(100% - 24px)); max-height: calc(100% - 40px); overflow-y: auto; padding: 16px 18px; border-radius: 20px; background: rgba(30, 17, 8, .9); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+#guide[hidden] { display: none; }
+#guide h2 { margin: 0 0 4px; font-size: 21px; color: var(--gold); outline: none; }
+#guide p { margin: 4px 0; font-size: 15px; line-height: 1.7; }
+#guide ol { margin: 6px 0; padding: 0; list-style: none; }
+#guide li { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 14px; }
+#guide li i { font-style: normal; font-size: 24px; width: 32px; text-align: center; }
+#guide li b { display: block; font-size: 15px; }
+@media (min-width: 641px) { #guide { left: auto; right: 24px; transform: none; } } /* beside what it is about */
+@media (max-height: 430px) { /* a phone on its side */
+  #guide { bottom: 10px; padding-block: 10px; max-height: calc(100% - 20px); }
+  #guide li { padding: 0; }
+  #guide li b { display: inline; margin-inline-end: 8px; }
+}
+.g-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.g-foot button { min-height: 46px; margin: 0; }
+.g-foot .gold { flex: 1; font-size: 16px; }
+.g-foot .ghost { font-size: 14px; padding-inline: 18px; }
+.g-foot span { flex: none; font-size: 13px; opacity: .75; direction: ltr; }
