@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeLabel } from './labels.js';
 import { mulberry32, hashString, pick } from './rng.js';
-import { buildPerson, skinOf } from './clothes.js';
+import { buildPerson, mosqueLook, skinOf } from './clothes.js';
 import { lookOf, workNow } from './economy.js';
 
 export class Residents {
@@ -46,17 +46,86 @@ export class Residents {
     return w;
   }
 
+  // From now on somebody plays this person: they stand where w.drive says instead of strolling by themselves.
+  hold(w) {
+    if (w.drive) return w.drive;
+    w.drive = { x: w.pos.x, z: w.pos.z, y: 0, yaw: w.body.group.rotation.y, v: 0 };
+    w.pause = 0;
+    this._relabel(w);
+    return w.drive;
+  }
+
+  // The player left: stroll on from here, back to the middle of the nearest street.
+  release(w) {
+    if (!w.drive) return;
+    w.drive = null;
+    this._relabel(w);
+    let best = Infinity;
+    this.graph.forEach((node, a) => {
+      for (const b of node.n) {
+        const [A, Bp] = [node.p, this.graph[b].p];
+        const [dx, dz] = [Bp.x - A.x, Bp.y - A.y];
+        const t = THREE.MathUtils.clamp(((w.pos.x - A.x) * dx + (w.pos.z - A.y) * dz) / (dx * dx + dz * dz), 0, 0.99);
+        const d = Math.hypot(A.x + dx * t - w.pos.x, A.y + dz * t - w.pos.z);
+        if (d < best) (best = d), Object.assign(w, { from: a, to: b, t });
+      }
+    });
+    const { x, z } = w.pos;
+    w.off = { x: 0, z: 0 };
+    this._place(w, 0);
+    w.off = { x: x - w.pos.x, z: z - w.pos.z };
+  }
+
+  // inside the mosque, or outside again: only how they look changes
+  setInMosque(w, inside) {
+    if (!!w.inMosque === inside) return;
+    w.inMosque = inside;
+    const girl = w.data.character === 'girl';
+    const look = lookOf(w.data.outfit);
+    const old = w.body;
+    w.body = buildPerson(w.skin, inside ? mosqueLook(look, girl) : look, { girl, phone: !inside });
+    w.body.group.position.copy(old.group.position);
+    w.body.group.rotation.copy(old.group.rotation);
+    w.body.hit.userData.resident = w;
+    this.hits[this.hits.indexOf(old.hit)] = w.body.hit;
+    this.scene.remove(old.group);
+    this.scene.add(w.body.group);
+    w.body.group.add(w.label);
+  }
+
   // out working and walking, or standing still until the owner opens the city (😴 on the name)
   _setWorking(w, working) {
     w.working = working;
+    this._relabel(w);
+  }
+
+  // a green dot by the name of whoever is really here now
+  _relabel(w) {
     if (w.label) {
       w.body.group.remove(w.label);
       w.label.material.map.dispose();
       w.label.material.dispose();
     }
-    w.label = makeLabel(`${working ? '' : '😴 '}@${w.data.username}`);
+    w.label = makeLabel(`${w.drive ? '🟢 ' : w.working ? '' : '😴 '}@${w.data.username}`, w.drive ? { border: 'rgba(120,235,130,0.95)' } : {});
     w.label.position.y = 2.45;
     w.body.group.add(w.label);
+  }
+
+  _drive(w, dt) {
+    const { x, z, y, yaw } = w.drive;
+    w.pos.set(x, 0, z);
+    const g = w.body.group;
+    g.position.set(x, THREE.MathUtils.lerp(g.position.y, y, Math.min(1, dt * 12)), z);
+    this._turn(w, yaw, dt * 12);
+    w.dir.set(Math.sin(yaw), 0, Math.cos(yaw));
+  }
+
+  _turn(w, yaw, k) {
+    const cur = w.body.group.rotation.y;
+    let d = (yaw - cur) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    w.body.group.rotation.y = cur + d * Math.min(1, k);
   }
 
   _place(w, dt) {
@@ -70,13 +139,18 @@ export class Residents {
     const x = A.x + dx * w.t + -uz * w.side;
     const z = A.y + dz * w.t + ux * w.side;
     w.pos.set(x, 0, z);
+    if (w.off) {
+      // still on the way back from where a player left them
+      const far = Math.hypot(w.off.x, w.off.z);
+      const k = Math.max(0, 1 - (dt * 1.5) / (far || 1));
+      w.off.x *= k;
+      w.off.z *= k;
+      w.pos.x += w.off.x;
+      w.pos.z += w.off.z;
+      if (!k) w.off = null;
+    }
     w.body.group.position.copy(w.pos);
-    const yaw = Math.atan2(ux, uz);
-    const cur = w.body.group.rotation.y;
-    let d = yaw - cur;
-    while (d > Math.PI) d -= Math.PI * 2;
-    while (d < -Math.PI) d += Math.PI * 2;
-    w.body.group.rotation.y = cur + d * Math.min(1, dt * 6 || 1);
+    this._turn(w, Math.atan2(ux, uz), dt * 6 || 1);
     w.dir.set(ux, 0, uz);
     w.len = len;
   }
@@ -87,8 +161,9 @@ export class Residents {
       const b = w.body;
       const working = !!workNow(w.data, now);
       if (working !== w.working) this._setWorking(w, working);
-      if (!working) {
+      if (w.drive || !working || w.off) {
         w.look = Math.max(0, w.look - dt * 3);
+        w.phase += dt * (w.drive ? w.drive.v * 2.6 : w.off ? 5 : 0);
       } else if (w.pause > 0) {
         w.pause -= dt;
         w.look = Math.min(1, w.look + dt * 3);
@@ -107,15 +182,16 @@ export class Residents {
         }
         w.phase += dt * w.speed * 5.2;
       }
-      this._place(w, dt);
-      const walk = !working || w.pause > 0 ? 0 : 1;
+      if (w.drive) this._drive(w, dt);
+      else this._place(w, dt);
+      const walk = w.drive ? Math.min(1.3, w.drive.v / 3) : w.off ? 0.6 : !working || w.pause > 0 ? 0 : 1;
       const s = Math.sin(w.phase) * 0.55 * walk;
       b.legL.rotation.x = s * b.stride;
       b.legR.rotation.x = -s * b.stride;
       b.armL.rotation.x = -s * 0.8;
       // right arm holds the phone; lifts it up to look at it when paused
-      b.armR.rotation.x = THREE.MathUtils.lerp(-0.35 + s * 0.2, -1.25, w.look);
-      b.group.position.y = Math.abs(Math.cos(w.phase)) * 0.04 * walk;
+      b.armR.rotation.x = w.inMosque ? s * 0.8 : THREE.MathUtils.lerp(-0.35 + s * 0.2, -1.25, w.look);
+      if (!w.drive) b.group.position.y = Math.abs(Math.cos(w.phase)) * 0.04 * walk;
       // keep name tags readable from afar
       if (camera) {
         const dist = camera.position.distanceTo(w.pos);
@@ -123,7 +199,7 @@ export class Residents {
         w.label.scale.set(w.label.userData.baseScale.x * k, w.label.userData.baseScale.y * k, 1);
         w.label.position.y = 2.3 + k * 0.25;
       }
-      w.label.visible = this.labelsVisible;
+      w.label.visible = this.labelsVisible && !w.nameless;
     }
   }
 
@@ -136,11 +212,13 @@ export class Residents {
 
   // rebuild one person (new outfit) keeping where they are walking
   replace(w, data) {
-    const keep = { from: w.from, to: w.to, t: w.t, side: w.side };
+    const { from, to, t, side, off, drive } = w;
+    const keep = { from, to, t, side, off, drive };
     this.remove(w);
     const n = this.add(data);
     Object.assign(n, keep);
     n.home = w.home;
+    if (drive) this._relabel(n);
     return n;
   }
 

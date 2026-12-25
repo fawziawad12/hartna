@@ -41,6 +41,7 @@
       <button data-mode="orbit" class="active" title="O">🌀<span>دوران</span></button>
       <button data-mode="cinema" title="C">🎬<span>جولة</span></button>
       <button data-mode="follow" title="F">🚶<span>لحّق ساكن</span></button>
+      <button id="btn-walk">🎮<span>امشي</span></button>
       <button id="btn-acct">👤<span>حسابي</span></button>
       <button id="btn-shop">🛍️<span>المتجر</span></button>
       <button id="btn-rich">🏆<span>الأغنى</span></button>
@@ -101,6 +102,12 @@
     </aside>
     <section id="guide" role="dialog" aria-labelledby="guide-title" hidden></section>
     <div id="toast"></div>
+  </div>
+  <div id="walk-ui">
+    <button id="walk-exit">↩️ رجوع للمدينة</button>
+    <div id="walk-live"></div>
+    <div id="walk-go"><button id="go-mosque">🕌 المسجد</button><button id="go-home">🏠 بيتي</button></div>
+    <div id="stick" aria-label="عصا المشي"><i></i></div>
   </div>
   <section id="wardrobe" aria-label="غرفة القياس" hidden></section>
   <button id="exit-clean" class="back-btn" title="Esc">↩️ رجوع</button>

@@ -246,3 +246,6 @@ export function rankByWealth(list, apartmentPrice = 0) {
     .filter((x) => x.wealth > 0)
     .sort((a, b) => b.wealth - a.wealth || a.resident.number - b.resident.number);
 }
+
+// People whose idea was built in the city: their home is decorated and says so. It is a prize, not something to buy.
+export const HONOURS = { karamabughname: 'مؤسس المسجد' };

@@ -42,6 +42,7 @@ All game rules live in two places that must agree: `src/economy.js` (what the si
 | Key | Button | |
 |---|---|---|
 | O | 🌀 دوران | Orbit (drag / zoom), slow auto-rotate |
+| arrows / WASD, Shift | 🎮 امشي | Walk with your own character (signed in; a thumb stick on phones). Players walking at the same time see each other: `src/live.js` + `031_walk_together.sql` |
 | C | 🎬 جولة | Cinematic fly-through, loops (for reels) |
 | F | 🚶 لحّق ساكن | Follow a resident (or click anyone in the street) |
 | N | 🌙 ليل/نهار | Day ↔ night |
@@ -78,9 +79,15 @@ The city is generated from a fixed seed, so plot ids (`stall-1` … `stall-78`, 
 
 The minaret in the square grows with the follower count (`src/minaret.js`): about 26 m at the start, 45 m at 1k, 75 m at 10k and 110 m at 1M followers.
 
+## The mosque
+
+`src/mosque.js`: مسجد كرم, the idea with the most likes on reel 4, by @karamabughname. Players walk into it. It stands in the south-western corner, straight with the streets; only the inside is turned: the mihrab wall and the rows of the carpet face the qibla from Amman (160.7° from north), the minbar stands to the right of the mihrab, and women have a door and a place of their own. Inside: shoes off, hijab for girls, no running and no music, and no names over people's heads. No verses on the walls, no pictures of living beings, nothing for sale. A marble way (`_way`) leads to it along the souq street, from the square and from the market gate, through an arch and the garden.
+
+The writer's home gets a decoration of its own: `HONOURS` in `src/economy.js`, drawn by `honourHome` in `src/mall.js`.
+
 ## Files
 
-- `src/city.js`: alleys, houses, domes, mashrabiyas, lanterns, souq stalls, arches, khan, walls, oasis
+- `src/city.js`: alleys, houses, domes, mashrabiyas, lanterns, shops, arches, khan, walls, oasis
 - `src/residents.js`: walking residents with name tags
 - `src/minaret.js`: the landmark that grows
 - `src/cinematic.js`: the reel camera path
