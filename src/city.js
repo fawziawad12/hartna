@@ -78,7 +78,7 @@ export function createMaterials() {
 // an apartment, and the stalls the stall market (bazaar.js) has no place for. Each takes one place in the souq, the nearest to `marketX` first.
 // flat = { x0, x1, z0, z1 }: ground outside the walls kept free of dunes and palms (the stall market).
 // reserved = blocks [i, j] kept free of houses (the mall); keep them outside lots 1..100.
-// open(x, z) = true where no stall of the souq may stand (in front of the mosque).
+// open(x, z) = true where no shop of the souq may stand (in front of the mosque).
 export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [], market = [], marketX = 0, flat = null, open = null } = {}) {
   const mainRng = mulberry32(seed);
   const added = [];
@@ -371,6 +371,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
     const wood = pick(rng, WOOD);
     const spice = Array.from({ length: 4 }, () => pick(rng, SPICE));
     const id = `stall-${++stallId}`;
+    if (!owner) return; // stalls belong in the market outside the gate; only what people living in the mall bought stands here
     plots.push({ id, type: 'stall', x: wx, z: wz, top: 3.3, ownerId: owner ? owner.username : null });
     if (owner) signs.add(`${owner.type === 'shop' ? 'دكان' : 'بسطة'} ${ltr('@' + owner.username)}`, inF(F, 0, 3.05, owner.type === 'shop' ? 1.98 : 1.85), 2.88, 0.72, '#7a2e12', '#ffe9bd');
     if (owner?.type === 'shop') return void shopAnnex(F, 0, owner.color, spice);
@@ -421,7 +422,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
   for (const l of sorted.slice(buildings)) emptyLot(l);
   for (const c of courtyards) if (built.has(`${c.bx},${c.bz}`)) courtyard(c.bx, c.bz, c.rc);
 
-  // Souq stalls on both sides of the main street
+  // Places along the main street for the shops of people who live in an apartment; the others stay empty
   const places = [];
   for (let i = -N; i <= N; i++) {
     for (let k = 0; k < 6; k++) {

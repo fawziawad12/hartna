@@ -87,7 +87,7 @@ The writer's home gets a decoration of its own: `HONOURS` in `src/economy.js`, d
 
 ## Files
 
-- `src/city.js`: alleys, houses, domes, mashrabiyas, lanterns, souq stalls, arches, khan, walls, oasis
+- `src/city.js`: alleys, houses, domes, mashrabiyas, lanterns, shops, arches, khan, walls, oasis
 - `src/residents.js`: walking residents with name tags
 - `src/minaret.js`: the landmark that grows
 - `src/cinematic.js`: the reel camera path
