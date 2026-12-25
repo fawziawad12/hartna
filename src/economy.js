@@ -76,14 +76,16 @@ export function ownedPlots(residents) {
 }
 
 // ---- Earning ---------------------------------------------------------------
-// A character earns only while it is out working (same rules as supabase/migrations/026_work_hours.sql):
+// A character earns only while it is out working (same rules as supabase/migrations/026_work_hours.sql and 032_shifts_around_the_clock.sql):
 // a daily shift for everybody, and overtime that starts whenever its owner opens the city.
 // Money is computed from the times, so it grows even when nobody has the page open.
 export const BASE_INCOME_PER_HOUR = 4; // the phone
 // The home you live in does NOT earn rent. Only extra houses you buy rent themselves out.
 export const EXTRA_HOUSE_RENT_PER_HOUR = 6;
 export const SHIFT_HOURS = 8;
-const SHIFT_START = 5; // 8:00 in Jordan, as an hour of the UTC day (Jordan is UTC+3 all year)
+// The hour of the UTC day when somebody's shift starts. Spread evenly by resident number, so that a third
+// of the city is on its shift at any hour. Same as hartna_shift_start().
+const shiftStart = (resident) => (resident.number * 7) % 24;
 export const OVERTIME_HOURS = 4;
 // Daily living costs: everyone eats. Food is paid out of the shift, so nobody's money goes down while they are away.
 export const FOOD_PER_DAY = 16;
@@ -92,23 +94,24 @@ export const EXPENSE_RULES = [
 ];
 
 const HOUR = 3600000;
-const sinceShift = (t) => t / HOUR - SHIFT_START;
-const hourOfDay = (t) => sinceShift(t) - Math.floor(sinceShift(t) / 24) * 24; // 0 = the shift starts
-const shiftHours = (t) => Math.floor(sinceShift(t) / 24) * SHIFT_HOURS + Math.min(hourOfDay(t), SHIFT_HOURS);
+const sinceShift = (r, t) => t / HOUR - shiftStart(r);
+const hourOfDay = (r, t) => sinceShift(r, t) - Math.floor(sinceShift(r, t) / 24) * 24; // 0 = the shift starts
+const shiftHours = (r, t) => Math.floor(sinceShift(r, t) / 24) * SHIFT_HOURS + Math.min(hourOfDay(r, t), SHIFT_HOURS);
+export const nextShift = (resident, now = Date.now()) => now + (24 - hourOfDay(resident, now)) * HOUR;
 
 // Is this character out working right now, and until when? { until, shift } or null while it stands still.
 export function workNow(resident, now = Date.now()) {
   const overtime = resident.workUntil ? Date.parse(resident.workUntil) : 0;
-  const h = hourOfDay(now);
+  const h = hourOfDay(resident, now);
   if (h < SHIFT_HOURS) return { shift: true, until: Math.max(overtime, now + (SHIFT_HOURS - h) * HOUR) };
   return overtime > now ? { shift: false, until: overtime } : null;
 }
 
 // what somebody earned between two moments, food already taken out
 function earned(resident, from, to) {
-  const shift = shiftHours(to) - shiftHours(from);
+  const shift = shiftHours(resident, to) - shiftHours(resident, from);
   const end = Math.max(from, Math.min(to, resident.workUntil ? Date.parse(resident.workUntil) : from));
-  const overtime = (end - from) / HOUR - (shiftHours(end) - shiftHours(from));
+  const overtime = (end - from) / HOUR - (shiftHours(resident, end) - shiftHours(resident, from));
   return incomePerHour(resident) * (shift + overtime) - (FOOD_PER_DAY / SHIFT_HOURS) * shift;
 }
 

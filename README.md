@@ -20,7 +20,7 @@ Day and night follow the real time in Jordan (Asia/Amman).
 
 ## Money and shop
 
-Money is virtual and is earned only while a character works: a daily shift of 8 hours for everybody (8:00 to 16:00 in Jordan), and 4 more hours from every visit of its owner. An hour of work pays 4 🪙 plus the income of anything they own; food, 16 a day, comes out of the shift (`src/economy.js`, `supabase/migrations/026_work_hours.sql`). Buying works once the Supabase backend is connected (below); without it the shop only shows prices.
+Money is virtual and is earned only while a character works: a daily shift of 8 hours for everybody (it starts at another hour for each resident, so the city always moves), and 4 more hours from every visit of its owner. An hour of work pays 4 🪙 plus the income of anything they own; food, 16 a day, comes out of the shift (`src/economy.js`, `supabase/migrations/026_work_hours.sql` and `032_shifts_around_the_clock.sql`). Buying works once the Supabase backend is connected (below); without it the shop only shows prices.
 
 ## Backend (Supabase, free)
 
