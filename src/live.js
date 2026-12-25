@@ -2,7 +2,7 @@ import { online, rpc } from './api.js';
 import { PREVIEW } from './config.js';
 
 // Players walking right now. Everybody's page tells the server where its own player stands and gets the
-// others' last steps back in the same call (supabase/migrations/025_walk_together.sql). The server knows
+// others' last steps back in the same call (supabase/migrations/031_walk_together.sql). The server knows
 // who is calling from their login, so nobody can move somebody else, and it also says how long to wait
 // before the next call: short with somebody near, long when alone. Without the server the city works as before.
 const RETRY = 20000; // ask this rarely when nobody is known to walk or the server does not answer

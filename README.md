@@ -20,7 +20,7 @@ Day and night follow the real time in Jordan (Asia/Amman).
 
 ## Money and shop
 
-Money is virtual and computed from each resident's `joinedAt`: everyone earns 6 🪙 per hour, plus the hourly income of anything they own (`src/economy.js`, `SHOP`). Buying works once the Supabase backend is connected (below); without it the shop only shows prices.
+Money is virtual and is earned only while a character works: a daily shift of 8 hours for everybody (8:00 to 16:00 in Jordan), and 4 more hours from every visit of its owner. An hour of work pays 4 🪙 plus the income of anything they own; food, 16 a day, comes out of the shift (`src/economy.js`, `supabase/migrations/026_work_hours.sql`). Buying works once the Supabase backend is connected (below); without it the shop only shows prices.
 
 ## Backend (Supabase, free)
 
@@ -42,7 +42,7 @@ All game rules live in two places that must agree: `src/economy.js` (what the si
 | Key | Button | |
 |---|---|---|
 | O | 🌀 دوران | Orbit (drag / zoom), slow auto-rotate |
-| arrows / WASD, Shift | 🎮 امشي | Walk with your own character (signed in; a thumb stick on phones). Players walking at the same time see each other: `src/live.js` + `025_walk_together.sql` |
+| arrows / WASD, Shift | 🎮 امشي | Walk with your own character (signed in; a thumb stick on phones). Players walking at the same time see each other: `src/live.js` + `031_walk_together.sql` |
 | C | 🎬 جولة | Cinematic fly-through, loops (for reels) |
 | F | 🚶 لحّق ساكن | Follow a resident (or click anyone in the street) |
 | N | 🌙 ليل/نهار | Day ↔ night |

@@ -109,10 +109,10 @@ export class Wardrobe {
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 30);
   }
 
-  open({ skin, look, username }) {
+  open({ skin, look, username, girl = false }) {
     if (!this.renderer) this._setup();
-    if (this.skin !== skin) this.pictures.clear();
-    Object.assign(this, { skin, look, isOpen: true, yaw: -0.35, goal: -0.35, idle: 0, time: 0 });
+    if (this.skin !== skin || this.girl !== girl) this.pictures.clear();
+    Object.assign(this, { skin, girl, look, isOpen: true, yaw: -0.35, goal: -0.35, idle: 0, time: 0 });
     this.el.hidden = false;
     this.el.querySelector('.w-who bdi').textContent = username ? '@' + username : '';
     this.el.querySelector('[data-do=show]').hidden = !username;
@@ -136,7 +136,7 @@ export class Wardrobe {
 
   dress(piece) {
     this._undress();
-    this.person = buildPerson(this.skin, this.look, { keep: false, phone: false });
+    this.person = buildPerson(this.skin, this.look, { girl: this.girl, keep: false, phone: false });
     this.scene.add(this.person.group);
     // what hangs on the back is seen from the back
     if (piece) {
@@ -151,7 +151,7 @@ export class Wardrobe {
   // small pictures of the clothes, taken one by one on this same person when first needed
   _picture(c) {
     const [y, far, turn] = SPECIAL[c.key] || VIEW[c.on];
-    const p = buildPerson(this.skin, [c.key], { keep: false, phone: false });
+    const p = buildPerson(this.skin, [c.key], { girl: this.girl, keep: false, phone: false });
     if (this.person) this.person.group.visible = false;
     this.step.visible = false;
     p.group.rotation.y = turn;

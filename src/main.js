@@ -8,6 +8,7 @@ import { buildCity, buildStreetGraph, createMaterials, R, SOUQ_Z } from './city.
 import { Minaret } from './minaret.js';
 import { Residents } from './residents.js';
 import { Wardrobe } from './wardrobe.js';
+import { Guide, GUIDED } from './guide.js';
 import { createSky } from './sky.js';
 import { Cinematic } from './cinematic.js';
 import { makeLabel } from './labels.js';
@@ -22,7 +23,7 @@ import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOAR
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { ltr } from './signs.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
-import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, EARN_RULES, EXPENSE_RULES, fmt, moneyNow, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
+import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -233,6 +234,7 @@ function placeOwnerLabels() {
     const tag = (text, p, opts) => {
       const l = makeLabel(text, { height: 0.42, size: 40, ...opts });
       l.position.set(p.x, p.y, p.z);
+      l.userData.owner = plot.owner;
       l.visible = residents.labelsVisible;
       scene.add(l);
       ownerLabels.push(l);
@@ -294,7 +296,7 @@ const refreshCard = () => {
 function updateCardMoney() {
   if (!cardResident) return;
   $('card-money').textContent = `${CURRENCY.emoji} ${fmt(moneyNow(cardResident))} ${CURRENCY.ar}`;
-  $('card-rate').textContent = `بيكسب ${fmt(incomePerHour(cardResident))} ${CURRENCY.emoji} كل ساعة (بعد الأكل)`;
+  $('card-rate').textContent = workNow(cardResident) ? `🚶 عم يشتغل، ${fmt(incomePerHour(cardResident))} ${CURRENCY.emoji} بالساعة` : '😴 واقف، بيرجع يشتغل لما صاحبه يفوت المدينة';
 }
 setInterval(updateCardMoney, 1000);
 function hideCard() {
@@ -319,6 +321,7 @@ function showHome(plot) {
   highlightPlot = plot;
   highlight.visible = !!plot;
   if (!plot) return;
+  shell.visible = true;
   beam.visible = ring.visible = !plot.out; // on an apartment they would cover the names on the wall
   highlight.position.set(plot.x, 0, plot.z);
   shell.scale.set(plot.w + 0.4, plot.h + 1.2, plot.d + 0.4);
@@ -341,6 +344,7 @@ const ray = new THREE.Raycaster();
 let down = null;
 renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
 renderer.domElement.addEventListener('pointerup', (e) => {
+  if (guide.isOpen) return; // its cards move the camera
   if (mode === 'walk' || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   const rect = renderer.domElement.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
@@ -470,6 +474,7 @@ $('search').addEventListener('change', (e) => {
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   if (wardrobe.isOpen) return e.key === 'Escape' ? $('wardrobe').querySelector('.w-close').click() : undefined;
+  if (guide.isOpen) return e.key === 'Escape' ? guide.close() : undefined;
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') {
     const recording = document.body.classList.contains('clean');
@@ -491,7 +496,7 @@ addEventListener('keydown', (e) => {
 
 // ---- Shop -----------------------------------------------------------------------------------------
 $('shop-items').innerHTML = SHOP.map(
-  (i) => `<div class="item${i.soon ? ' soon-item' : ''}"><div class="ic">${i.emoji}</div><div class="tx"><b>${i.ar}</b><span>${i.desc}${i.once ? ' · مرة وحدة' : ''}</span>${i.incomePerHour && !i.soon ? `<em>+${fmt(i.incomePerHour)} ${CURRENCY.emoji} بالساعة</em>` : ''}</div><div class="pr">${i.soon ? 'قريباً' : `${fmt(i.price)} ${CURRENCY.emoji}`}</div>${i.soon ? '' : `<button class="gold sm" data-buy="${i.key}" hidden>اشتري</button>`}</div>`,
+  (i) => `<div class="item${i.soon ? ' soon-item' : ''}"><div class="ic">${i.emoji}</div><div class="tx"><b>${i.ar}</b><span>${i.desc}${i.once ? ' · مرة وحدة' : ''}</span>${i.incomePerHour && !i.soon ? `<em>+${fmt(i.incomePerHour)} ${CURRENCY.emoji} بكل ساعة شغل</em>` : ''}</div><div class="pr">${i.soon ? 'قريباً' : `${fmt(i.price)} ${CURRENCY.emoji}`}</div>${i.soon ? '' : `<button class="gold sm" data-buy="${i.key}" hidden>اشتري</button>`}</div>`,
 ).join('');
 $('shop-earn').innerHTML = EARN_RULES.map((r) => `<div class="rule"><span>${r.emoji} ${r.ar}${r.note ? `<small> (${r.note})</small>` : ''}</span><b>+${fmt(r.amount)} ${CURRENCY.emoji}${r.perHour ? ' بالساعة' : ''}</b>${r.live ? '' : '<i>قريباً</i>'}</div>`).join('');
 $('shop-spend').innerHTML = EXPENSE_RULES.map((r) => `<div class="rule spend"><span>${r.emoji} ${r.ar}<small> (${r.note})</small></span><b>−${fmt(r.amount)} ${CURRENCY.emoji} باليوم</b></div>`).join('');
@@ -527,7 +532,7 @@ let showAngle = 0; // the camera goes slowly around them
 const inCity = (username) => residents.list.find((x) => x.data.username === username);
 const PLAYER = PREVIEW ? 'fawzi_fmd' : null; // the preview has no login
 const wardrobe = new Wardrobe($('wardrobe'), {
-  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit), money: myMoney() },
+  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit), money: moneyNow(meNow()) },
   save: (look, price) => act('dress', { p_outfit: outfitName(look), p_pay: price }, price ? 'مبروك اللبس الجديد 👕' : 'لبست ✅'),
   login: () => {
     closePanels('acct');
@@ -563,7 +568,7 @@ function openClothes() {
     setMode('orbit');
   }
   // a guest dresses somebody without a name
-  wardrobe.open({ skin: (w || residents.list[0])?.skin, look: lookOf(trying?.outfit || me?.outfit || w?.data.outfit), username: w ? username : null });
+  wardrobe.open({ skin: (w || residents.list[0])?.skin, look: lookOf(trying?.outfit || me?.outfit || w?.data.outfit), username: w ? username : null, girl: (me || w?.data)?.character === 'girl' });
 }
 $('shop-try').onclick = $('exit-show').onclick = openClothes;
 
@@ -580,7 +585,8 @@ function frame() {
   residents.update(dt, camera);
   for (const l of ownerLabels) {
     l.visible = residents.labelsVisible;
-    const k = THREE.MathUtils.clamp(camera.position.distanceTo(l.position) / 30, 1, 2.2);
+    const mine = guide.isOpen && l.userData.owner === me?.username; // the guide points at this name
+    const k = THREE.MathUtils.clamp(camera.position.distanceTo(l.position) / 30, 1, 2.2) * (mine ? 2.2 : 1);
     l.scale.set(l.userData.baseScale.x * k, l.userData.baseScale.y * k, 1);
   }
   minaret.update(dt);
@@ -600,6 +606,8 @@ function frame() {
     camera.position.lerp(camGoal, Math.min(1, dt * 2.2));
     lookNow.lerp(new THREE.Vector3(p.x, 1.6, p.z), Math.min(1, dt * 4));
     camera.lookAt(lookNow);
+    // nobody stands in front of the character that the guide shows
+    if (guide.isOpen) for (const w of residents.list) w.body.group.visible = w === followed || w.pos.distanceTo(p) > 4;
   } else if (mode === 'show' && followed) {
     showAngle += dt * 0.3;
     const p = followed.pos;
@@ -618,7 +626,12 @@ function frame() {
 const walker = new Walker({ canvas: renderer.domElement, stick: $('stick'), camera });
 const live = new Live();
 let ground = null; // where people can walk; drawn again after something in the city changed
-const theGround = () => (ground ||= new Ground([...Object.values(city.meshes), ...[minaret, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean).map((b) => b.group)]));
+const theGround = () => {
+  if (ground) return ground;
+  const buildings = [minaret, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean);
+  // a building people can go into lists its `rooms`, see Ground
+  return (ground = new Ground([...Object.values(city.meshes), ...buildings.map((b) => b.group)], buildings.flatMap((b) => b.rooms || [])));
+};
 let walkName = null; // the resident I am playing
 const residentOf = (username) => residents.list.find((w) => w.data.username === username);
 
@@ -739,7 +752,7 @@ function syncResidents(list) {
     if (trying?.username === r.username) r.outfit = trying.outfit;
     const w = byName.get(r.username);
     if (!w) residents.add(r);
-    else if (w.data.outfit !== r.outfit) {
+    else if (w.data.outfit !== r.outfit || w.data.character !== r.character) {
       const n = residents.replace(w, r);
       if (followed === w) followed = n;
     } else w.data = r;
@@ -840,7 +853,6 @@ const BAZAAR_VIEWS = {
 };
 let mallView = 'mall'; // which place the panel is about: a view of the mall, a complex's key, or 'bazaar'
 function openMall(view = 'mall') {
-  const complex = complexes.find((c) => c.info.key === view);
   mallView = view === 'bazaar-in' ? 'bazaar' : view;
   renderMall();
   $('mall').scrollTop = 0;
@@ -848,11 +860,15 @@ function openMall(view = 'mall') {
   showHome(null);
   closePanels('mall');
   $('mall').classList.add('show');
+  lookAtPlace(view);
+}
+function lookAtPlace(view) {
+  const complex = complexes.find((c) => c.info.key === view);
   controls.autoRotate = false;
   // on a phone the panel covers the lower half, so aim lower
   const views = BAZAAR_VIEWS[view] || (complex ? COMPLEX_VIEW : MALL_VIEWS[view]);
   const v = camera.aspect < 1 ? views.phone : views;
-  const pos = mallView === 'bazaar' ? BAZAAR_POS : complex ? complex.pos : MALL_POS;
+  const pos = BAZAAR_VIEWS[view] ? BAZAAR_POS : complex ? complex.pos : MALL_POS;
   controls.target.set(...v.at);
   camera.position.set(...v.cam);
   for (const p of [controls.target, camera.position]) (p.x += pos.x), (p.z += pos.z);
@@ -908,7 +924,7 @@ function renderMall() {
     $('mall-body').innerHTML = `${places}
       <div class="chips"><button class="chip" data-view="bazaar">⛺ من برا</button><button class="chip" data-view="bazaar-in">🚶 من جوّا</button></div>
       <h3>${item.emoji} البسطة · ${fmt(item.price)} ${CURRENCY.emoji}</h3>
-      <p>بسطة باسمك بتجيبلك ${fmt(item.incomePerHour)} ${CURRENCY.emoji} بالساعة، وحدة لكل ساكن. اللي بيشتري أول بياخد أقرب مكان لساحة السوق. السوق قدّام مدخل المدينة، على يمين الشارع ويساره 🚪</p>
+      <p>بسطة باسمك بتجيبلك ${fmt(item.incomePerHour)} ${CURRENCY.emoji} بكل ساعة شغل، وحدة لكل ساكن. اللي بيشتري أول بياخد أقرب مكان لساحة السوق. السوق قدّام مدخل المدينة، على يمين الشارع ويساره 🚪</p>
       <div class="rule"><span>بسطات مباعة</span><b>${stalls.length} من ${PLACES.length}</b></div>
       ${myStall ? `<p>بسطتك رقم ${myStall} · ${kindOf(myStall)} ✅</p>` : ''}
       ${me && !me.assets.some((a) => a.type === 'stall') ? '<button class="gold" data-buy-mall="stall">اشتري بسطة</button>' : ''}
@@ -929,7 +945,7 @@ function renderMall() {
     <p>${howTo}</p>
     ${flats(MALL)}
     <h3>🏪 المحلات · ${fmt(MALL.shopPrice)} ${CURRENCY.emoji}</h3>
-    <p>كل محل بيجيبلك ${fmt(MALL.shopIncomePerHour)} ${CURRENCY.emoji} بالساعة واسمك فوقه. محل واحد لكل ساكن.</p>
+    <p>كل محل بيجيبلك ${fmt(MALL.shopIncomePerHour)} ${CURRENCY.emoji} بكل ساعة شغل واسمك فوقه. محل واحد لكل ساكن.</p>
     <div class="units">${range(MALL.shops)
       .map((n) => `<span class="${shops[n] ? 'on' : ''}">${n}<bdi>${shops[n] ? '@' + esc(shops[n]) : 'للبيع'}</bdi>${canBuy && !shops[n] ? `<button class="gold sm" data-buy-mall="${n}">اشتري</button>` : ''}</span>`)
       .join('')}</div>
@@ -955,6 +971,12 @@ const setPending = (v) => {
 const toast = (msg, bad) => {
   const t = $('toast');
   t.textContent = msg;
+  // with the keyboard open a phone shows only a part of the page, maybe zoomed in: put the message inside that part
+  const view = window.visualViewport;
+  if (view) {
+    t.style.top = `${view.pageTop + 18}px`;
+    t.style.left = `${view.pageLeft + view.width / 2 - stage.offsetLeft}px`;
+  }
   t.classList.toggle('bad', !!bad);
   t.classList.add('show');
   clearTimeout(toast.t);
@@ -972,6 +994,7 @@ const dropLink = () => {
   linkKey = null;
   const q = new URLSearchParams(location.search);
   q.delete('in');
+  q.delete(GUIDED);
   history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : ''));
 };
 async function useLink() {
@@ -983,17 +1006,48 @@ async function useLink() {
       toast('هالرابط خلص أو انفتح قبل، ابعتلنا رسالة بالإنستغرام ومنعطيك غيره', true);
       return renderAccount();
     }
-    token = r.token;
-    store.set('hartna_token', token);
-    setPending(null);
-    toast(`أهلاً فيك @${r.username} 🎉`);
-    firstLogin = true;
-    await loadMe();
-    refreshCity();
+    await enterAs(r);
   } catch (e) {
     toast(e.message, true);
     renderAccount();
   }
+}
+async function enterAs(r) {
+  token = r.token;
+  store.set('hartna_token', token);
+  setPending(null);
+  toast(`أهلاً فيك @${r.username} 🎉`);
+  firstLogin = true;
+  await loadMe();
+  refreshCity();
+}
+
+// The personal code that we send by DM: 8 digits, «4829 1370». People may paste the whole message, or type Arabic digits.
+function readCode(text) {
+  const t = text.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0);
+  const m = t.match(/(?:^|\D)(\d{4})[\s-]*(\d{4})(?!\d)/);
+  return m && m[1] + m[2];
+}
+async function useCode() {
+  const input = $('acct-code');
+  const say = (msg) => {
+    input.classList.toggle('wrong', !!msg);
+    $('acct-code-msg').textContent = msg;
+    $('acct-code-msg').hidden = !msg;
+  };
+  const code = readCode(input.value);
+  if (/HRT/i.test(input.value)) return say('هاد كود التعليقات القديم. ابعتلنا عالخاص بيوصلك كود جديد.');
+  if (!code) return say('الكود 8 أرقام، انسخه من رسالتنا عالخاص.');
+  say('');
+  $('acct-code-go').disabled = true;
+  try {
+    const r = await rpc('login_code', { p_code: code });
+    if (r.status === 'ok') return await enterAs(r);
+    say(r.status === 'locked' ? 'في محاولات كتير غلط، استنّى ربع ساعة وجرّب كمان مرة.' : 'الكود غلط أو خلص وقته. تأكد منه، أو ابعتلنا رسالة ومنعطيك غيره.');
+  } catch (e) {
+    say(e.message);
+  }
+  if ($('acct-code-go')) $('acct-code-go').disabled = false;
 }
 
 const DM_WORD = 'دخول';
@@ -1027,7 +1081,7 @@ async function loadMe() {
   }
   if (online && token) {
     try {
-      me = await rpc('my_profile', { p_token: token });
+      await visit();
     } catch (e) {
       if (e.raw === 'not logged in') {
         token = null;
@@ -1036,9 +1090,11 @@ async function loadMe() {
       }
     }
   }
+  updateNote();
   if (me && linkKey) dropLink(); // already logged in: keep the link for another browser
   renderAccount();
   renderShopButtons();
+  startGuide();
 }
 
 const SHOP_LABEL = (type, ref) => {
@@ -1065,33 +1121,22 @@ async function passwordLogin() {
   }
 }
 
-async function askCode() {
-  try {
-    const r = await rpc('request_code', { p_username: 'guest' }); // whoever comments it is the one who gets in (claimed_by)
-    setPending({ username: 'guest', code: r.code, secret: r.secret });
-    renderAccount();
-    pollLogin();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-// Nobody types a name: the account that messages us, or comments, is the one that gets the link.
+// Nobody types a name: the account that messages us is the one that gets the code.
 function renderLogin(el) {
-  el.innerHTML = `<a class="gold dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(DM_WORD)}">📩 ادخل بالإنستغرام</a>
-    <p>ابعتلنا كلمة <b>«${DM_WORD}»</b>، ومنرد عليك برابط حسابك بأقرب وقت.</p>
-    <p class="muted">ما بدك تكتب اسمك، منعرفك من الرسالة.</p>
+  el.innerHTML = `<label for="acct-code" class="code-label">🔑 اكتب كودك</label>
+    <input id="acct-code" inputmode="numeric" autocomplete="one-time-code" placeholder="0000 0000" dir="ltr" />
+    <p class="bad" id="acct-code-msg" role="alert" hidden></p>
+    <button class="gold wide" id="acct-code-go">ادخل لحسابي</button>
+    <a class="ghost dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(DM_WORD)}">📩 ابعتلنا عالخاص بيوصلك الكود</a>
     <details><summary>🔑 عندي كلمة سر</summary>
-      <input id="acct-user" placeholder="اسمك أو إيميلك" autocomplete="username" dir="auto" />
+      <input id="acct-user" placeholder="اسمك أو إيميلك أو اسم الدخول" autocomplete="username" dir="auto" />
       <input id="acct-pw" type="password" placeholder="كلمة سر الموقع (مش الإنستغرام)" autocomplete="current-password" dir="auto" />
-      <button class="gold" id="acct-login">ادخل</button></details>
-    <details><summary>💬 بدي أدخل بتعليق بدل الرسالة</summary>
-      <p class="muted">بنعطيك كود، بتعلّقه على أي بوست عنا.</p>
-      <button class="ghost" id="acct-go">جيب الكود</button></details>`;
+      <button class="gold" id="acct-login">ادخل</button></details>`;
   // if Instagram opens the chat without the word already written, it can be pasted
   $('acct-dm').onclick = () => void navigator.clipboard?.writeText(DM_WORD).catch(() => {});
+  $('acct-code-go').onclick = useCode;
+  $('acct-code').onkeydown = (e) => e.key === 'Enter' && useCode();
   $('acct-login').onclick = passwordLogin;
-  $('acct-go').onclick = askCode;
 }
 
 function renderAccount() {
@@ -1119,7 +1164,7 @@ function renderAccount() {
     if (pendingLogin) {
       el.innerHTML = `<p>علّق هالكود على أي بوست بحساب <b>@${esc(cityInstagram())}</b>:</p>
         <div class="code">${esc(pendingLogin.code)}</div>
-        <p>✅ أول ما يصير حسابك جاهز، <b>منبعتلك رابط الدخول عالخاص بالإنستغرام</b>.</p>
+        <p>✅ أول ما يصير حسابك جاهز، <b>منبعتلك كود الدخول عالخاص بالإنستغرام</b>.</p>
         <p>ما لقيته؟ شوف <b>طلبات المراسلة</b> عندك.</p>
         <p class="muted">الكود صالح 3 أيام.</p>
         <button class="ghost" id="acct-cancel">إلغاء</button>`;
@@ -1132,11 +1177,10 @@ function renderAccount() {
     return renderLogin(el);
   }
   if (firstLogin && !me.hasPassword) return renderFirstLogin(el);
-  me._at ||= Date.now(); // when the balance was read: it keeps growing on the page
   el.innerHTML = `
     <div class="me-head"><b>@${esc(me.username)}</b><span>ساكن رقم ${me.number}</span></div>
     <div class="money big" id="me-money"></div>
-    <div class="muted">بتكسب ${fmt(me.income)} ${CURRENCY.emoji} كل ساعة</div>
+    <div class="muted" id="me-work"></div>
     <div class="me-btns">
       <button class="gold" id="me-info" aria-expanded="${infoOpen}">📋 معلوماتي</button>
       <button class="gold" id="me-clothes">👕 أواعي</button>
@@ -1159,6 +1203,13 @@ function renderAccount() {
   $('me-clothes').onclick = openClothes;
   if (!infoOpen) return;
   $('me-save').onclick = () => act('update_profile', { p_name: $('me-name').value, p_age: Number($('me-age').value) || null }, null, () => (saved = { info: true }));
+  el.querySelectorAll('[data-character]').forEach((b) => (b.onclick = async () => {
+    if (b.getAttribute('aria-pressed') === 'true') return;
+    // a name or age typed but not saved yet stays in its box
+    const typed = ['me-name', 'me-age'].map((id) => [id, $(id).value]);
+    await act('set_character', { p_character: b.dataset.character }, 'تغيّرت شخصيتك ✅');
+    for (const [id, value] of typed) if ($(id)) $(id).value = value;
+  }));
   wirePassword();
   $('me-pw-save').onclick = () => {
     const password = newPassword();
@@ -1175,6 +1226,7 @@ function renderAccount() {
     store.set('hartna_token', null);
     renderAccount();
     renderShopButtons();
+    updateNote();
   };
 }
 
@@ -1185,16 +1237,25 @@ let saved = {}; // which save just worked: it gets a ✓ next to its button
 // A new password is typed twice, and can be shown while typing.
 const PASSWORD = `<input id="me-pw" type="password" aria-label="كلمة السر" placeholder="كلمة السر (6 حروف أو أكثر)" autocomplete="new-password" />
       <input id="me-pw2" type="password" aria-label="أكّد كلمة السر" placeholder="أكّد كلمة السر" autocomplete="new-password" />
-      <label class="show-pw"><input id="me-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>`;
+      <label class="show-pw"><input id="me-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>
+      <p class="bad" id="me-error" role="alert" hidden></p>`;
 function wirePassword() {
   $('me-pw-show').onchange = (e) => {
     for (const id of ['me-pw', 'me-pw2']) $(id).type = e.target.checked ? 'text' : 'password';
   };
+  for (const id of ['me-email', 'me-pw', 'me-pw2']) $(id)?.addEventListener('input', () => formError(null));
+}
+// What is wrong stays written above the save button, with the box it is about marked in red.
+function formError(msg, id) {
+  $('me-error').textContent = msg || '';
+  $('me-error').hidden = !msg;
+  for (const k of ['me-email', 'me-pw', 'me-pw2']) $(k)?.classList.toggle('wrong', !!msg && k === id);
+  if (msg) $('me-error').scrollIntoView({ block: 'nearest' });
 }
 function newPassword() {
   const password = $('me-pw').value;
-  if (password.length < 6) toast('كلمة السر لازم تكون 6 حروف أو أكثر', true);
-  else if (password !== $('me-pw2').value) toast('كلمة السر والتأكيد مش زي بعض', true);
+  if (password.length < 6) formError('كلمة السر لازم تكون 6 حروف أو أكثر', 'me-pw');
+  else if (password !== $('me-pw2').value) formError('كلمة السر والتأكيد مش زي بعض', 'me-pw2');
   else return password;
   return null;
 }
@@ -1211,7 +1272,7 @@ async function wireOutside() {
     const { key } = outKey;
     // Instagram's own menu opens the address of this page, so the key has to be in it too
     history.replaceState(null, '', `${location.pathname}#in=${key}`);
-    openInBrowser(`in=${key}`);
+    openInBrowser(`in=${key}${guideSeen() ? `&${GUIDED}=1` : ''}`);
     setTimeout(() => $('me-out-help') && ($('me-out-help').hidden = false), 1500);
   };
   try {
@@ -1228,11 +1289,12 @@ function goToCity() {
   closePanels();
   setMode('orbit');
   controls.autoRotate = true;
+  startGuide();
 }
 function renderFirstLogin(el) {
   el.innerHTML = `<p>أهلاً فيك <b><bdi>@${esc(me.username)}</bdi></b> 🎉</p>
     <p class="muted">حط كلمة سر عشان تدخل من أي جهاز.</p>
-    <label>الإيميل (اختياري) <input id="me-email" type="email" maxlength="254" autocomplete="email" dir="ltr" value="${esc(me.email || '')}" /></label>
+    <label>إيميلك، أو أي اسم بدك تدخل فيه (اختياري) <input id="me-email" maxlength="254" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="auto" value="${esc(me.email || '')}" /></label>
     ${PASSWORD}
     <button class="gold" id="me-pw-save">حفظ</button>
     <button class="ghost" id="me-city">بعدين، خدني عالمدينة</button>
@@ -1241,19 +1303,23 @@ function renderFirstLogin(el) {
   wireOutside();
   $('me-city').onclick = goToCity;
   $('me-pw-save').onclick = async () => {
-    const email = $('me-email').value.trim();
+    formError(null);
+    const email = $('me-email').value;
     const password = newPassword();
     if (!password) return;
     $('me-pw-save').disabled = true;
+    $('me-pw-save').textContent = 'عم نحفظ…';
     try {
       me = await rpc('set_login', { p_token: token, p_email: email, p_password: password });
     } catch (e) {
       $('me-pw-save').disabled = false;
-      return toast(e.message, true);
+      $('me-pw-save').textContent = 'حفظ';
+      const about = { 'name too long': 'me-email', 'email taken': 'me-email', 'password too short': 'me-pw' }[e.raw];
+      return formError(e.raw === 'not logged in' ? 'هالصفحة طلعت من حسابك لأنك فتحته بمكان ثاني. ارجع افتح الرابط من الرسالة.' : `ما انحفظ: ${e.message}`, about);
     }
     el.innerHTML = `<p class="ok">✓ انحفظت كلمة السر</p>
-      ${me.email ? `<p class="ok">✓ انحفظ إيميلك <bdi>${esc(me.email)}</bdi></p>` : ''}
-      <p class="muted">المرة الجاي بتدخل باسمك${me.email ? ' أو إيميلك' : ''} مع كلمة السر.</p>
+      ${me.email ? `<p class="ok">✓ انحفظ اسم الدخول <bdi>${esc(me.email)}</bdi></p>` : ''}
+      <p class="muted">المرة الجاي بتدخل باسمك بالإنستغرام${me.email ? ' أو باسم الدخول' : ''} مع كلمة السر.</p>
       <button class="gold" id="me-city">🏙️ روح عالمدينة وشوفها</button>
       ${OUTSIDE}`;
     $('me-city').onclick = goToCity;
@@ -1266,8 +1332,11 @@ function myInfo() {
     const label = SHOP_LABEL(a.type, a.ref);
     owned.set(label, (owned.get(label) || 0) + 1);
   }
-  const wealth = wealthOf({ ...me, balanceAt: new Date(me._at).toISOString() }, mallState?.apartmentPrice);
+  const wealth = wealthOf(meNow(), mallState?.apartmentPrice);
+  const pick = (key, label) => `<button class="ghost" data-character="${key}" aria-pressed="${(me.character || 'boy') === key}">${label}</button>`;
   return `<div class="me-info">
+    <h3 id="me-char">شخصيتي</h3>
+    <div class="me-btns" role="group" aria-labelledby="me-char">${pick('boy', '👦 ولد')}${pick('girl', '👧 بنت')}</div>
     <label>الاسم <input id="me-name" value="${esc(me.name || '')}" maxlength="40" /></label>
     <label>العمر (اختياري، ما بيظهر لحدا غيرك) <input id="me-age" type="number" min="5" max="120" value="${esc(me.age || '')}" /></label>
     <button class="gold sm" id="me-save">حفظ</button>${saved.info ? '<span class="ok">✓ انحفظت معلوماتك</span>' : ''}
@@ -1282,12 +1351,120 @@ function myInfo() {
   </div>`;
 }
 
-const myMoney = () => Number(me.balance) + ((Date.now() - (me._at ||= Date.now())) / 3600000) * Number(me.income);
+// ---- The short guide on the first visit to the account --------------------------------------------------------
+const guideKey = () => `hartna_guide_${me.username}`;
+const guideSeen = () => !!me && store.get(guideKey()) === '1';
+const arrivedGuided = params.has(GUIDED); // seen in Instagram's browser, before coming over to this one
+const guide = new Guide($('guide'), {
+  show: (card) => {
+    if (card === 'house') {
+      lightHouse(myself());
+      // close enough to read the name over it, and no light on top of the name
+      const h = myself().home;
+      beam.visible = shell.visible = false;
+      camera.position.set(h.x + 11, h.top + 9, h.z + 11);
+      controls.target.y = lookNow.y = h.top - (camera.aspect < 1 ? 3 : 0.5);
+    }
+    else if (card === 'apartment') lightApartment(myself(), Number(guide.home.ref));
+    else if (card === 'money') {
+      showHome(null);
+      followed = myself();
+      walkFromHome(followed);
+      setMode('follow');
+      camera.position.copy(followed.pos).addScaledVector(followed.dir, -6).add(new THREE.Vector3(0, 5, 0));
+      lookNow.set(followed.pos.x, 1.6, followed.pos.z);
+      noteClosed = true; // the note on entering says the same
+      updateNote();
+    } else {
+      setMode('orbit');
+      if (bazaar) lookAtPlace('bazaar-in');
+    }
+  },
+  done: () => {
+    store.set(guideKey(), '1');
+    showHome(null);
+    camera.position.set(120, 85, 140);
+    lookNow.set(0, 10, 0);
+    setMode('orbit');
+    controls.autoRotate = true;
+  },
+});
+// their character comes out by their door, on an open street: in the souq a tent pole may stand before the camera
+function walkFromHome(w) {
+  const from = guide.home?.type === 'house' ? w.home : { x: 0, z: 0 }; // from an apartment: the square, away from the awnings by the mall
+  const away = (n) => Math.hypot(graph[n].p.x - from.x, graph[n].p.y - from.z);
+  const inWalls = (n) => Math.abs(graph[n].p.x) < R && Math.abs(graph[n].p.y) < R;
+  const nearest = (list) => list.filter(inWalls).sort((a, b) => away(a) - away(b))[0];
+  const start = nearest(graph.map((_, n) => n));
+  Object.assign(w, { from: start, to: nearest(graph[start].n), t: 0.3, pause: 0 });
+  residents.update(0, camera);
+}
+async function startGuide() {
+  if (!me || guide.isOpen) return;
+  if (arrivedGuided) store.set(guideKey(), '1');
+  if (guideSeen() || params.get('mode') || reels) return;
+  // the password page comes first; its button, or closing it, leads here
+  if (firstLogin && !me.hasPassword && $('acct').classList.contains('show')) return;
+  if (!myself()) await refreshCity().catch(() => {}); // joined a moment ago
+  const w = myself();
+  if (!w || guide.isOpen) return;
+  const flat = w.data.assets.find((a) => a.type === 'apartment');
+  closePanels();
+  guide.open(w.home ? { type: 'house' } : flat && mall ? { type: 'apartment', ref: flat.ref } : null);
+}
+
+// me, with the time the balance was read: it keeps growing on the page while my character works
+const meNow = () => ({ ...me, balanceAt: new Date((me._at ||= Date.now())).toISOString() });
 function updateMyMoney() {
   if (!me || !$('me-money')) return;
-  $('me-money').textContent = `${CURRENCY.emoji} ${fmt(myMoney())} ${CURRENCY.ar}`;
+  $('me-money').textContent = `${CURRENCY.emoji} ${fmt(moneyNow(meNow()))} ${CURRENCY.ar}`;
+  const work = workNow(me);
+  $('me-work').textContent = work ? `🚶 لاعبك عم يشتغل لحد ${clockTime(work.until)}، ${fmt(me.income)} ${CURRENCY.emoji} بالساعة` : '😴 لاعبك واقف وما عم يجمع مصاري';
 }
 setInterval(updateMyMoney, 1000);
+
+// ---- Visiting: opening the city sends my character out to work for a few more hours -------------------------
+let visitedAt = 0;
+async function visit() {
+  me = await rpc('visit', { p_token: token });
+  visitedAt = Date.now();
+  noteClosed = false;
+  const w = myself();
+  if (w) w.data.workUntil = me.workUntil; // starts walking now, not at the next refresh
+  updateNote();
+}
+const clockTime = (t) => new Date(t).toLocaleTimeString('ar-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+// a phone keeps the page open in the background: coming back to it is a visit too
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !me || Date.now() - visitedAt < 60000) return;
+  await visit().catch(() => {});
+  updateMyMoney();
+});
+
+// The note on entering the city. It comes back by itself when my character stops while the page is open.
+let noteClosed = false;
+let noteState = null;
+function updateNote() {
+  const work = me && workNow(me);
+  const state = me ? (work ? 'work' : 'stopped') : 'guest';
+  if (state === 'stopped' && noteState === 'work') noteClosed = false;
+  noteState = state;
+  $('note').hidden = !online || noteClosed;
+  $('note-title').textContent = { work: `🚶 لاعبك طلع يشتغل لحد ${clockTime(work?.until)}`, stopped: '😴 لاعبك وقف وما عم يجمع مصاري', guest: '😴 لاعبك بيوقف إذا ما فتت' }[state];
+  $('note-text').textContent = {
+    work: `كل ما تفوت المدينة بيشتغل ${OVERTIME_HOURS} ساعات زيادة. خليك متفاعل وفوت أول بأول، عشان يضل يجمعلك مصاري.`,
+    stopped: `رجّعه عالشغل، وبيجمعلك مصاري ${OVERTIME_HOURS} ساعات كمان.`,
+    guest: `سجّل دخول، وكل ما تفوت المدينة بيتمشى وبيجمعلك مصاري ${OVERTIME_HOURS} ساعات زيادة.`,
+  }[state];
+  $('note-go').hidden = state === 'work';
+  $('note-go').textContent = me ? '🚶 رجّعه عالشغل' : '🔑 ادخل بالكود';
+}
+$('note-close').onclick = () => {
+  noteClosed = true;
+  updateNote();
+};
+$('note-go').onclick = () => (me ? visit().then(updateMyMoney).catch((e) => toast(e.message, true)) : openAccount());
+setInterval(() => noteState && updateNote(), 5000);
 
 async function pollLogin() {
   if (pollLogin.running) return;
@@ -1345,7 +1522,10 @@ $('btn-acct').onclick = () => {
   closePanels('acct');
   $('acct').classList.toggle('show');
 };
-$('acct-close').onclick = () => $('acct').classList.remove('show');
+$('acct-close').onclick = () => {
+  $('acct').classList.remove('show');
+  startGuide();
+};
 $('shop-login').onclick = () => {
   $('shop').classList.remove('show');
   $('acct').classList.add('show');

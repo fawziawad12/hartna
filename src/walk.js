@@ -138,8 +138,11 @@ export class Walker {
     const slow = Math.min(1, dt * 6);
     this.view.tilt += (best.tilt - this.view.tilt) * slow;
     this.view.far += (best.far - this.view.far) * (best.far < this.view.far ? Math.min(1, dt * 14) : slow);
-    const { far, tilt } = this.view;
-    this.camera.position.set(this.look.x - Math.sin(this.yaw) * Math.cos(tilt) * far, this.look.y + Math.sin(tilt) * far, this.look.z - Math.cos(this.yaw) * Math.cos(tilt) * far);
+    const { tilt } = this.view;
+    const dir = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(tilt), Math.sin(tilt), -Math.cos(this.yaw) * Math.cos(tilt));
+    // gliding from one view to the next must not cut through a roof
+    const far = (this.view.far = ground.indoors(this.look, dir, this.view.far));
+    this.camera.position.copy(this.look).addScaledVector(dir, far);
     this.camera.lookAt(this.look);
     this.fresh = false;
   }

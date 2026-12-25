@@ -19,7 +19,11 @@ const inMarket = (x, z) => x > BAZAAR_AREA.x0 - 1.5 && x < -R + 2 && z > BAZAAR_
 
 export class Ground {
   // roots: the meshes and groups people can bump into
-  constructor(roots) {
+  // rooms: the insides people can walk into, so that the camera stays under the roof: { x0, x1, z0, z1, top,
+  // doors: [{ x, z, w, h }] } in the city's own coordinates (the inner faces of the walls, the lowest part of the
+  // ceiling, and the middle, width and height of each opening). The walls themselves must have the opening.
+  constructor(roots, rooms = []) {
+    this.rooms = rooms;
     this.top = new Uint8Array(NX * NZ); // 0 = free, else how high the obstacle is (in 10 cm)
     this.step = new Uint8Array(NX * NZ); // height of the pavement in cm
     const over = new Uint8Array(NX * NZ); // what stands on the walls and stalls: parapets, roofs, awnings
@@ -129,13 +133,35 @@ export class Ground {
     const sx = (-dir.z / flat) * 0.35;
     const sz = (dir.x / flat) * 0.35;
     const hidden = (x, y, z) => this.topAt(x, z) > y;
-    for (let d = 0.6; d <= far; d += 0.2) {
+    far = this.indoors(head, dir, far);
+    for (let d = 0.2; d <= far; d += 0.2) {
       const [x, y, z] = [head.x + dir.x * d, head.y + dir.y * d, head.z + dir.z * d];
+      if (d < 0.6) continue;
       if (hidden(x + sx, y, z + sz) && hidden(x - sx, y, z - sz)) return d - 0.6;
     }
     return far;
   }
+
+  // the same, but only for walls and roofs of rooms: a line gets in or out of a room only through its door
+  indoors(head, dir, far) {
+    for (const m of this.rooms) {
+      let inside = within(m, head);
+      let left = Infinity; // where the line went out: the wall over the door has a thickness
+      for (let d = 0.1; d <= far + 0.3; d += 0.1) {
+        const [x, y, z] = [head.x + dir.x * d, head.y + dir.y * d, head.z + dir.z * d];
+        const now = within(m, { x, y, z });
+        const crossed = now !== inside;
+        if (crossed && inside) left = d;
+        inside = now;
+        if ((crossed || (d > left && d < left + 1)) && !throughDoor(m, x, y, z)) far = Math.max(0, Math.min(far, Math.min(d, left) - 0.3));
+      }
+    }
+    return far;
+  }
 }
+
+const within = (m, p) => p.x > m.x0 && p.x < m.x1 && p.z > m.z0 && p.z < m.z1 && p.y < m.top;
+const throughDoor = (m, x, y, z) => m.doors.some((o) => y < o.h - 0.2 && Math.hypot(x - o.x, z - o.z) < o.w / 2 - 0.1);
 
 // the part of a polygon above (side 1) or below (side -1) a height
 function clip(poly, y, side) {

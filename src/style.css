@@ -223,6 +223,9 @@ body.showing #exit-show { display: block; top: auto; bottom: calc(28px + env(saf
 #acct .ok { color: #9be29b; font-weight: 700; }
 #acct button + .ok { margin-inline-start: 8px; font-size: 13px; }
 .me-btns .ghost { flex: 1; margin: 0; min-height: 40px; font-size: 13.5px; }
+.me-btns [data-character] { min-height: 44px; }
+.me-btns [aria-pressed='true'] { border: 2px solid var(--gold); font-weight: 700; }
+.me-btns [aria-pressed='true']::after { content: ' ✓'; }
 #acct .wide { display: block; width: 100%; margin-top: 12px; min-height: 40px; }
 #acct .show-pw { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; }
 #acct .show-pw input { width: 20px; height: 20px; margin: 0; accent-color: var(--gold); }
@@ -231,3 +234,41 @@ body.showing #exit-show { display: block; top: auto; bottom: calc(28px + env(saf
   body:has(#card.mine.show) .brand { display: none; }
   #card.mine :is(#card-joined, #card-has, #card-rate, #card-next) { display: none; }
 }
+#acct .bad { color: #ff9b8a; font-weight: 700; }
+#acct input.wrong { border-color: #ff7b7b; }
+#acct input { font-size: 16px; } /* an iPhone zooms into smaller ones, and the rest of the box leaves the screen */
+
+/* the note on entering the city: about my character's work. It gives way to anything else that opens. */
+#note { position: absolute; bottom: 104px; left: 50%; transform: translateX(-50%); width: min(380px, calc(100% - 32px)); padding: 12px 16px 14px; padding-left: 48px; border-radius: 18px; background: rgba(30, 17, 8, .85); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+#note[hidden], #note [hidden], body:has(#card.show, #shop.show, #acct.show, #rich.show, #mall.show) #note, body:is(.touring, .reels) #note { display: none; }
+#note b { font-size: 16px; color: var(--gold); }
+#note p { margin: 2px 0 0; font-size: 14px; line-height: 1.6; }
+#note .gold { min-height: 44px; }
+#note-close { position: absolute; top: 2px; left: 2px; width: 44px; height: 44px; background: none; border: 0; color: var(--ink); font-size: 16px; cursor: pointer; }
+@media (max-width: 640px) { #note { bottom: 140px; } }
+
+/* the short guide on the first visit: only its card, and the city behind it */
+body.guiding #hud > :not(#guide, #toast), body.guiding .hint { display: none; }
+#guide { position: absolute; bottom: calc(20px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(400px, calc(100% - 24px)); max-height: calc(100% - 40px); overflow-y: auto; padding: 16px 18px; border-radius: 20px; background: rgba(30, 17, 8, .9); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+#guide[hidden] { display: none; }
+#guide h2 { margin: 0 0 4px; font-size: 21px; color: var(--gold); outline: none; }
+#guide p { margin: 4px 0; font-size: 15px; line-height: 1.7; }
+#guide ol { margin: 6px 0; padding: 0; list-style: none; }
+#guide li { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 14px; }
+#guide li i { font-style: normal; font-size: 24px; width: 32px; text-align: center; }
+#guide li b { display: block; font-size: 15px; }
+@media (min-width: 641px) { #guide { left: auto; right: 24px; transform: none; } } /* beside what it is about */
+@media (max-height: 430px) { /* a phone on its side */
+  #guide { bottom: 10px; padding-block: 10px; max-height: calc(100% - 20px); }
+  #guide li { padding: 0; }
+  #guide li b { display: inline; margin-inline-end: 8px; }
+}
+.g-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.g-foot button { min-height: 46px; margin: 0; }
+.g-foot .gold { flex: 1; font-size: 16px; }
+.g-foot .ghost { font-size: 14px; padding-inline: 18px; }
+.g-foot span { flex: none; font-size: 13px; opacity: .75; direction: ltr; }
+#acct .code-label { font-size: 16px; font-weight: 700; opacity: 1; margin-top: 8px; }
+#acct #acct-code { font-size: 26px; font-weight: 700; letter-spacing: 3px; text-align: center; padding: 10px; }
+#acct #acct-code::placeholder { opacity: .3; }
+#acct .ghost.dm { font-size: 15px; margin-top: 10px; }
