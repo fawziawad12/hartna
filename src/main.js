@@ -951,7 +951,7 @@ async function useCode() {
     $('acct-code-msg').hidden = !msg;
   };
   const code = readCode(input.value);
-  if (/HRT/i.test(input.value)) return say('هاد كود التعليق: اكتبه بتعليق على أي بوست عنا، مش هون.');
+  if (/HRT/i.test(input.value)) return say('هاد كود التعليقات القديم. ابعتلنا عالخاص بيوصلك كود جديد.');
   if (!code) return say('الكود 8 أرقام، انسخه من رسالتنا عالخاص.');
   say('');
   $('acct-code-go').disabled = true;
@@ -1036,40 +1036,22 @@ async function passwordLogin() {
   }
 }
 
-async function askCode() {
-  try {
-    const r = await rpc('request_code', { p_username: 'guest' }); // whoever comments it is the one who gets in (claimed_by)
-    setPending({ username: 'guest', code: r.code, secret: r.secret });
-    renderAccount();
-    pollLogin();
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
-// Nobody types a name: the account that messages us, or comments, is the one that gets the code.
+// Nobody types a name: the account that messages us is the one that gets the code.
 function renderLogin(el) {
   el.innerHTML = `<label for="acct-code" class="code-label">🔑 اكتب كودك</label>
     <input id="acct-code" inputmode="numeric" autocomplete="one-time-code" placeholder="0000 0000" dir="ltr" />
     <p class="bad" id="acct-code-msg" role="alert" hidden></p>
     <button class="gold wide" id="acct-code-go">ادخل لحسابي</button>
-    <p class="muted">الكود وصلك منا عالخاص بالإنستغرام.</p>
-    <details><summary>📩 ما معي كود</summary>
-      <p>ابعتلنا كلمة <b>«${DM_WORD}»</b> عالخاص، ومنرد عليك بكودك بأقرب وقت.</p>
-      <a class="gold dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(DM_WORD)}">افتح الخاص</a></details>
+    <a class="ghost dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(DM_WORD)}">📩 ابعتلنا عالخاص بيوصلك الكود</a>
     <details><summary>🔑 عندي كلمة سر</summary>
       <input id="acct-user" placeholder="اسمك أو إيميلك أو اسم الدخول" autocomplete="username" dir="auto" />
       <input id="acct-pw" type="password" placeholder="كلمة سر الموقع (مش الإنستغرام)" autocomplete="current-password" dir="auto" />
-      <button class="gold" id="acct-login">ادخل</button></details>
-    <details><summary>💬 بدي أدخل بتعليق بدل الرسالة</summary>
-      <p class="muted">بنعطيك كود، بتعلّقه على أي بوست عنا.</p>
-      <button class="ghost" id="acct-go">جيب الكود</button></details>`;
+      <button class="gold" id="acct-login">ادخل</button></details>`;
   // if Instagram opens the chat without the word already written, it can be pasted
   $('acct-dm').onclick = () => void navigator.clipboard?.writeText(DM_WORD).catch(() => {});
   $('acct-code-go').onclick = useCode;
   $('acct-code').onkeydown = (e) => e.key === 'Enter' && useCode();
   $('acct-login').onclick = passwordLogin;
-  $('acct-go').onclick = askCode;
 }
 
 function renderAccount() {
