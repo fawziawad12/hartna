@@ -255,3 +255,7 @@ body.guiding #hud > :not(#guide, #toast), body.guiding .hint { display: none; }
 .g-foot .gold { flex: 1; font-size: 16px; }
 .g-foot .ghost { font-size: 14px; padding-inline: 18px; }
 .g-foot span { flex: none; font-size: 13px; opacity: .75; direction: ltr; }
+#acct .code-label { font-size: 16px; font-weight: 700; opacity: 1; margin-top: 8px; }
+#acct #acct-code { font-size: 26px; font-weight: 700; letter-spacing: 3px; text-align: center; padding: 10px; }
+#acct #acct-code::placeholder { opacity: .3; }
+#acct .ghost.dm { font-size: 15px; margin-top: 10px; }
