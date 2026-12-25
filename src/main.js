@@ -8,6 +8,7 @@ import { buildCity, buildStreetGraph, createMaterials, R } from './city.js';
 import { Minaret } from './minaret.js';
 import { Residents } from './residents.js';
 import { Wardrobe } from './wardrobe.js';
+import { Guide, GUIDED } from './guide.js';
 import { createSky } from './sky.js';
 import { Cinematic } from './cinematic.js';
 import { makeLabel } from './labels.js';
@@ -227,6 +228,7 @@ function placeOwnerLabels() {
     const tag = (text, p, opts) => {
       const l = makeLabel(text, { height: 0.42, size: 40, ...opts });
       l.position.set(p.x, p.y, p.z);
+      l.userData.owner = plot.owner;
       l.visible = residents.labelsVisible;
       scene.add(l);
       ownerLabels.push(l);
@@ -313,6 +315,7 @@ function showHome(plot) {
   highlightPlot = plot;
   highlight.visible = !!plot;
   if (!plot) return;
+  shell.visible = true;
   beam.visible = ring.visible = !plot.out; // on an apartment they would cover the names on the wall
   highlight.position.set(plot.x, 0, plot.z);
   shell.scale.set(plot.w + 0.4, plot.h + 1.2, plot.d + 0.4);
@@ -335,6 +338,7 @@ const ray = new THREE.Raycaster();
 let down = null;
 renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
 renderer.domElement.addEventListener('pointerup', (e) => {
+  if (guide.isOpen) return; // its cards move the camera
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   const rect = renderer.domElement.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
@@ -464,6 +468,7 @@ $('search').addEventListener('change', (e) => {
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   if (wardrobe.isOpen) return e.key === 'Escape' ? $('wardrobe').querySelector('.w-close').click() : undefined;
+  if (guide.isOpen) return e.key === 'Escape' ? guide.close() : undefined;
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') {
     document.body.classList.remove('clean');
@@ -570,7 +575,8 @@ function frame() {
   residents.update(dt, camera);
   for (const l of ownerLabels) {
     l.visible = residents.labelsVisible;
-    const k = THREE.MathUtils.clamp(camera.position.distanceTo(l.position) / 30, 1, 2.2);
+    const mine = guide.isOpen && l.userData.owner === me?.username; // the guide points at this name
+    const k = THREE.MathUtils.clamp(camera.position.distanceTo(l.position) / 30, 1, 2.2) * (mine ? 2.2 : 1);
     l.scale.set(l.userData.baseScale.x * k, l.userData.baseScale.y * k, 1);
   }
   minaret.update(dt);
@@ -590,6 +596,8 @@ function frame() {
     camera.position.lerp(camGoal, Math.min(1, dt * 2.2));
     lookNow.lerp(new THREE.Vector3(p.x, 1.6, p.z), Math.min(1, dt * 4));
     camera.lookAt(lookNow);
+    // nobody stands in front of the character that the guide shows
+    if (guide.isOpen) for (const w of residents.list) w.body.group.visible = w === followed || w.pos.distanceTo(p) > 4;
   } else if (mode === 'show' && followed) {
     showAngle += dt * 0.3;
     const p = followed.pos;
@@ -760,7 +768,6 @@ const BAZAAR_VIEWS = {
 };
 let mallView = 'mall'; // which place the panel is about: a view of the mall, a complex's key, or 'bazaar'
 function openMall(view = 'mall') {
-  const complex = complexes.find((c) => c.info.key === view);
   mallView = view === 'bazaar-in' ? 'bazaar' : view;
   renderMall();
   $('mall').scrollTop = 0;
@@ -768,11 +775,15 @@ function openMall(view = 'mall') {
   showHome(null);
   closePanels('mall');
   $('mall').classList.add('show');
+  lookAtPlace(view);
+}
+function lookAtPlace(view) {
+  const complex = complexes.find((c) => c.info.key === view);
   controls.autoRotate = false;
   // on a phone the panel covers the lower half, so aim lower
   const views = BAZAAR_VIEWS[view] || (complex ? COMPLEX_VIEW : MALL_VIEWS[view]);
   const v = camera.aspect < 1 ? views.phone : views;
-  const pos = mallView === 'bazaar' ? BAZAAR_POS : complex ? complex.pos : MALL_POS;
+  const pos = BAZAAR_VIEWS[view] ? BAZAAR_POS : complex ? complex.pos : MALL_POS;
   controls.target.set(...v.at);
   camera.position.set(...v.cam);
   for (const p of [controls.target, camera.position]) (p.x += pos.x), (p.z += pos.z);
@@ -898,6 +909,7 @@ const dropLink = () => {
   linkKey = null;
   const q = new URLSearchParams(location.search);
   q.delete('in');
+  q.delete(GUIDED);
   history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : ''));
 };
 async function useLink() {
@@ -966,6 +978,7 @@ async function loadMe() {
   if (me && linkKey) dropLink(); // already logged in: keep the link for another browser
   renderAccount();
   renderShopButtons();
+  startGuide();
 }
 
 const SHOP_LABEL = (type, ref) => {
@@ -1154,7 +1167,7 @@ async function wireOutside() {
     const { key } = outKey;
     // Instagram's own menu opens the address of this page, so the key has to be in it too
     history.replaceState(null, '', `${location.pathname}#in=${key}`);
-    openInBrowser(`in=${key}`);
+    openInBrowser(`in=${key}${guideSeen() ? `&${GUIDED}=1` : ''}`);
     setTimeout(() => $('me-out-help') && ($('me-out-help').hidden = false), 1500);
   };
   try {
@@ -1171,6 +1184,7 @@ function goToCity() {
   closePanels();
   setMode('orbit');
   controls.autoRotate = true;
+  startGuide();
 }
 function renderFirstLogin(el) {
   el.innerHTML = `<p>أهلاً فيك <b><bdi>@${esc(me.username)}</bdi></b> 🎉</p>
@@ -1230,6 +1244,68 @@ function myInfo() {
       <button class="gold sm" id="me-pw-save">حفظ كلمة السر</button>${saved.pw ? '<span class="ok">✓ انحفظت كلمة السر</span>' : ''}</details>
     <button class="ghost" id="me-logout">تسجيل خروج</button>
   </div>`;
+}
+
+// ---- The short guide on the first visit to the account --------------------------------------------------------
+const guideKey = () => `hartna_guide_${me.username}`;
+const guideSeen = () => !!me && store.get(guideKey()) === '1';
+const arrivedGuided = params.has(GUIDED); // seen in Instagram's browser, before coming over to this one
+const guide = new Guide($('guide'), {
+  show: (card) => {
+    if (card === 'house') {
+      lightHouse(myself());
+      // close enough to read the name over it, and no light on top of the name
+      const h = myself().home;
+      beam.visible = shell.visible = false;
+      camera.position.set(h.x + 11, h.top + 9, h.z + 11);
+      controls.target.y = lookNow.y = h.top - (camera.aspect < 1 ? 3 : 0.5);
+    }
+    else if (card === 'apartment') lightApartment(myself(), Number(guide.home.ref));
+    else if (card === 'money') {
+      showHome(null);
+      followed = myself();
+      walkFromHome(followed);
+      setMode('follow');
+      camera.position.copy(followed.pos).addScaledVector(followed.dir, -6).add(new THREE.Vector3(0, 5, 0));
+      lookNow.set(followed.pos.x, 1.6, followed.pos.z);
+      noteClosed = true; // the note on entering says the same
+      updateNote();
+    } else {
+      setMode('orbit');
+      if (bazaar) lookAtPlace('bazaar-in');
+    }
+  },
+  done: () => {
+    store.set(guideKey(), '1');
+    showHome(null);
+    camera.position.set(120, 85, 140);
+    lookNow.set(0, 10, 0);
+    setMode('orbit');
+    controls.autoRotate = true;
+  },
+});
+// their character comes out by their door, on an open street: in the souq a tent pole may stand before the camera
+function walkFromHome(w) {
+  const from = guide.home?.type === 'house' ? w.home : { x: 0, z: 0 }; // from an apartment: the square, away from the awnings by the mall
+  const away = (n) => Math.hypot(graph[n].p.x - from.x, graph[n].p.y - from.z);
+  const inWalls = (n) => Math.abs(graph[n].p.x) < R && Math.abs(graph[n].p.y) < R;
+  const nearest = (list) => list.filter(inWalls).sort((a, b) => away(a) - away(b))[0];
+  const start = nearest(graph.map((_, n) => n));
+  Object.assign(w, { from: start, to: nearest(graph[start].n), t: 0.3, pause: 0 });
+  residents.update(0, camera);
+}
+async function startGuide() {
+  if (!me || guide.isOpen) return;
+  if (arrivedGuided) store.set(guideKey(), '1');
+  if (guideSeen() || params.get('mode') || reels) return;
+  // the password page comes first; its button, or closing it, leads here
+  if (firstLogin && !me.hasPassword && $('acct').classList.contains('show')) return;
+  if (!myself()) await refreshCity().catch(() => {}); // joined a moment ago
+  const w = myself();
+  if (!w || guide.isOpen) return;
+  const flat = w.data.assets.find((a) => a.type === 'apartment');
+  closePanels();
+  guide.open(w.home ? { type: 'house' } : flat && mall ? { type: 'apartment', ref: flat.ref } : null);
 }
 
 // me, with the time the balance was read: it keeps growing on the page while my character works
@@ -1341,7 +1417,10 @@ $('btn-acct').onclick = () => {
   closePanels('acct');
   $('acct').classList.toggle('show');
 };
-$('acct-close').onclick = () => $('acct').classList.remove('show');
+$('acct-close').onclick = () => {
+  $('acct').classList.remove('show');
+  startGuide();
+};
 $('shop-login').onclick = () => {
   $('shop').classList.remove('show');
   $('acct').classList.add('show');
