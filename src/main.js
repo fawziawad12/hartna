@@ -24,7 +24,7 @@ import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Mosque, MOSQUE_BLOCKS, closedStreet } from './mosque.js';
 import { ltr } from './signs.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
-import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
+import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, nextShift, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -136,7 +136,12 @@ function setMode(m) {
     cinema.reset();
     if (params.get('ct')) cinema.t = Number(params.get('ct'));
   }
-  if (m === 'follow' && !followed) followed = residents.list[Math.floor(Math.random() * residents.list.length)];
+  if (m === 'follow' && !followed) {
+    // somebody who is out walking, not one who stands still
+    const out = residents.list.filter((w) => w.working || w.drive);
+    const from = out.length ? out : residents.list;
+    followed = from[Math.floor(Math.random() * from.length)];
+  }
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
   if (m === 'follow' && followed) {
     showHome(null);
@@ -319,7 +324,7 @@ const refreshCard = () => {
 function updateCardMoney() {
   if (!cardResident) return;
   $('card-money').textContent = `${CURRENCY.emoji} ${fmt(moneyNow(cardResident))} ${CURRENCY.ar}`;
-  $('card-rate').textContent = workNow(cardResident) ? `🚶 عم يشتغل، ${fmt(incomePerHour(cardResident))} ${CURRENCY.emoji} بالساعة` : '😴 واقف، بيرجع يشتغل لما صاحبه يفوت المدينة';
+  $('card-rate').textContent = workNow(cardResident) ? `🚶 عم يشتغل، ${fmt(incomePerHour(cardResident))} ${CURRENCY.emoji} بالساعة` : `😴 دوامه بيبلّش ${clockTime(nextShift(cardResident))}، أو أول ما صاحبه يفوت المدينة`;
 }
 setInterval(updateCardMoney, 1000);
 function hideCard() {
@@ -1508,7 +1513,7 @@ function updateMyMoney() {
   if (!me || !$('me-money')) return;
   $('me-money').textContent = `${CURRENCY.emoji} ${fmt(moneyNow(meNow()))} ${CURRENCY.ar}`;
   const work = workNow(me);
-  $('me-work').textContent = work ? `🚶 لاعبك عم يشتغل لحد ${clockTime(work.until)}، ${fmt(me.income)} ${CURRENCY.emoji} بالساعة` : '😴 لاعبك واقف وما عم يجمع مصاري';
+  $('me-work').textContent = work ? `🚶 لاعبك عم يشتغل لحد ${clockTime(work.until)}، ${fmt(me.income)} ${CURRENCY.emoji} بالساعة` : `😴 لاعبك واقف، ودوامه بيبلّش ${clockTime(nextShift(me))}`;
 }
 setInterval(updateMyMoney, 1000);
 
