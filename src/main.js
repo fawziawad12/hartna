@@ -14,6 +14,7 @@ import { Cinematic } from './cinematic.js';
 import { makeLabel } from './labels.js';
 import { Ground } from './ground.js';
 import { Walker } from './walk.js';
+import { Pan } from './pan.js';
 import { Live } from './live.js';
 import { CityAudio } from './audio.js';
 import { online, rpc } from './api.js';
@@ -116,6 +117,7 @@ function setMode(m) {
   if (mode === 'walk' && m !== 'walk') stopWalk();
   mode = m;
   controls.enabled = m === 'orbit';
+  if (m !== 'orbit') pan.stop();
   document.body.classList.toggle('touring', m === 'cinema');
   document.body.classList.toggle('walking', m === 'walk');
   if (document.body.classList.toggle('showing', m === 'show') === false) for (const w of residents.list) w.body.group.visible = true;
@@ -596,6 +598,8 @@ function openClothes() {
 }
 $('shop-try').onclick = $('exit-show').onclick = openClothes;
 
+const pan = new Pan(() => mode === 'orbit' && !wardrobe.isOpen && !guide.isOpen);
+
 // ---- Loop -----------------------------------------------------------------------------------------
 const clock = new THREE.Clock();
 const camGoal = new THREE.Vector3();
@@ -623,6 +627,7 @@ function frame() {
   sun.position.copy(sun.target.position).add(sunOffset);
   updateHighlight(clock.elapsedTime);
   if (mode === 'orbit') {
+    if (pan.update(dt, camera, controls.target)) controls.autoRotate = false;
     controls.update();
     lookNow.copy(controls.target);
   } else if (mode === 'cinema') {
@@ -686,7 +691,7 @@ function startWalk() {
     const { x, z, yaw } = residentOf(walkName)?.drive || { x: 0, z: 0, yaw: 0 };
     return { token, username: walkName, x, z, yaw };
   });
-  toast(matchMedia('(hover: hover) and (pointer: fine)').matches ? 'امشي بالأسهم أو WASD، و Shift للركض. اسحب بالماوس لتلف 👀' : 'حرّك العصا لتمشي، واسحب الشاشة لتلف 👀');
+  toast(matchMedia('(hover: hover) and (pointer: fine)').matches ? 'امشي بالأسهم أو WASD، و Shift للركض. عجلة الماوس للزوم، واسحب بالماوس لتلف 👀' : 'حرّك العصا لتمشي، واسحب الشاشة لتلف 👀');
 }
 
 // straight to a place, for whoever doesn't want to walk that far: { x, z, yaw }, looking along yaw

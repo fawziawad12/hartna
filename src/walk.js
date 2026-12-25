@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // Dragging the picture turns the camera, which stays behind the character.
 const WALK = 3.4; // metres a second
 const RUN = 6.5;
-const KEYS = { ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+export const KEYS = { ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
 const TILTS = [0, 0.15, 0.3, 0.45, 0.6, 0.8, 1, 1.2]; // look from higher up when a house is in the way
 
 export class Walker {
@@ -45,7 +45,10 @@ export class Walker {
       }
       Object.assign(drag, { x: e.clientX, y: e.clientY });
     });
-    canvas.addEventListener('wheel', (e) => this.on && (this.dist = THREE.MathUtils.clamp(this.dist + e.deltaY * 0.008, 3.5, 16)), { passive: true });
+    // the mouse wheel zooms (some browsers count it in lines instead of pixels)
+    canvas.addEventListener('wheel', (e) => {
+      if (this.on) this.dist = THREE.MathUtils.clamp(this.dist * Math.exp(e.deltaY * (e.deltaMode ? 33 : 1) * 0.0015), 3, 24);
+    }, { passive: true });
 
     const knob = stick.firstElementChild;
     let finger = null;
@@ -119,9 +122,10 @@ export class Walker {
       // against a wall the legs stop too
       if (dt) drive.v = Math.hypot(drive.x - from[0], drive.z - from[1]) / dt;
       if (drive.v < 0.3) drive.v = 0;
-      // walking to the side slowly brings the camera round
+      // walking to the side with the thumb slowly brings the camera round; with keys the view stays, so that
+      // left and right are always the screen's
       if (this.turned > 0) this.turned -= dt;
-      else this.yaw -= x * dt * 1.1;
+      else if (this.thumb[0] || this.thumb[1]) this.yaw -= x * dt * 1.1;
     }
     drive.y = ground.heightAt(drive.x, drive.z);
     this._camera(dt, drive, ground);
