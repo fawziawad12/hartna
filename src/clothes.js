@@ -332,6 +332,11 @@ export const PIECES = {
     ]),
   }),
 
+  // no shoes, as in a mosque; nobody buys these
+  barefoot: (skin) => ({
+    ...both(() => [part(ball(0.088, 14, 8), skin, { at: [0, -0.75, 0.045], size: [0.8, 0.55, 1.45] }), part(tube(0.06, 0.066, 0.12), skin, { at: [0, -0.71, 0] })]),
+  }),
+
   // ---- extras: on the face, around the neck, on the back
   sunglasses: () => ({
     body: [
@@ -418,6 +423,11 @@ export const PIECES = {
   },
 };
 
+const FOOTWEAR = ['sandals', 'sneakers', 'boots'];
+const HEADWEAR = ['beanie', 'cap', 'tarboush', 'shemagh', 'hijab', 'crown'];
+// the same clothes for inside a mosque: shoes off, and a girl covers her hair
+export const mosqueLook = (look, girl) => [...look.filter((k) => !FOOTWEAR.includes(k) && !(girl && HEADWEAR.includes(k))), 'barefoot', ...(girl ? ['hijab'] : [])];
+
 // ---- Dressing somebody --------------------------------------------------------------------------------
 const JOINTS = ['body', 'armL', 'armR', 'legL', 'legR'];
 
@@ -462,7 +472,7 @@ function sew(skin, look, girl) {
   const parts = skinParts(skin, girl);
   for (const j of JOINTS) parts[j] ||= [];
   const has = (keys) => keys.find((k) => look.includes(k));
-  const worn = [...(has(['hoodie', 'football', 'leather', 'suit', 'thobe', 'abaya', 'tatreez', 'gold']) ? [] : [girl ? 'hartnaGirl' : 'hartna']), ...(has(['sandals', 'sneakers', 'boots']) ? [] : [girl ? 'shoesGirl' : 'shoes']), ...look];
+  const worn = [...(has(['hoodie', 'football', 'leather', 'suit', 'thobe', 'abaya', 'tatreez', 'gold']) ? [] : [girl ? 'hartnaGirl' : 'hartna']), ...(has([...FOOTWEAR, 'barefoot']) ? [] : [girl ? 'shoesGirl' : 'shoes']), ...look];
   let bald = false;
   for (const key of worn) {
     const p = PIECES[key](skin);

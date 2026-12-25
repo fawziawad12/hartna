@@ -113,6 +113,7 @@ body.reels #card { right: 50%; transform: translateX(50%); bottom: 140px; }
 #toast { position: absolute; top: 18px; left: 50%; transform: translate(-50%, -20px); background: rgba(30,17,8,.9); border: 1px solid var(--line); color: var(--ink); padding: 8px 16px; border-radius: 999px; font-size: 14px; opacity: 0; pointer-events: none; transition: .3s; z-index: 40; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast.bad { border-color: #ff7b7b; }
+body.walking #toast { top: 84px; }
 .ig { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 700; color: #2a1606; background: linear-gradient(90deg, #ffc56e, #ff9a5a); border-radius: 999px; padding: 4px 12px; text-decoration: none; direction: rtl; }
 .ig:hover { filter: brightness(1.08); }
 body.reels .ig { display: none; }
@@ -166,6 +167,8 @@ body.walking .brand, body.walking .find, body.walking .bar, body.walking .hint {
 #stick { position: absolute; left: 26px; bottom: calc(34px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; background: rgba(35,20,10,.4); border: 2px solid var(--line); pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 #stick i { position: absolute; inset: 34px; border-radius: 50%; background: var(--gold); opacity: .85; box-shadow: 0 3px 12px rgba(0,0,0,.4); }
 @media (hover: hover) and (pointer: fine) { #stick { display: none; } }
+#walk-go { position: absolute; top: 66px; left: 14px; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+#walk-go button { min-height: 44px; font: inherit; font-size: 14px; font-weight: 700; color: var(--ink); background: rgba(20,10,4,.7); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
 body.walking.clean #walk-ui { display: none; }
 #btn-walk[data-live]::after { content: attr(data-live) ' 🟢'; font-size: 10px; font-weight: 700; line-height: 1; color: #9be29b; }
 

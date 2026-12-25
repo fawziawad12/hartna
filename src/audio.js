@@ -180,13 +180,20 @@ export class CityAudio {
     this.population = n;
   }
 
+  // silence, inside the mosque
+  hush(on) {
+    if (this.hushed === on) return;
+    this.hushed = on;
+    if (this.ctx) this.master.gain.setTargetAtTime(this.on && !on ? 0.8 : 0, this.ctx.currentTime, 0.5);
+  }
+
   async toggle(force) {
     const want = force ?? !this.on;
     if (want && !this.ctx) this._init();
     if (!this.ctx) return false;
     if (want) await this.ctx.resume();
     this.on = want;
-    this.master.gain.setTargetAtTime(want ? 0.8 : 0, this.ctx.currentTime, 0.6);
+    this.master.gain.setTargetAtTime(want && !this.hushed ? 0.8 : 0, this.ctx.currentTime, 0.6);
     return want;
   }
 }

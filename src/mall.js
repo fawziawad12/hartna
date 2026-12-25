@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Batch } from './batch.js';
 import { Signs, fitText, ltr, texture, GOLD } from './signs.js';
 import { archGeometry, mat, S } from './city.js';
-import { LEADERS, MALL } from './economy.js';
+import { HONOURS, LEADERS, MALL } from './economy.js';
 
 // The commercial mall (مجمّع مدينتنا): shops at street level, apartments above with the owner's
 // name in front of each door, and the billboard of the richest residents on the roof.
@@ -158,6 +158,8 @@ export function apartmentWall(batch, signs, at, side, apartments, { first = 1, s
       const n = f * SIDES.length * BAYS + side * BAYS + k + first;
       const x = bayX(k);
       const owner = apartments[n];
+      const honour = HONOURS[owner];
+      if (honour) honourHome(batch, signs, (...a) => at(x + a[0], y + a[1], ...a.slice(2)), honour);
       // somebody lives here: the light is on
       const key = owner ? 'window' : 'solid';
       const glass = owner ? '#ffc47a' : '#35506b';
@@ -169,9 +171,33 @@ export function apartmentWall(batch, signs, at, side, apartments, { first = 1, s
       // coloured shutters
       for (const q of [-1, 1]) box('solid', at(x + q * 1.08, y + 1.5, 0.1, 0.42, 1.25, 0.08), shutters[(n * 3 + f) % shutters.length]);
       box('lantern', at(x + BAY / 2 - 0.3, y + 2.6, 0.7, 0.16, 0.24, 0.16), '#ffb347');
-      signs.add(owner ? ltr(`@${owner}`) : `شقة ${n}`, at(x, y + 0.56, 1.19), owner ? 2.5 : 2.0, owner ? 0.62 : 0.5, owner ? '#7a2e12' : '#cdb68c', owner ? '#ffe9bd' : '#5a4020');
+      signs.add(owner ? ltr(`@${owner}`) : `شقة ${n}`, at(x, y + 0.56, 1.19), owner ? 2.5 : 2.0, owner ? 0.62 : 0.5, honour ? '#0f5a54' : owner ? '#7a2e12' : '#cdb68c', owner ? '#ffe9bd' : '#5a4020');
     }
   }
+}
+
+// The one home of its kind: a gold arch around the balcony, turquoise cloth, lamps and flowers, and the reason
+// written over it. at() counts from the middle of the apartment's floor.
+const honourArch = archGeometry(3.3, 3.05, 2.75, 1.3, 0.3);
+function honourHome(batch, signs, at, text) {
+  const box = (key, M, color) => batch.add(key, G.box, M, color);
+  batch.add('solid', honourArch, at(0, 0.1, 1.2), '#e9b440');
+  for (const s of [-1, 1]) {
+    // posts with a lamp on top
+    batch.add('solid', G.oct, at(s * 1.62, 1.7, 1.42, 0.16, 3.4, 0.16), TEAL);
+    for (const y of [0.15, 1.2, 3.3]) batch.add('solid', G.oct, at(s * 1.62, y, 1.42, 0.23, 0.14, 0.23), '#e9b440');
+    box('lantern', at(s * 1.62, 3.72, 1.42, 0.28, 0.42, 0.28), '#ffd27a');
+    batch.add('solid', G.cone, at(s * 1.62, 4.15, 1.42, 0.3, 0.36, 0.3), '#e9b440');
+    // curtains tied to the sides
+    for (let k = 0; k < 3; k++) box('solid', at(s * (1.3 - k * 0.13), 1.95 + k * 0.17, 1.0, 0.12, 1.5 - k * 0.34, 0.1, 0, 0, s * 0.1 * k), k % 2 ? '#f6ead2' : TEAL);
+  }
+  // little lamps on a string and a box of flowers on the rail
+  for (let k = -5; k <= 5; k++) batch.add('lantern', G.sphere, at(k * 0.25, 2.42 + (k * k) * 0.012, 1.46, 0.06, 0.08, 0.06), k % 2 ? '#ffd27a' : '#8fe0d8');
+  box('solid', at(0, 1.1, 1.3, 2.7, 0.2, 0.3), '#8a4b2a');
+  for (let k = -6; k <= 6; k++) batch.add('solid', G.sphere, at(k * 0.2, 1.3 + (k % 2 ? 0.05 : 0), 1.32, 0.16, 0.16, 0.16), ['#5b8a3c', '#e0527a', '#f3f0e6', '#f2b632'][(k + 6) % 4]);
+  // the sign over it
+  box('solid', at(0, 3.52, 1.42, 3.05, 0.86, 0.12), '#e9b440');
+  signs.add(text, at(0, 3.52, 1.5), 2.9, 0.725, '#0f5a54', '#ffe2a0');
 }
 
 // Where the window of the k-th apartment (from 0) of the building at pos is, numbered as in apartmentWall

@@ -22,6 +22,7 @@ export class Ground {
   // rooms: the insides people can walk into, so that the camera stays under the roof: { x0, x1, z0, z1, top,
   // doors: [{ x, z, w, h }] } in the city's own coordinates (the inner faces of the walls, the lowest part of the
   // ceiling, and the middle, width and height of each opening). The walls themselves must have the opening.
+  // A room of a building that is turned has `turn`: { x, z, yaw }, and its measures are seen from there.
   constructor(roots, rooms = []) {
     this.rooms = rooms;
     this.top = new Uint8Array(NX * NZ); // 0 = free, else how high the obstacle is (in 10 cm)
@@ -143,8 +144,9 @@ export class Ground {
   }
 
   // the same, but only for walls and roofs of rooms: a line gets in or out of a room only through its door
-  indoors(head, dir, far) {
+  indoors(from, to, far) {
     for (const m of this.rooms) {
+      const [head, dir] = m.turn ? [turned(m.turn, from, 1), turned(m.turn, to, 0)] : [from, to];
       let inside = within(m, head);
       let left = Infinity; // where the line went out: the wall over the door has a thickness
       for (let d = 0.1; d <= far + 0.3; d += 0.1) {
@@ -160,6 +162,12 @@ export class Ground {
   }
 }
 
+// a point (place = 1) or a direction (place = 0) as a turned building sees it
+const turned = ({ x, z, yaw }, p, place) => {
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  const [dx, dz] = [p.x - x * place, p.z - z * place];
+  return { x: dx * c - dz * s, y: p.y, z: dx * s + dz * c };
+};
 const within = (m, p) => p.x > m.x0 && p.x < m.x1 && p.z > m.z0 && p.z < m.z1 && p.y < m.top;
 const throughDoor = (m, x, y, z) => m.doors.some((o) => y < o.h - 0.2 && Math.hypot(x - o.x, z - o.z) < o.w / 2 - 0.1);
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeLabel } from './labels.js';
 import { mulberry32, hashString, pick } from './rng.js';
-import { buildPerson, skinOf } from './clothes.js';
+import { buildPerson, mosqueLook, skinOf } from './clothes.js';
 import { lookOf, workNow } from './economy.js';
 
 export class Residents {
@@ -74,6 +74,23 @@ export class Residents {
     w.off = { x: 0, z: 0 };
     this._place(w, 0);
     w.off = { x: x - w.pos.x, z: z - w.pos.z };
+  }
+
+  // inside the mosque, or outside again: only how they look changes
+  setInMosque(w, inside) {
+    if (!!w.inMosque === inside) return;
+    w.inMosque = inside;
+    const girl = w.data.character === 'girl';
+    const look = lookOf(w.data.outfit);
+    const old = w.body;
+    w.body = buildPerson(w.skin, inside ? mosqueLook(look, girl) : look, { girl, phone: !inside });
+    w.body.group.position.copy(old.group.position);
+    w.body.group.rotation.copy(old.group.rotation);
+    w.body.hit.userData.resident = w;
+    this.hits[this.hits.indexOf(old.hit)] = w.body.hit;
+    this.scene.remove(old.group);
+    this.scene.add(w.body.group);
+    w.body.group.add(w.label);
   }
 
   // out working and walking, or standing still until the owner opens the city (😴 on the name)
@@ -173,7 +190,7 @@ export class Residents {
       b.legR.rotation.x = -s * b.stride;
       b.armL.rotation.x = -s * 0.8;
       // right arm holds the phone; lifts it up to look at it when paused
-      b.armR.rotation.x = THREE.MathUtils.lerp(-0.35 + s * 0.2, -1.25, w.look);
+      b.armR.rotation.x = w.inMosque ? s * 0.8 : THREE.MathUtils.lerp(-0.35 + s * 0.2, -1.25, w.look);
       if (!w.drive) b.group.position.y = Math.abs(Math.cos(w.phase)) * 0.04 * walk;
       // keep name tags readable from afar
       if (camera) {

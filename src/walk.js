@@ -16,6 +16,8 @@ export class Walker {
     this.thumb = [0, 0];
     this.yaw = 0; // where the camera looks
     this.tilt = 0.34;
+    this.up = 0; // looking up, at a dome or a minaret
+    this.calm = false; // no running, in a mosque
     this.dist = 7.5;
     this.look = new THREE.Vector3();
 
@@ -35,7 +37,10 @@ export class Walker {
       if (drag?.id !== e.pointerId) return;
       if (this.on) {
         this.yaw -= (e.clientX - drag.x) * 0.006;
-        this.tilt = THREE.MathUtils.clamp(this.tilt + (e.clientY - drag.y) * 0.004, 0.12, 1.2);
+        // below the lowest place behind the character, the camera starts to look up
+        const tilt = THREE.MathUtils.clamp(this.tilt - this.up + (e.clientY - drag.y) * 0.004, 0.12 - 0.85, 1.2);
+        this.tilt = Math.max(0.12, tilt);
+        this.up = this.tilt - tilt;
         this.turned = 1.5; // leave the camera where the player put it for a moment
       }
       Object.assign(drag, { x: e.clientX, y: e.clientY });
@@ -84,6 +89,7 @@ export class Walker {
     this.fresh = true;
     this.yaw = drive.yaw;
     this.tilt = 0.34;
+    this.up = 0;
     this.dist = 7.5;
     this.turned = 0;
     Object.assign(drive, ground.nearest(drive.x, drive.z));
@@ -99,6 +105,7 @@ export class Walker {
     let speed = Math.hypot(x, y) * RUN;
     for (const code of this.keys) if (KEYS[code]) (x += KEYS[code][0]), (y += KEYS[code][1]);
     if (!this.thumb[0] && !this.thumb[1]) speed = x || y ? (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? RUN : WALK) : 0;
+    if (this.calm) speed = Math.min(speed, WALK);
     const len = Math.hypot(x, y);
     drive.v = 0;
     if (len && speed) {
@@ -144,6 +151,7 @@ export class Walker {
     const far = (this.view.far = ground.indoors(this.look, dir, this.view.far));
     this.camera.position.copy(this.look).addScaledVector(dir, far);
     this.camera.lookAt(this.look);
+    this.camera.rotateX(this.up);
     this.fresh = false;
   }
 }

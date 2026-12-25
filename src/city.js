@@ -78,7 +78,8 @@ export function createMaterials() {
 // an apartment, and the stalls the stall market (bazaar.js) has no place for. Each takes one place in the souq, the nearest to `marketX` first.
 // flat = { x0, x1, z0, z1 }: ground outside the walls kept free of dunes and palms (the stall market).
 // reserved = blocks [i, j] kept free of houses (the mall); keep them outside lots 1..100.
-export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [], market = [], marketX = 0, flat = null } = {}) {
+// open(x, z) = true where no stall of the souq may stand (in front of the mosque).
+export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [], market = [], marketX = 0, flat = null, open = null } = {}) {
   const mainRng = mulberry32(seed);
   const added = [];
   const sceneAdd = (o) => {
@@ -426,7 +427,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
     for (let k = 0; k < 6; k++) {
       const x = i * S - B / 2 + 2.9 + k * 3.0;
       if (i !== 0) places.push([frame(x, B / 2, 0), x, B / 2 + 0.8]);
-      places.push([frame(x, B / 2 + W, Math.PI), x, B / 2 + W - 0.8]);
+      if (!open?.(x, B / 2 + W + 1)) places.push([frame(x, B / 2 + W, Math.PI), x, B / 2 + W - 0.8]);
     }
   }
   // the mall's side of the street fills up first
@@ -581,8 +582,9 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
 }
 
 // Walking graph: street intersections, connected to their 4 neighbours. `lanes` = the lanes of the stall
-// market outside the western gate ({ xs, zs }, xs[0] nearest to the gate).
-export function buildStreetGraph(lanes = null) {
+// market outside the western gate ({ xs, zs }, xs[0] nearest to the gate). closed(x, z) = true for crossings that
+// something was built on (the mosque).
+export function buildStreetGraph(lanes = null, closed = null) {
   const nodes = [];
   const idx = (a, b) => (a + N + 1) * (2 * N + 2) + (b + N + 1);
   for (let a = -N - 1; a <= N; a++) for (let b = -N - 1; b <= N; b++) nodes.push({ p: new THREE.Vector2((a + 0.5) * S, (b + 0.5) * S), n: [] });
@@ -594,6 +596,14 @@ export function buildStreetGraph(lanes = null) {
       if (b < N) me.n.push(idx(a, b + 1));
       if (b > -N - 1) me.n.push(idx(a, b - 1));
     }
+  if (closed) {
+    const shut = nodes.map((o) => closed(o.p.x, o.p.y));
+    const number = new Map();
+    nodes.forEach((o, k) => shut[k] || number.set(k, number.size));
+    const left = nodes.filter((o, k) => !shut[k]);
+    for (const o of left) o.n = o.n.filter((k) => !shut[k]).map((k) => number.get(k));
+    nodes.splice(0, nodes.length, ...left);
+  }
   const street = new Map(nodes.map((o, k) => [`${o.p.x},${o.p.y}`, k]));
   const at = (x, z) => {
     const key = `${x},${z}`;
