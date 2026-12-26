@@ -1103,7 +1103,7 @@ async function useLink() {
     const r = await rpc('login_link', { p_key: linkKey });
     dropLink();
     if (r.status !== 'ok') {
-      toast('هالرابط خلص أو انفتح قبل، ادخل من زر الإنستغرام', true);
+      toast('هالرابط خلص أو انفتح قبل، ادخل بكود عالخاص', true);
       return renderAccount();
     }
     await enterAs(r);
@@ -1234,20 +1234,20 @@ async function askCode() {
 
 // Nobody types a name: the site gives a code, and the account that sends it to our DM is the one that gets in.
 function renderLogin(el) {
-  el.innerHTML = `<p>بتدخل بحساب الإنستغرام تبعك، بدون كلمة سر.</p>
-    <button class="gold wide" id="acct-ask">📩 ادخل بالإنستغرام</button>
+  el.innerHTML = `<input id="acct-user" placeholder="الإيميل أو اسمك بالإنستغرام" aria-label="الإيميل أو اسمك بالإنستغرام" autocomplete="username" dir="auto" />
+    <input id="acct-pw" type="password" placeholder="كلمة سر الموقع" aria-label="كلمة سر الموقع" autocomplete="current-password" dir="auto" />
+    <button class="gold wide" id="acct-login">ادخل</button>
+    <div class="or">أول مرة، أو نسيت كلمة السر؟</div>
+    <button class="ghost wide" id="acct-ask">📩 ادخل بكود عالخاص</button>
     <details><summary>🔢 معي كود منكم</summary>
       <input id="acct-code" aria-label="كودك" inputmode="numeric" autocomplete="one-time-code" placeholder="0000 0000" dir="ltr" />
       <p class="bad" id="acct-code-msg" role="alert" hidden></p>
-      <button class="gold" id="acct-code-go">ادخل لحسابي</button></details>
-    <details><summary>🔑 عندي كلمة سر</summary>
-      <input id="acct-user" placeholder="اسمك أو إيميلك أو اسم الدخول" autocomplete="username" dir="auto" />
-      <input id="acct-pw" type="password" placeholder="كلمة سر الموقع (مش الإنستغرام)" autocomplete="current-password" dir="auto" />
-      <button class="gold" id="acct-login">ادخل</button></details>`;
+      <button class="gold" id="acct-code-go">ادخل لحسابي</button></details>`;
   $('acct-ask').onclick = askCode;
   $('acct-code-go').onclick = useCode;
   $('acct-code').onkeydown = (e) => e.key === 'Enter' && useCode();
   $('acct-login').onclick = passwordLogin;
+  $('acct-pw').onkeydown = (e) => e.key === 'Enter' && passwordLogin();
 }
 
 function renderAccount() {
