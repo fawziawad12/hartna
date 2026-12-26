@@ -274,5 +274,12 @@ body.guiding #hud > :not(#guide, #toast), body.guiding .hint { display: none; }
 #acct .code-label { font-size: 16px; font-weight: 700; opacity: 1; margin-top: 8px; }
 #acct #acct-code { font-size: 26px; font-weight: 700; letter-spacing: 3px; text-align: center; padding: 10px; }
 #acct #acct-code::placeholder { opacity: .3; }
-#acct .or { text-align: center; font-size: 14px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
-#acct .ghost.dm { font-size: 15px; margin-top: 10px; }
+#acct .help { font-size: 17px; font-weight: 700; min-height: 48px; margin-top: 8px; border: 2px solid var(--gold); }
+#acct .how { margin: 10px 0; padding: 0; list-style: none; counter-reset: how; }
+#acct .how li { counter-increment: how; position: relative; padding-inline-start: 38px; margin-bottom: 10px; font-size: 14px; }
+#acct .how li::before { content: counter(how); position: absolute; inset-inline-start: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--gold); color: #2a1708; font-weight: 700; display: grid; place-items: center; }
+#acct .how b { display: block; }
+#acct .how span { opacity: .8; font-size: 13px; }
+#acct .link { display: block; margin: 6px auto 0; min-height: 44px; padding: 0 12px; background: none; border: 0; color: var(--gold); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
+#acct .code.name { font-size: 20px; direction: ltr; overflow-wrap: anywhere; letter-spacing: 0; }
+#note #note-help { min-height: 44px; margin-inline-start: 8px; }
