@@ -1102,7 +1102,7 @@ async function useLink() {
     const r = await rpc('login_link', { p_key: linkKey });
     dropLink();
     if (r.status !== 'ok') {
-      toast('هالرابط خلص أو انفتح قبل، ابعتلنا رسالة بالإنستغرام ومنعطيك غيره', true);
+      toast('هالرابط خلص أو انفتح قبل، ادخل من زر الإنستغرام', true);
       return renderAccount();
     }
     await enterAs(r);
@@ -1135,21 +1135,19 @@ async function useCode() {
     $('acct-code-msg').hidden = !msg;
   };
   const code = readCode(input.value);
-  if (/HRT/i.test(input.value)) return say('هاد كود التعليقات القديم. ابعتلنا عالخاص بيوصلك كود جديد.');
+  if (/HRT/i.test(input.value)) return say('هاد الكود بتبعتلنا ياه عالخاص، مش بتكتبه هون.');
   if (!code) return say('الكود 8 أرقام، انسخه من رسالتنا عالخاص.');
   say('');
   $('acct-code-go').disabled = true;
   try {
     const r = await rpc('login_code', { p_code: code });
     if (r.status === 'ok') return await enterAs(r);
-    say(r.status === 'locked' ? 'في محاولات كتير غلط، استنّى ربع ساعة وجرّب كمان مرة.' : 'الكود غلط أو خلص وقته. تأكد منه، أو ابعتلنا رسالة ومنعطيك غيره.');
+    say(r.status === 'locked' ? 'في محاولات كتير غلط، استنّى ربع ساعة وجرّب كمان مرة.' : 'الكود غلط أو خلص وقته. تأكد منه، أو ادخل من الزر اللي فوق.');
   } catch (e) {
     say(e.message);
   }
   if ($('acct-code-go')) $('acct-code-go').disabled = false;
 }
-
-const DM_WORD = 'دخول';
 
 async function act(fn, args, okMsg, onOk) {
   try {
@@ -1220,19 +1218,32 @@ async function passwordLogin() {
   }
 }
 
-// Nobody types a name: the account that messages us is the one that gets the code.
+async function askCode() {
+  $('acct-ask').disabled = true;
+  try {
+    const r = await rpc('request_code', { p_username: 'guest' }); // whoever sends it to our DM is the one who gets in (claimed_by)
+    setPending({ username: 'guest', code: r.code, secret: r.secret, dm: true });
+    renderAccount();
+    pollLogin();
+  } catch (e) {
+    toast(e.message, true);
+    $('acct-ask').disabled = false;
+  }
+}
+
+// Nobody types a name: the site gives a code, and the account that sends it to our DM is the one that gets in.
 function renderLogin(el) {
-  el.innerHTML = `<label for="acct-code" class="code-label">🔑 اكتب كودك</label>
-    <input id="acct-code" inputmode="numeric" autocomplete="one-time-code" placeholder="0000 0000" dir="ltr" />
-    <p class="bad" id="acct-code-msg" role="alert" hidden></p>
-    <button class="gold wide" id="acct-code-go">ادخل لحسابي</button>
-    <a class="ghost dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(DM_WORD)}">📩 ابعتلنا عالخاص بيوصلك الكود</a>
+  el.innerHTML = `<p>بتدخل بحساب الإنستغرام تبعك، بدون كلمة سر.</p>
+    <button class="gold wide" id="acct-ask">📩 ادخل بالإنستغرام</button>
+    <details><summary>🔢 معي كود منكم</summary>
+      <input id="acct-code" aria-label="كودك" inputmode="numeric" autocomplete="one-time-code" placeholder="0000 0000" dir="ltr" />
+      <p class="bad" id="acct-code-msg" role="alert" hidden></p>
+      <button class="gold" id="acct-code-go">ادخل لحسابي</button></details>
     <details><summary>🔑 عندي كلمة سر</summary>
       <input id="acct-user" placeholder="اسمك أو إيميلك أو اسم الدخول" autocomplete="username" dir="auto" />
       <input id="acct-pw" type="password" placeholder="كلمة سر الموقع (مش الإنستغرام)" autocomplete="current-password" dir="auto" />
       <button class="gold" id="acct-login">ادخل</button></details>`;
-  // if Instagram opens the chat without the word already written, it can be pasted
-  $('acct-dm').onclick = () => void navigator.clipboard?.writeText(DM_WORD).catch(() => {});
+  $('acct-ask').onclick = askCode;
   $('acct-code-go').onclick = useCode;
   $('acct-code').onkeydown = (e) => e.key === 'Enter' && useCode();
   $('acct-login').onclick = passwordLogin;
@@ -1261,12 +1272,15 @@ function renderAccount() {
       return;
     }
     if (pendingLogin) {
-      el.innerHTML = `<p>علّق هالكود على أي بوست بحساب <b>@${esc(cityInstagram())}</b>:</p>
-        <div class="code">${esc(pendingLogin.code)}</div>
-        <p>✅ أول ما يصير حسابك جاهز، <b>منبعتلك كود الدخول عالخاص بالإنستغرام</b>.</p>
-        <p>ما لقيته؟ شوف <b>طلبات المراسلة</b> عندك.</p>
-        <p class="muted">الكود صالح 3 أيام.</p>
+      const code = pendingLogin.code;
+      el.innerHTML = `<p>ابعتلنا هالكود عالخاص:</p>
+        <div class="code">${esc(code)}</div>
+        <a class="gold dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(code)}">📩 انسخ الكود وافتح الخاص</a>
+        <p>✅ أول ما نقرأه بتدخل لحالك، بدون ما تستنى رد.</p>
+        <p class="muted">ممكن ياخد كم ساعة. سكّر الصفحة عادي، وارجع افتحها من نفس المكان.</p>
         <button class="ghost" id="acct-cancel">إلغاء</button>`;
+      // if Instagram opens the chat without the code already written, it can be pasted
+      $('acct-dm').onclick = () => void navigator.clipboard?.writeText(code).catch(() => {});
       $('acct-cancel').onclick = () => {
         setPending(null);
         renderAccount();
@@ -1556,7 +1570,7 @@ function updateNote() {
     guest: `سجّل دخول، وكل ما تفوت المدينة بيتمشى وبيجمعلك مصاري ${OVERTIME_HOURS} ساعات زيادة.`,
   }[state];
   $('note-go').hidden = state === 'work';
-  $('note-go').textContent = me ? '🚶 رجّعه عالشغل' : '🔑 ادخل بالكود';
+  $('note-go').textContent = me ? '🚶 رجّعه عالشغل' : '👤 ادخل حسابي';
 }
 $('note-close').onclick = () => {
   noteClosed = true;
