@@ -170,9 +170,9 @@ function setMode(m) {
 }
 
 // ---- Day / night -----------------------------------------------------------------------
-// Day and night follow the real time in Jordan. Only the admin can override it.
-function ammanNight() {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Amman', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date());
+// Day and night follow the real time in Riyadh. Only the admin can override it.
+function cityNight() {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date());
   const h = Number(parts.find((p) => p.type === 'hour').value) + Number(parts.find((p) => p.type === 'minute').value) / 60;
   if (h >= 7 && h < 17) return 0; // day
   if (h >= 17 && h < 19) return (h - 17) / 2; // sunset
@@ -180,10 +180,10 @@ function ammanNight() {
   return 1; // night
 }
 let manualTime = isAdmin && params.get('time') ? (params.get('time') === 'night' ? 1 : 0) : null;
-let night = manualTime ?? ammanNight();
+let night = manualTime ?? cityNight();
 let nightTarget = night;
 setInterval(() => {
-  if (manualTime === null) nightTarget = ammanNight();
+  if (manualTime === null) nightTarget = cityNight();
 }, 60000);
 const C = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 const sunOffset = new THREE.Vector3();
@@ -1231,7 +1231,7 @@ async function act(fn, args, okMsg, onOk) {
 async function loadMe() {
   if (online && params.get('play')) {
     try {
-      const r = await rpc('login_preview', { p_key: params.get('play'), p_username: params.get('as') || 'fawzi_fmd' });
+      const r = await rpc('login_preview', { p_key: params.get('play'), p_username: params.get('as') });
       token = r.token;
       store.set('hartna_token', token);
       setPending(null);

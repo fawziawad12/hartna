@@ -140,7 +140,7 @@ export const PIECES = {
     ],
   }),
   shemagh: () => {
-    // red and white checks, as they are worn in Jordan, with the black cord on top
+    // red and white checks, with the black cord on top
     const checks = (n, m) => (u, v) => (v < 1.2 / m ? '#f7f2ea' : (cell(u, n) + cell(v, m)) % 2 ? '#c2202a' : '#f7f2ea');
     return {
       bald: true,

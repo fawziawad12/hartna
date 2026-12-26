@@ -8,14 +8,13 @@ import { makeLabel } from './labels.js';
 // The mosque (مسجد كرم): the idea that got the most likes under the reel of 2026-12-24. People walk into it.
 //
 // - It stands in the south-western corner of the city, straight with the streets. Only its inside is turned: the
-//   qibla wall, the mihrab, the minbar and the rows of the carpet face the qibla of Amman, whose time the city
-//   follows (x points east and z south). What is left between that wall and the outer one is closed.
+//   qibla wall, the mihrab, the minbar and the rows of the carpet face the qibla
+//   (x points east and z south). What is left between that wall and the outer one is closed.
 // - Mihrab in the middle of the qibla wall, minbar on its right for somebody who faces it, rows of the carpet
 //   across the qibla, entrance at the back, a place for women with its own door, shoes left at the door.
 // - No verses and no names of God on the walls, since people run around in here, and no pictures of living things.
 // - Nothing is sold in it and it earns nothing.
-const [AMMAN, MAKKAH] = [[31.9539, 35.9106], [21.4225, 39.8262]].map((p) => p.map(THREE.MathUtils.degToRad));
-export const QIBLA = Math.atan2(Math.sin(MAKKAH[1] - AMMAN[1]), Math.cos(AMMAN[0]) * Math.tan(MAKKAH[0]) - Math.sin(AMMAN[0]) * Math.cos(MAKKAH[1] - AMMAN[1])); // from north, clockwise
+export const QIBLA = 2.804915; // from north, clockwise, in radians
 const YAW = Math.PI - QIBLA;
 
 export const MOSQUE = { name: 'مسجد كرم', by: 'karamabughname' };
