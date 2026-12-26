@@ -4,6 +4,8 @@ import { mulberry32, hashString, pick } from './rng.js';
 import { buildPerson, mosqueLook, skinOf } from './clothes.js';
 import { lookOf, workNow } from './economy.js';
 
+const hasHome = (data) => data.assets.some((a) => a.type === 'home' || a.type === 'house' || a.type === 'apartment');
+
 export class Residents {
   constructor(scene, graph) {
     this.scene = scene;
@@ -26,6 +28,7 @@ export class Residents {
       body,
       label: null,
       working: null,
+      asleep: false,
       from: a,
       to: b,
       t: rng(),
@@ -43,6 +46,7 @@ export class Residents {
     this.list.push(w);
     this._setWorking(w, !!workNow(data));
     this._place(w, 0);
+    this._setAsleep(w);
     return w;
   }
 
@@ -60,20 +64,25 @@ export class Residents {
     if (!w.drive) return;
     w.drive = null;
     this._relabel(w);
+    const { x, z } = w.pos;
+    this._toStreet(w, x, z);
+    w.off = { x: x - w.pos.x, z: z - w.pos.z };
+  }
+
+  // onto the middle of the street nearest to a place
+  _toStreet(w, x, z) {
     let best = Infinity;
     this.graph.forEach((node, a) => {
       for (const b of node.n) {
         const [A, Bp] = [node.p, this.graph[b].p];
         const [dx, dz] = [Bp.x - A.x, Bp.y - A.y];
-        const t = THREE.MathUtils.clamp(((w.pos.x - A.x) * dx + (w.pos.z - A.y) * dz) / (dx * dx + dz * dz), 0, 0.99);
-        const d = Math.hypot(A.x + dx * t - w.pos.x, A.y + dz * t - w.pos.z);
+        const t = THREE.MathUtils.clamp(((x - A.x) * dx + (z - A.y) * dz) / (dx * dx + dz * dz), 0, 0.99);
+        const d = Math.hypot(A.x + dx * t - x, A.y + dz * t - z);
         if (d < best) (best = d), Object.assign(w, { from: a, to: b, t });
       }
     });
-    const { x, z } = w.pos;
-    w.off = { x: 0, z: 0 };
+    w.off = null;
     this._place(w, 0);
-    w.off = { x: x - w.pos.x, z: z - w.pos.z };
   }
 
   // inside the mosque, or outside again: only how they look changes
@@ -93,7 +102,24 @@ export class Residents {
     w.body.group.add(w.label);
   }
 
-  // out working and walking, or standing still until the owner opens the city (😴 on the name)
+  // Whoever is not working is at home, asleep: nobody to see or tap on the street. When work starts they come out
+  // near their home. (Without a home they stand where they are, with 😴 on the name.)
+  _setAsleep(w) {
+    const asleep = !w.working && !w.drive && w !== this.awake && hasHome(w.data);
+    if (asleep === w.asleep) return;
+    w.asleep = asleep;
+    if (asleep) {
+      this.scene.remove(w.body.group);
+      this.hits = this.hits.filter((h) => h !== w.body.hit);
+    } else {
+      const door = !w.drive && this.doorOf?.(w);
+      if (door) this._toStreet(w, door.x, door.z);
+      this.scene.add(w.body.group);
+      this.hits.push(w.body.hit);
+    }
+  }
+
+  // out working and walking, or not
   _setWorking(w, working) {
     w.working = working;
     this._relabel(w);
@@ -161,6 +187,8 @@ export class Residents {
       const b = w.body;
       const working = !!workNow(w.data, now);
       if (working !== w.working) this._setWorking(w, working);
+      this._setAsleep(w);
+      if (w.asleep) continue;
       if (w.drive || !working || w.off) {
         w.look = Math.max(0, w.look - dt * 3);
         w.phase += dt * (w.drive ? w.drive.v * 2.6 : w.off ? 5 : 0);
