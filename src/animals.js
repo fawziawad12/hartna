@@ -13,13 +13,9 @@ const CAMELS = [
   { way: square(0, 0, 90.8), start: 0.63, dress: '#b3262e' }, // all the way round the city, along the wall
   { way: [[-39, 13], [65, 13], [65, -39], [-39, -39]], start: 0.13, dress: '#1f6f8b' }, // the souq, then past the hospital
 ];
-const CATS = [
-  { block: [0, 1], start: 0.12, fur: '#e08a3c' },
-  { block: [0, 0], start: 0.55, fur: '#8d8f96' },
-  { block: [-1, 0], start: 0.4, fur: '#f3ece0' },
-  { block: [1, 0], start: 0.8, fur: '#33302f' },
-  { block: [0, -1], start: 0.3, fur: '#c9a27a' },
-];
+const CATS = ['#e08a3c', '#8d8f96', '#f3ece0', '#33302f', '#c9a27a', '#e08a3c', '#6f5a49', '#f3ece0', '#8d8f96', '#33302f', '#d9b48a', '#a8653a']; // one fur each
+const CAT_SIDE = 1.55; // a cat keeps this far from the middle of the street, clear of the stalls and lamps
+const CAT_AREA = 70; // cats stay on the streets between the houses, not on the ring along the wall
 const FLOCK = 9;
 const PATCHES = [{ x0: -6, x1: 6, z0: 8, z1: 10 }, { x0: -6, x1: 6, z0: -10, z1: -8 }]; // both sides of the square
 const PAVED = 0.1; // the height of its paving there
@@ -65,19 +61,19 @@ function shapes() {
   b.add('hoof', ball(10, 6), mat(0, -1.36, 0.035, 0.115, 0.06, 0.15), DARK);
 
   // cat, white here
-  b.add('cat', ball(), mat(0, 0.31, 0, 0.105, 0.115, 0.26), '#ffffff');
-  b.add('cat', ball(), mat(0, 0.45, 0.3, 0.105, 0.098, 0.1), '#ffffff');
-  b.add('cat', ball(8, 6), mat(0, 0.425, 0.385, 0.05, 0.036, 0.035), '#ffffff');
+  b.add('cat', ball(10, 8), mat(0, 0.31, 0, 0.105, 0.115, 0.26), '#ffffff');
+  b.add('cat', ball(10, 8), mat(0, 0.45, 0.3, 0.105, 0.098, 0.1), '#ffffff');
+  b.add('cat', ball(6, 5), mat(0, 0.425, 0.385, 0.05, 0.036, 0.035), '#ffffff');
   b.add('cat', ball(6, 5), mat(0, 0.438, 0.42, 0.014, 0.011, 0.01), '#d98a8a');
   for (const s of [-1, 1]) {
     b.add('cat', new THREE.ConeGeometry(0.05, 0.085, 5), mat(s * 0.062, 0.548, 0.285, 1, 1, 0.7, 0, 0, -s * 0.18), '#d8d0c8');
-    b.add('cat', ball(8, 6), mat(s * 0.045, 0.468, 0.386, 0.018, 0.021, 0.012), '#27331c');
+    b.add('cat', ball(6, 5), mat(s * 0.045, 0.468, 0.386, 0.018, 0.021, 0.012), '#27331c');
   }
-  for (const z of [-0.12, -0.02, 0.08]) b.add('cat', new THREE.TorusGeometry(1, 0.09, 5, 14, Math.PI), mat(0, 0.315, z, 0.096, 0.107 - Math.abs(z) * 0.06, 0.17), '#a89c92');
-  b.add('tail', bend([[0, 0, 0], [0, 0.04, -0.14], [0, 0.18, -0.22], [0, 0.32, -0.19]], 0.024, 10), null, '#ffffff');
-  b.add('paw', ball(8, 6), mat(0, 0, 0, 0.038, 0.05, 0.046), '#ffffff');
-  b.add('paw', tube(0.036, 0.027, 0.22, 8), mat(0, -0.11, 0), '#ffffff');
-  b.add('paw', ball(8, 6), mat(0, -0.215, 0.015, 0.034, 0.025, 0.045), '#ffffff');
+  for (const z of [-0.12, -0.02, 0.08]) b.add('cat', new THREE.TorusGeometry(1, 0.09, 4, 9, Math.PI), mat(0, 0.315, z, 0.096, 0.107 - Math.abs(z) * 0.06, 0.17), '#a89c92');
+  b.add('tail', bend([[0, 0, 0], [0, 0.04, -0.14], [0, 0.18, -0.22], [0, 0.32, -0.19]], 0.024, 7), null, '#ffffff');
+  b.add('paw', ball(6, 5), mat(0, 0, 0, 0.038, 0.05, 0.046), '#ffffff');
+  b.add('paw', tube(0.036, 0.027, 0.22, 6), mat(0, -0.11, 0), '#ffffff');
+  b.add('paw', ball(6, 5), mat(0, -0.215, 0.015, 0.034, 0.025, 0.045), '#ffffff');
 
   // pigeon
   b.add('pigeon', ball(12, 9), mat(0, 0.17, 0, 0.085, 0.085, 0.15, -0.25), '#8f99a8');
@@ -129,8 +125,11 @@ const smooth = (t) => t * t * (3 - 2 * t);
 const turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * Math.min(1, k);
 
 export class Animals {
-  constructor(scene) {
-    this.rng = mulberry32(41); // the same walk after every load
+  // graph: the crossings of the city's streets, as the residents use them
+  constructor(scene, graph) {
+    this.rng = mulberry32(41); // the camels and pigeons do the same after every load
+    this.catRng = mulberry32(Math.floor(Math.random() * 2 ** 31)); // the cats are somewhere else on every visit
+    this.graph = graph;
     const made = shapes();
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
     const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
@@ -145,7 +144,7 @@ export class Animals {
     const color = new THREE.Color();
     CAMELS.forEach((c, k) => this.meshes.cloth.setColorAt(k, color.set(c.dress)));
     CATS.forEach((c, k) => {
-      color.set(c.fur);
+      color.set(c);
       this.meshes.cat.setColorAt(k, color);
       this.meshes.tail.setColorAt(k, color);
       for (let p = 0; p < 4; p++) this.meshes.paw.setColorAt(k * 4 + p, color);
@@ -155,9 +154,16 @@ export class Animals {
       const way = new Way(c.way);
       return { way, s: c.start * way.length, phase: k * 2, x: 0, z: 0, yaw: 0 };
     });
-    this.cats = CATS.map((c) => {
-      const way = new Way(square(c.block[0] * 26, c.block[1] * 26, 11.3));
-      return { way, s: c.start * way.length, phase: 0, go: 1, rest: 0, x: 0, z: 0, yaw: 0 };
+    const homes = this._catHomes(CATS.length);
+    this.cats = homes.map((node, k) => {
+      const [sx, sz] = [this.catRng() < 0.5 ? -1 : 1, this.catRng() < 0.5 ? -1 : 1];
+      const c = { node, sx, sz, ...this._corner(node, sx, sz), yaw: 0, phase: 0, go: 1, rest: 0, sway: k };
+      this._catGoal(c);
+      const t = this.catRng(); // somewhere along the street
+      c.x += (c.goal.x - c.x) * t;
+      c.z += (c.goal.z - c.z) * t;
+      c.yaw = Math.atan2(c.goal.x - c.x, c.goal.z - c.z);
+      return c;
     });
     this.patch = 0;
     this.pigeons = Array.from({ length: FLOCK }, () => ({ ...this._spot(0), y: 0, yaw: this.rng() * 6, goal: null, wait: this.rng() * 3, peck: this.rng() * 6, fly: null, flap: 0 }));
@@ -167,6 +173,51 @@ export class Animals {
   _spot(patch) {
     const p = PATCHES[patch];
     return { x: p.x0 + this.rng() * (p.x1 - p.x0), z: p.z0 + this.rng() * (p.z1 - p.z0) };
+  }
+
+  // crossings to start from, all over the city: no two next to each other while there are others left
+  _catHomes(count) {
+    const inside = ({ p }) => Math.abs(p.x) < CAT_AREA && Math.abs(p.y) < CAT_AREA;
+    const left = this.graph.map((_, n) => n).filter((n) => inside(this.graph[n]));
+    for (let k = left.length - 1; k > 0; k--) {
+      const j = Math.floor(this.catRng() * (k + 1));
+      [left[k], left[j]] = [left[j], left[k]];
+    }
+    const homes = [];
+    for (const n of left) if (!this.graph[n].n.some((m) => homes.includes(m))) homes.push(n);
+    return [...homes, ...left.filter((n) => !homes.includes(n))].slice(0, count);
+  }
+
+  // one of the four corners of a crossing
+  _corner(node, sx, sz) {
+    const { x, y } = this.graph[node].p;
+    return { x: x + sx * CAT_SIDE, z: y + sz * CAT_SIDE };
+  }
+
+  // from its corner a cat goes along one of the two streets there, or crosses to another corner; not straight back
+  _catGoal(c) {
+    const here = this.graph[c.node];
+    const ways = [
+      { node: c.node, sx: -c.sx, sz: c.sz, cross: true },
+      { node: c.node, sx: c.sx, sz: -c.sz, cross: true },
+    ];
+    for (const n of here.n) {
+      const { x, y } = this.graph[n].p;
+      if (Math.abs(x) > CAT_AREA || Math.abs(y) > CAT_AREA) continue;
+      const [dx, dz] = [Math.sign(x - here.p.x), Math.sign(y - here.p.y)];
+      if (dx === c.sx && !dz) ways.push({ node: n, sx: -c.sx, sz: c.sz });
+      if (dz === c.sz && !dx) ways.push({ node: n, sx: c.sx, sz: -c.sz });
+    }
+    const back = (w) => c.last && w.node === c.last.node && w.sx === c.last.sx && w.sz === c.last.sz;
+    const taken = (w) => !w.cross && this.cats?.some((o) => o !== c && o.node === w.node); // another cat is there
+    let next = ways.filter((w) => !back(w) && !taken(w));
+    if (!next.length) next = ways.filter((w) => !back(w));
+    const w = next[Math.floor(this.catRng() * next.length)];
+    // it lets a camel pass before it crosses
+    if (w.cross && this.camels.some((m) => Math.hypot(m.x - c.x, m.z - c.z) < 7)) return false;
+    c.last = { node: c.node, sx: c.sx, sz: c.sz };
+    Object.assign(c, { node: w.node, sx: w.sx, sz: w.sz, goal: this._corner(w.node, w.sx, w.sz) });
+    return true;
   }
 
   _set(key, k, parent, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1) {
@@ -204,12 +255,18 @@ export class Animals {
   _cat(c, k, dt) {
     // now and then it stops and looks around
     if (c.rest > 0) c.rest -= dt;
-    else if (this.rng() < dt * 0.09) c.rest = 1.5 + this.rng() * 3;
+    else if (this.catRng() < dt * 0.09) c.rest = 1.5 + this.catRng() * 3;
     c.go += ((c.rest > 0 ? 0 : 1) - c.go) * Math.min(1, dt * 5);
-    c.s += CAT_SPEED * c.go * dt;
+    const step = CAT_SPEED * c.go * dt;
+    const [dx, dz] = [c.goal.x - c.x, c.goal.z - c.z];
+    const far = Math.hypot(dx, dz);
+    if (far > step) {
+      c.x += (dx / far) * step;
+      c.z += (dz / far) * step;
+      c.yaw = turnTo(c.yaw, Math.atan2(dx, dz), dt * 5 * c.go);
+    } else if (!this._catGoal(c)) c.rest = 1;
     c.phase += dt * 9 * c.go;
-    c.way.place(c, c.s, 0.7);
-    c.sway = (c.sway || k) + dt * 2;
+    c.sway += dt * 2;
     const body = _body.makeRotationY(c.yaw).setPosition(c.x, Math.abs(Math.sin(c.phase)) * 0.012 * c.go, c.z);
     this._set('cat', k, body, 0, 0, 0);
     this._set('tail', k, body, 0, 0.36, -0.23, 0, Math.sin(c.sway) * 0.35, Math.sin(c.sway) * 0.3);

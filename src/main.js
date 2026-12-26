@@ -93,7 +93,7 @@ let complexes = []; // the apartment complexes, together with the mall
 let bazaar = null; // the stall market, together with the mall
 let stalls = []; // what stands in it: { id, username, color }, oldest first
 const residents = new Residents(scene, graph);
-const animals = new Animals(scene);
+const animals = new Animals(scene, graph);
 const cinema = new Cinematic(Number(params.get('duration')) || 60);
 
 const pointLights = [];
