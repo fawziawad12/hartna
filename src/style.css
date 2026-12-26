@@ -274,4 +274,5 @@ body.guiding #hud > :not(#guide, #toast), body.guiding .hint { display: none; }
 #acct .code-label { font-size: 16px; font-weight: 700; opacity: 1; margin-top: 8px; }
 #acct #acct-code { font-size: 26px; font-weight: 700; letter-spacing: 3px; text-align: center; padding: 10px; }
 #acct #acct-code::placeholder { opacity: .3; }
+#acct .or { text-align: center; font-size: 14px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 #acct .ghost.dm { font-size: 15px; margin-top: 10px; }
