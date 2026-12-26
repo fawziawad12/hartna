@@ -1337,6 +1337,7 @@ function renderNew(el) {
   el.innerHTML = `<p>هاد حسابك بالإنستغرام؟</p>
     <div class="code name"><bdi>@${esc(username)}</bdi></div>
     <p>${known ? 'مكانك بالمدينة محجوز باسمك 🎉' : 'رح نضيفك عالمدينة باسمك 🎉'}</p>
+    <p class="mine">⚠️ تأكد إنه الاسم إلك. إذا الحساب مش إلك، صاحبه بيقدر يرجّعه بكل سهولة.</p>
     <label>أكّد كلمة السر <input id="acct-pw" type="password" autocomplete="new-password" dir="auto" /></label>
     <label class="show-pw"><input id="acct-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>
     <p class="bad" id="acct-error" role="alert" hidden></p>
