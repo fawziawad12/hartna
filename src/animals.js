@@ -11,7 +11,7 @@ import { mulberry32 } from './rng.js';
 const square = (x, z, r) => [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
 const CAMELS = [
   { way: square(0, 0, 90.8), start: 0.63, dress: '#b3262e' }, // all the way round the city, along the wall
-  { way: [[-39, 13], [39, 13], [39, -39], [-39, -39]], start: 0.16, dress: '#1f6f8b' }, // the souq and the streets behind the square
+  { way: [[-39, 13], [65, 13], [65, -39], [-39, -39]], start: 0.13, dress: '#1f6f8b' }, // the souq, then past the hospital
 ];
 const CATS = [
   { block: [0, 1], start: 0.12, fur: '#e08a3c' },
