@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildCity, buildStreetGraph, createMaterials, R, SOUQ_Z } from './city.js';
 import { Minaret } from './minaret.js';
 import { Residents } from './residents.js';
+import { Animals } from './animals.js';
 import { Wardrobe } from './wardrobe.js';
 import { Guide, GUIDED } from './guide.js';
 import { createSky } from './sky.js';
@@ -92,6 +93,7 @@ let complexes = []; // the apartment complexes, together with the mall
 let bazaar = null; // the stall market, together with the mall
 let stalls = []; // what stands in it: { id, username, color }, oldest first
 const residents = new Residents(scene, graph);
+const animals = new Animals(scene);
 const cinema = new Cinematic(Number(params.get('duration')) || 60);
 
 const pointLights = [];
@@ -640,6 +642,7 @@ function frame() {
   }
   updatePlayers(dt);
   residents.update(dt, camera);
+  animals.update(dt, residents.list);
   mosqueManners();
   hospitalWelcome();
   for (const l of ownerLabels) {
@@ -1864,7 +1867,7 @@ if (isAdmin && online) {
   if (params.get('mode')) setMode(params.get('mode'));
   if (PREVIEW) live.ready.then(startWalk); // the preview is about walking: start there
   $('loading').classList.add('done');
-  window.hartna = { mosque, hospital, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { mosque, hospital, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away
