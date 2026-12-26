@@ -42,7 +42,7 @@ export function mat(x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
 const frame = (x, z, yaw, y = 0) => mat(x, y, z, 1, 1, 1, 0, yaw, 0);
 const inF = (F, ...a) => F.clone().multiply(mat(...a));
 
-export function archGeometry(width, height, openW, springY, depth) {
+export function archGeometry(width, height, openW, springY, depth, curveSegments = 16) {
   const a = width / 2;
   const r = openW / 2;
   const s = new THREE.Shape();
@@ -55,7 +55,7 @@ export function archGeometry(width, height, openW, springY, depth) {
   s.lineTo(a, height);
   s.lineTo(-a, height);
   s.lineTo(-a, 0);
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 16 });
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments });
   g.translate(0, 0, -depth / 2);
   return g;
 }

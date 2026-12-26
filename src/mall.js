@@ -3,6 +3,7 @@ import { Batch } from './batch.js';
 import { Signs, fitText, ltr, texture, GOLD } from './signs.js';
 import { archGeometry, mat, S } from './city.js';
 import { HONOURS, LEADERS, MALL } from './economy.js';
+import { LIGHT } from './quality.js';
 
 // The commercial mall (مجمّع مدينتنا): shops at street level, apartments above with the owner's
 // name in front of each door, and the billboard of the richest residents on the roof.
@@ -13,7 +14,7 @@ export const GARDEN_BLOCK = [2, 2];
 export const MALL_POS = { x: MALL_BLOCK[0] * S, z: MALL_BLOCK[1] * S };
 
 // a square building with four equal sides, each FLOORS x BAYS apartments over the street level
-// (the apartment complexes in complexes.js have the same measures, one of them with more floors)
+// (the apartment complexes in complexes.js have the same measures, some of them with more floors)
 export const SIDES = [0, Math.PI, Math.PI / 2, -Math.PI / 2]; // street side, souq side, the two ends
 export const BAYS = MALL.shops / (SIDES.length - 1); // the front has the entrance instead of shops
 export const FLOORS = MALL.apartments / (SIDES.length * BAYS);
@@ -46,7 +47,11 @@ export const G = {
   sphere: new THREE.SphereGeometry(1, 12, 8),
   halfDisc: new THREE.CylinderGeometry(1, 1, 1, 14, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2),
 };
-const archWindow = archGeometry(1.8, 2.0, 1.5, 1.25, 0.1);
+// Shapes that every apartment repeats. There are hundreds of them, so phones get them with fewer corners.
+export const CURVE = LIGHT ? 6 : 16;
+const archWindow = archGeometry(1.8, 2.0, 1.5, 1.25, 0.1, CURVE);
+const windowTop = LIGHT ? new THREE.CylinderGeometry(1, 1, 1, 6, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2) : G.halfDisc;
+const post = LIGHT ? new THREE.CylinderGeometry(1, 1, 1, 6, 1, true) : G.oct; // its ends are inside the floors
 const portal = archGeometry(5.6, 4.3, 3.4, 2.3, 1.7);
 const sideArch = archGeometry(2.6, 3.4, 1.9, 1.9, 0.3);
 
@@ -154,7 +159,7 @@ export function apartmentWall(batch, signs, at, side, apartments, { first = 1, f
     box('solid', at(0, y + 0.1, 0.6, LEN, 0.2, 1.2), shade(stone, 0.86));
     box('solid', at(0, y + 0.55, 1.12, LEN, 0.8, 0.1), shade(stone, 0.97));
     box('solid', at(0, y + 1.0, 1.12, LEN, 0.1, 0.2), WOOD);
-    for (let k = 0; k <= BAYS; k++) batch.add('solid', G.oct, at(bayX(k) - BAY / 2, y + FLOOR / 2, 1.05, 0.11, FLOOR, 0.11), shade(stone, 1.05));
+    for (let k = 0; k <= BAYS; k++) batch.add('solid', post, at(bayX(k) - BAY / 2, y + FLOOR / 2, 1.05, 0.11, FLOOR, 0.11), shade(stone, 1.05));
     for (let k = 0; k < BAYS; k++) {
       const n = f * SIDES.length * BAYS + side * BAYS + k + first;
       const x = bayX(k);
@@ -166,7 +171,7 @@ export function apartmentWall(batch, signs, at, side, apartments, { first = 1, f
       const glass = owner ? '#ffc47a' : '#35506b';
       batch.add('solid', archWindow, at(x, y + 0.75, 0.05), shade(stone, 0.72));
       box(key, at(x, y + 1.45, 0.06, 1.5, 1.1, 0.1), glass);
-      batch.add(key, G.halfDisc, at(x, y + 2.0, 0.06, 0.75, 0.55, 0.1), glass);
+      batch.add(key, windowTop, at(x, y + 2.0, 0.06, 0.75, 0.55, 0.1), glass);
       for (const q of [-0.38, 0, 0.38]) box('solid', at(x + q, y + 1.6, 0.13, 0.06, 1.4, 0.05), WOOD);
       box('solid', at(x, y + 2.0, 0.13, 1.5, 0.07, 0.05), WOOD);
       // coloured shutters

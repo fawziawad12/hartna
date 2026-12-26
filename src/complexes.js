@@ -2,11 +2,11 @@ import { Batch } from './batch.js';
 import { Signs, GOLD } from './signs.js';
 import { archGeometry, mat, S } from './city.js';
 import { COMPLEXES } from './economy.js';
-import { Building, G, SIDES, BAYS, LEN, HALF, GROUND, roofOf, apartmentWall, bayX, entrance, shade } from './mall.js';
+import { Building, G, SIDES, BAYS, LEN, HALF, GROUND, CURVE, roofOf, apartmentWall, bayX, entrance, shade } from './mall.js';
 
 // The apartment complexes: homes only, no shops. Jasmine and Olive stand on both sides of the khan, one
-// street behind it; the taller Palms stands between and behind them. All look over the square, and their
-// blocks are outside lots 1..100.
+// street behind it; the taller Palms stands between and behind them, and Lavender, as tall as Palms, to the west of
+// Jasmine. All look over the square, and their blocks are outside lots 1..100.
 const LOOKS = {
   // white stone with blue, a pool on the roof
   jasmine: { block: [-1, -2], stone: '#f3ede1', trim: '#2f6aa8', sign: '#1d3f6b', shutters: ['#2f6aa8', '#5b93c7', '#234e7d'] },
@@ -14,10 +14,12 @@ const LOOKS = {
   olive: { block: [1, -2], stone: '#e3b48f', trim: '#5d7a3a', caps: '#6f8f45', sign: '#3d5226', shutters: ['#5d7a3a', '#8a4b2a', '#7d9450'] },
   // honey-coloured stone with the dark red of dates, and palms around a spring on the roof
   palms: { block: [0, -3], stone: '#ecd09a', trim: '#8c2f39', sign: '#5e1c27', shutters: ['#8c2f39', '#a8552f', '#6e2431'] },
+  // pale stone with violet, and a field of lavender around a tent on the roof
+  lavender: { block: [-2, -2], stone: '#ece3e6', trim: '#6d4a9c', sign: '#432a68', shutters: ['#6d4a9c', '#9a7cc2', '#57397f'] },
 };
 export const COMPLEX_BLOCKS = COMPLEXES.map((c) => LOOKS[c.key].block);
 export const floorsOf = (info) => info.apartments / (SIDES.length * BAYS);
-const arcade = archGeometry(3.1, GROUND - 0.2, 2.2, 2.3, 0.5);
+const arcade = archGeometry(3.1, GROUND - 0.2, 2.2, 2.3, 0.5, CURVE);
 
 export class Complex extends Building {
   constructor(scene, materials, info) {
@@ -86,6 +88,7 @@ export class Complex extends Building {
 
     if (this.info.key === 'jasmine') this._poolTerrace(batch, stone, trim);
     else if (this.info.key === 'palms') this._oasis(batch, stone, trim);
+    else if (this.info.key === 'lavender') this._lavenderField(batch, stone, trim);
     else this._roofGarden(batch, caps);
 
     for (const m of Object.values(batch.build(this.materials, { shadows: ['solid', 'gold'] }))) this.group.add(m);
@@ -186,6 +189,45 @@ export class Complex extends Building {
         for (let k = 0; k < 3; k++) batch.add('solid', G.oct, mat(x, this.roof + 1.35 + k * 0.4, z, 1.25 - k * 0.3, 0.4, 1.25 - k * 0.3, 0, Math.PI / 8), k % 2 ? stone : trim);
         box('lantern', mat(x, this.roof + 2.7, z, 0.45, 0.65, 0.45), '#ffbe5c');
         batch.add('gold', G.cone, mat(x, this.roof + 3.25, z, 0.4, 0.45, 0.4), GOLD);
+      }
+  }
+
+  // beds of lavender in rows, a pointed tent over a sitting place in the middle, and small pointed roofs with a
+  // lantern under them on the corner towers
+  _lavenderField(batch, stone, trim) {
+    const box = (key, M, color) => batch.add(key, G.box, M, color);
+    const y = this.roof + 0.3;
+    box('solid', mat(0, y, 0, LEN - 1.6, 0.2, LEN - 1.6), '#e8d9c4');
+    const blooms = ['#7d57b5', '#9a78cf', '#6a479f'];
+    for (let row = 0; row < 8; row++) {
+      const x = (row - 3.5) * 1.8;
+      // the four middle rows leave room for the tent and the way to it
+      const beds = Math.abs(x) < 3.5 ? [[-5.3, 3.6], [5.3, 3.6]] : [[0, 14.2]];
+      for (const [z, long] of beds) {
+        box('solid', mat(x, y + 0.25, z, 0.95, 0.32, long), '#8a6a45');
+        box('solid', mat(x, y + 0.5, z, 0.85, 0.22, long - 0.1), '#6f8f5a');
+        const n = Math.round(long / 0.6);
+        for (let k = 0; k < n; k++) batch.add('solid', G.cone, mat(x + (k % 2 ? 0.18 : -0.18), y + 0.95, z + ((k + 0.5) / n - 0.5) * (long - 0.2), 0.27, 0.8, 0.27), blooms[(k + row) % 3]);
+      }
+    }
+    // the tent: eight posts, a violet cloth with a white edge, cushions around a low table
+    batch.add('solid', G.oct, mat(0, y + 0.18, 0, 3.2, 0.2, 3.2, 0, Math.PI / 8), shade(stone, 1.05));
+    for (let k = 0; k < 8; k++) {
+      const a = ((k + 0.5) / 8) * Math.PI * 2;
+      box('solid', mat(Math.sin(a) * 2.75, y + 1.6, Math.cos(a) * 2.75, 0.14, 2.8, 0.14), '#6b4226');
+      if (k !== 0 && k !== 7) box('solid', mat(Math.sin(a) * 2.1, y + 0.5, Math.cos(a) * 2.1, 1.3, 0.42, 0.7, 0, a), k % 2 ? '#f6ead2' : '#9a78cf');
+    }
+    batch.add('solid', G.oct, mat(0, y + 3.05, 0, 3.15, 0.3, 3.15, 0, Math.PI / 8), '#fbf7ee');
+    batch.add('solid', G.cone, mat(0, y + 4.15, 0, 3.2, 2, 3.2), trim);
+    batch.add('gold', G.sphere, mat(0, y + 5.2, 0, 0.2, 0.2, 0.2), GOLD);
+    batch.add('solid', G.cyl, mat(0, y + 0.5, 0, 0.7, 0.3, 0.7), '#7a4b2a');
+    box('lantern', mat(0, y + 2.4, 0, 0.42, 0.58, 0.42), '#ffbe5c');
+    for (const x of [-HALF, HALF])
+      for (const z of [-HALF, HALF]) {
+        batch.add('solid', G.oct, mat(x, this.roof + 1.35, z, 1.25, 0.3, 1.25, 0, Math.PI / 8), trim);
+        box('lantern', mat(x, this.roof + 1.95, z, 0.55, 0.9, 0.55), '#ffbe5c');
+        batch.add('solid', G.cone, mat(x, this.roof + 3.1, z, 1.2, 1.4, 1.2), trim);
+        batch.add('gold', G.sphere, mat(x, this.roof + 3.9, z, 0.15, 0.15, 0.15), GOLD);
       }
   }
 
