@@ -24,6 +24,7 @@ import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOAR
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Mosque, MOSQUE_BLOCKS, closedStreet } from './mosque.js';
 import { ltr } from './signs.js';
+import { LIGHT, restartIfLost } from './quality.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
 import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, nextShift, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
 
@@ -44,9 +45,11 @@ document.body.classList.toggle('admin', isAdmin);
 
 // ---- Renderer / scene --------------------------------------------------------
 const stage = $('stage');
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: params.has('shot') });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
+const renderer = new THREE.WebGLRenderer({ antialias: !LIGHT, preserveDrawingBuffer: params.has('shot') });
+renderer.setPixelRatio(Math.min(devicePixelRatio, [2, 1.6, 1.25][LIGHT]));
+renderer.shadowMap.enabled = LIGHT < 2;
+renderer.shadowMap.autoUpdate = !LIGHT; // phones draw the shadows every few frames, see frame()
+restartIfLost(renderer.domElement);
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -64,7 +67,7 @@ const hemi = new THREE.HemisphereLight('#ffe2b8', '#8a6a4a', 0.9);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight('#ffd29a', 2.6);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.setScalar(LIGHT ? 2048 : 4096);
 const sc = sun.shadow.camera;
 sc.left = sc.bottom = -R - 20;
 sc.right = sc.top = R + 20;
@@ -92,7 +95,7 @@ const pointLights = [];
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.5, 0.82);
-composer.addPass(bloom);
+if (LIGHT < 2) composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
 // ---- Controls / camera modes -------------------------------------------------------
@@ -621,7 +624,9 @@ const pan = new Pan(() => mode === 'orbit' && !wardrobe.isOpen && !guide.isOpen)
 // ---- Loop -----------------------------------------------------------------------------------------
 const clock = new THREE.Clock();
 const camGoal = new THREE.Vector3();
+let frames = 0;
 function frame() {
+  if (LIGHT === 1 && frames++ % 4 === 0) renderer.shadowMap.needsUpdate = true;
   const dt = Math.min(clock.getDelta(), 0.05);
   if (Math.abs(night - nightTarget) > 0.001) {
     night += Math.sign(nightTarget - night) * Math.min(Math.abs(nightTarget - night), dt * 0.5);

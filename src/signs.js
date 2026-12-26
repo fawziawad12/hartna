@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Batch } from './batch.js';
+import { LIGHT } from './quality.js';
 
 export const GOLD = '#d4a94a';
 export const ltr = (s) => `\u2066${s}\u2069`; // keeps the @ before the name inside Arabic text
@@ -28,9 +29,11 @@ export class Signs {
     const [cols, cw, ch] = [5, 384, 96];
     const rows = Math.ceil(this.list.length / cols);
     const c = document.createElement('canvas');
-    c.width = cols * cw;
-    c.height = rows * ch;
+    const k = LIGHT ? 0.5 : 1; // half the size on phones
+    c.width = cols * cw * k;
+    c.height = rows * ch * k;
     const ctx = c.getContext('2d');
+    ctx.scale(k, k);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
@@ -47,7 +50,7 @@ export class Signs {
       fitText(ctx, s.text, x + cw / 2, y + ch / 2 + 5, cw - 36, 66);
       const g = new THREE.PlaneGeometry(s.w, s.h);
       const uv = g.attributes.uv;
-      for (let k = 0; k < uv.count; k++) uv.setXY(k, (x + uv.getX(k) * cw) / c.width, 1 - (y + (1 - uv.getY(k)) * ch) / c.height);
+      for (let j = 0; j < uv.count; j++) uv.setXY(j, (x + uv.getX(j) * cw) / (cols * cw), 1 - (y + (1 - uv.getY(j)) * ch) / (rows * ch));
       batch.add('signs', g, s.M);
     });
     return batch.build({ signs: new THREE.MeshBasicMaterial({ map: texture(c), color: new THREE.Color(0.78, 0.78, 0.78) }) }).signs;
