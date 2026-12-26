@@ -23,6 +23,7 @@ import { keepInstalledCopyFresh, inApp, openInBrowser } from './browser.js';
 import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Mosque, MOSQUE_BLOCKS, closedStreet } from './mosque.js';
+import { Hospital, HOSPITAL, HOSPITAL_BLOCKS, onHospital } from './hospital.js';
 import { ltr } from './signs.js';
 import { LIGHT, restartIfLost } from './quality.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
@@ -79,9 +80,13 @@ scene.add(sun, sun.target);
 
 const materials = createMaterials();
 let city;
-const graph = buildStreetGraph(BAZAAR_LANES, closedStreet);
+const graph = buildStreetGraph(BAZAAR_LANES, (x, z) => closedStreet(x, z) || onHospital(x, z));
 const minaret = new Minaret(scene, materials);
 const mosque = new Mosque(scene, materials);
+const hospital = new Hospital(scene, materials);
+// the buildings that the winning ideas became: people can walk into them
+const landmarks = [mosque, hospital];
+const landmarkAt = (x, z) => landmarks.find((l) => l.zone(x, z));
 let mall = null; // appears when the city data has a mall
 let complexes = []; // the apartment complexes, together with the mall
 let bazaar = null; // the stall market, together with the mall
@@ -197,7 +202,7 @@ function applyTime(t) {
   scene.fog.color.copy(C('#eab88a', '#1c1828', t));
   materials.lantern.color.setScalar(THREE.MathUtils.lerp(1.6, 4.5, t));
   materials.window.color.setScalar(THREE.MathUtils.lerp(0.13, 1.8, t));
-  mosque.setNight(t);
+  for (const l of landmarks) l.setNight(t);
   if (city) city.bulbMat.color.setScalar(THREE.MathUtils.lerp(0.95, 2.2, t));
   setLamps();
   bloom.strength = THREE.MathUtils.lerp(0.35, 0.75, t);
@@ -205,21 +210,21 @@ function applyTime(t) {
   renderer.toneMappingExposure = THREE.MathUtils.lerp(1.0, 1.15, t);
 }
 
-// The real lights stand around the square. While we look at the mosque from inside, some of them light it instead:
+// The real lights stand around the square. While we look at the mosque or the hospital from inside, some of them light it instead:
 // more lights would slow down every phone.
-let lampsIn = false;
+let lampsIn = null;
 function setLamps() {
   pointLights.forEach((l, k) => {
-    const at = lampsIn && mosque.lamps[k];
+    const at = lampsIn?.lamps[k];
     l.position.copy(at || l.userData.home);
     l.distance = at ? 26 : 14;
     l.decay = at ? 1.1 : 1.6;
     l.color.set(at ? '#ffe3bd' : '#ffae55');
-    l.intensity = at ? THREE.MathUtils.lerp(9, 8, night) * (k === 5 ? 0.35 : 1) : THREE.MathUtils.lerp(0, 22, night);
+    l.intensity = at ? THREE.MathUtils.lerp(9, 8, night) * lampsIn.power(k) : THREE.MathUtils.lerp(0, 22, night);
   });
 }
 function moveLamps() {
-  const near = !!mosque.zone(camera.position.x, camera.position.z);
+  const near = landmarks.find((l) => l.lit(camera.position.x, camera.position.z));
   if (near === lampsIn) return;
   lampsIn = near;
   setLamps();
@@ -391,7 +396,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     const buildings = mall ? [mall, ...complexes, ...bazaar.quarters] : [];
     const first = ray.intersectObjects(buildings.map((b) => b.hit), false)[0];
     const b = first && buildings.find((x) => x.hit === first.object);
-    if (!b && ray.intersectObject(mosque.hit).length) return visitMosque();
+    const l = !b && landmarks.find((x) => ray.intersectObject(x.hit).length);
+    if (l) return visitLandmark(l);
     if (b) openMall(bazaar.quarters.includes(b) ? 'bazaar' : b.info?.key);
   }
 });
@@ -635,6 +641,7 @@ function frame() {
   updatePlayers(dt);
   residents.update(dt, camera);
   mosqueManners();
+  hospitalWelcome();
   for (const l of ownerLabels) {
     l.visible = residents.labelsVisible;
     const mine = guide.isOpen && l.userData.owner === me?.username; // the guide points at this name
@@ -643,7 +650,7 @@ function frame() {
   }
   minaret.update(dt);
   bazaar?.tick(camera, night);
-  mosque.tick(camera);
+  for (const l of landmarks) l.tick(camera);
   moveLamps();
   // the shadows cover the city; they move over when we look at the market outside the gate
   sun.target.position.x = lookNow.x < -R ? BAZAAR_POS.x + 20 : 0;
@@ -684,7 +691,7 @@ const live = new Live();
 let ground = null; // where people can walk; drawn again after something in the city changed
 const theGround = () => {
   if (ground) return ground;
-  const buildings = [minaret, mosque, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean);
+  const buildings = [minaret, ...landmarks, { group: hospital.posts }, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean);
   // a building people can go into lists its `rooms`, see Ground
   return (ground = new Ground([...Object.values(city.meshes), ...buildings.map((b) => b.group)], buildings.flatMap((b) => b.rooms || [])));
 };
@@ -743,6 +750,7 @@ function myDoor() {
   return { x: spot.x + spot.out.x * 5, z: spot.z + spot.out.z * 5, yaw: Math.atan2(-spot.out.x, -spot.out.z) };
 }
 $('go-mosque').onclick = () => walkTo(mosque.door);
+$('go-hospital').onclick = () => walkTo(hospital.door);
 $('go-home').onclick = () => {
   const door = myDoor();
   door ? walkTo(door) : toast('لسا ما عندك بيت');
@@ -765,15 +773,26 @@ function mosqueManners() {
   if (mode === 'walk') toast(inside ? 'اللهم افتح لي أبواب رحمتك 🤍' : 'اللهم إني أسألك من فضلك 🤍');
 }
 
+// a word of welcome to whoever comes into the hospital
+let inHospital = false;
+function hospitalWelcome() {
+  const w = mode === 'walk' && residentOf(walkName);
+  const inside = !!w && !!hospital.zone(w.pos.x, w.pos.z);
+  if (inside === inHospital) return;
+  inHospital = inside;
+  if (inside) toast(`أهلاً فيك بـ${HOSPITAL.name} 🏥 سلامتك`);
+}
+
 function stopWalk() {
   const w = residentOf(walkName);
   live.stop();
   walker.stop();
   walkName = null;
   if (!w) return;
-  if (mosque.zone(w.pos.x, w.pos.z)) {
+  const inside = landmarkAt(w.pos.x, w.pos.z);
+  if (inside) {
     // they stroll on from its door, not through its walls
-    const { x, z } = mosque.door;
+    const { x, z } = inside.door;
     w.pos.set(x, 0, z);
   }
   residents.release(w);
@@ -786,7 +805,7 @@ function updatePlayers(dt) {
   const here = live.update(dt).filter(([name]) => name !== walkName && residentOf(name));
   for (const [name, at] of here) {
     const drive = residents.hold(residentOf(name));
-    Object.assign(drive, at, { y: ground ? ground.heightAt(at.x, at.z) : mosque.zone(at.x, at.z) ? 0.39 : 0 });
+    Object.assign(drive, at, { y: ground ? ground.heightAt(at.x, at.z) : landmarkAt(at.x, at.z) ? 0.35 : 0 });
   }
   for (const w of residents.list) if (w.drive && w.data.username !== walkName && !live.people.has(w.data.username)) residents.release(w);
   const names = here.map(([name]) => name);
@@ -840,7 +859,7 @@ function buildTheCity(list, hasMall) {
   if (city) city.dispose();
   ownersSig = sig;
   ground = null;
-  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: [...MOSQUE_BLOCKS, ...(hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [])], open: closedStreet, market, marketX: MALL_POS.x, flat: BAZAAR_AREA });
+  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: [...MOSQUE_BLOCKS, ...HOSPITAL_BLOCKS, ...(hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [])], open: closedStreet, market, marketX: MALL_POS.x, flat: BAZAAR_AREA });
   if (firstBuild) {
     // A few real lights around the square for the night.
     city.lights
@@ -927,14 +946,15 @@ function renderRich() {
     };
   });
 }
-// a tap on the mosque: look at its portal, where the name stands
-function visitMosque() {
+// a tap on the mosque or the hospital: look at its portal, where the name stands
+function visitLandmark(l) {
   closePanels();
   setMode('orbit');
   showHome(null);
   controls.autoRotate = false;
-  controls.target.copy(lookNow.copy(mosque.toWorld(0, 9, -12)));
-  camera.position.copy(mosque.toWorld(-9, 15, camera.aspect < 1 ? -56 : -48));
+  const { look, from, back } = l === mosque ? { look: [0, 9, -12], from: [-9, 15, -48], back: -8 } : { look: [0, 9, 4], from: [-10, 14, 40], back: 12 };
+  controls.target.copy(lookNow.copy(l.toWorld(...look)));
+  camera.position.copy(l.toWorld(from[0], from[1], from[2] + (camera.aspect < 1 ? back : 0)));
 }
 
 function openRich() {
@@ -1844,7 +1864,7 @@ if (isAdmin && online) {
   if (params.get('mode')) setMode(params.get('mode'));
   if (PREVIEW) live.ready.then(startWalk); // the preview is about walking: start there
   $('loading').classList.add('done');
-  window.hartna = { mosque, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { mosque, hospital, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away
