@@ -113,6 +113,7 @@ const lookNow = new THREE.Vector3(0, 10, 0);
 const closePanels = (except) => ['shop', 'acct', 'mall', 'rich'].forEach((id) => id !== except && $(id).classList.remove('show'));
 
 function setMode(m) {
+  if (m === 'follow' && followed?.asleep) return goHome(followed); // nobody to follow: they are in bed
   const wasTour = mode === 'cinema';
   if (mode === 'walk' && m !== 'walk') stopWalk();
   mode = m;
@@ -120,6 +121,7 @@ function setMode(m) {
   if (m !== 'orbit') pan.stop();
   document.body.classList.toggle('touring', m === 'cinema');
   document.body.classList.toggle('walking', m === 'walk');
+  residents.awake = m === 'show' ? followed : null; // the one who shows their clothes
   if (document.body.classList.toggle('showing', m === 'show') === false) for (const w of residents.list) w.body.group.visible = true;
   if (m === 'cinema') {
     // the tour needs the whole screen: close the panels that were open
@@ -326,7 +328,7 @@ const refreshCard = () => {
 function updateCardMoney() {
   if (!cardResident) return;
   $('card-money').textContent = `${CURRENCY.emoji} ${fmt(moneyNow(cardResident))} ${CURRENCY.ar}`;
-  $('card-rate').textContent = workNow(cardResident) ? `🚶 عم يشتغل، ${fmt(incomePerHour(cardResident))} ${CURRENCY.emoji} بالساعة` : `😴 دوامه بيبلّش ${clockTime(nextShift(cardResident))}، أو أول ما صاحبه يفوت المدينة`;
+  $('card-rate').textContent = workNow(cardResident) ? `🚶 عم يشتغل، ${fmt(incomePerHour(cardResident))} ${CURRENCY.emoji} بالساعة` : `😴 نايم، دوامه بيبلّش ${clockTime(nextShift(cardResident))}، أو أول ما صاحبه يفوت المدينة`;
 }
 setInterval(updateCardMoney, 1000);
 function hideCard() {
@@ -460,8 +462,8 @@ function lightHouse(who) {
   camera.position.set(h.x + 16, h.top + 12, h.z + 16);
 }
 function lightApartment(who, n) {
-  const complex = complexOf(n);
-  const spot = apartmentSpot(n - (complex?.first || 1), complex ? complexes.find((c) => c.info === complex).pos : MALL_POS);
+  const spot = windowOf(n);
+  if (!spot) return;
   setMode('orbit');
   showHome(spot);
   showCard(who);
@@ -480,12 +482,23 @@ function showMyPlayer() {
 }
 function showMyHome() {
   const w = myself();
-  const flat = w?.data.assets.find((a) => a.type === 'apartment');
-  if (!w?.home && !flat) return toast('لسا ما عندك بيت');
+  if (!w || !goHome(w)) return toast('لسا ما عندك بيت');
   closePanels();
+}
+function goHome(w) {
+  const flat = flatOf(w);
+  if (!w.home && !flat) return false;
   followed = w;
   if (w.home) lightHouse(w);
-  else lightApartment(w, Number(flat.ref));
+  else lightApartment(w, flat);
+  return true;
+}
+const flatOf = (w) => Number(w.data.assets.find((a) => a.type === 'apartment')?.ref) || null;
+// the window of an apartment; null before its building stands
+function windowOf(n) {
+  const complex = complexOf(n);
+  const pos = complex ? complexes.find((c) => c.info === complex)?.pos : mall && MALL_POS;
+  return pos ? apartmentSpot(n - (complex?.first || 1), pos) : null;
 }
 function openAccount() {
   closePanels('acct');
@@ -638,6 +651,7 @@ function frame() {
   } else if (mode === 'cinema') {
     lookNow.copy(cinema.apply(camera, dt));
   } else if (mode === 'follow' && followed) {
+    if (followed.asleep) goHome(followed); // their work ended while we watched
     const p = followed.pos;
     camGoal.copy(p).addScaledVector(followed.dir, -6).add(new THREE.Vector3(0, 5, 0));
     camera.position.lerp(camGoal, Math.min(1, dt * 2.2));
@@ -709,7 +723,7 @@ function walkTo(place) {
 // in front of my house, or on the street under my apartment's window
 function myDoor() {
   const w = residentOf(walkName);
-  const flat = w?.data.assets.find((a) => a.type === 'apartment');
+  const flat = w && flatOf(w);
   if (w?.home) {
     // the nearest free place of the four sides, looking at the house
     const h = w.home;
@@ -719,8 +733,8 @@ function myDoor() {
     return sides.find((p) => [0, 1, 2].every((k) => free(p, k))) || sides.find((p) => free(p, 0)) || sides[0];
   }
   if (!flat) return null;
-  const complex = complexOf(Number(flat.ref));
-  const spot = apartmentSpot(flat.ref - (complex?.first || 1), complex ? complexes.find((c) => c.info === complex).pos : MALL_POS);
+  const spot = windowOf(flat);
+  if (!spot) return null;
   return { x: spot.x + spot.out.x * 5, z: spot.z + spot.out.z * 5, yaw: Math.atan2(-spot.out.x, -spot.out.z) };
 }
 $('go-mosque').onclick = () => walkTo(mosque.door);
@@ -784,6 +798,9 @@ function updatePlayers(dt) {
 $('btn-walk').onclick = startWalk;
 $('walk-exit').onclick = () => setMode('orbit');
 
+// where somebody comes out when their work starts
+residents.doorOf = (w) => w.home || (flatOf(w) && windowOf(flatOf(w)));
+
 // ---- City data: from Supabase when connected, else from data/residents.json -------------------------------
 const colorFor = (n) => '#' + new THREE.Color().setHSL((n * 0.618) % 1, 0.65, 0.5).getHexString();
 let ownersSig = null;
@@ -839,6 +856,8 @@ function syncResidents(list) {
   const byName = new Map(residents.list.map((w) => [w.data.username, w]));
   for (const r of list) {
     if (trying?.username === r.username) r.outfit = trying.outfit;
+    // a list asked for just before my visit must not send my character back to bed
+    if (me?.workUntil && me.username === r.username && !(Date.parse(r.workUntil) > Date.parse(me.workUntil))) r.workUntil = me.workUntil;
     const w = byName.get(r.username);
     if (!w) residents.add(r);
     else if (w.data.outfit !== r.outfit || w.data.character !== r.character) {
@@ -1533,18 +1552,20 @@ function updateMyMoney() {
   if (!me || !$('me-money')) return;
   $('me-money').textContent = `${CURRENCY.emoji} ${fmt(moneyNow(meNow()))} ${CURRENCY.ar}`;
   const work = workNow(me);
-  $('me-work').textContent = work ? `🚶 لاعبك عم يشتغل لحد ${clockTime(work.until)}، ${fmt(me.income)} ${CURRENCY.emoji} بالساعة` : `😴 لاعبك واقف، ودوامه بيبلّش ${clockTime(nextShift(me))}`;
+  $('me-work').textContent = work ? `🚶 لاعبك عم يشتغل لحد ${clockTime(work.until)}، ${fmt(me.income)} ${CURRENCY.emoji} بالساعة` : `😴 لاعبك نايم بالبيت، ودوامه بيبلّش ${clockTime(nextShift(me))}`;
 }
 setInterval(updateMyMoney, 1000);
 
 // ---- Visiting: opening the city sends my character out to work for a few more hours -------------------------
 let visitedAt = 0;
+let wokeUp = false; // this visit got my character out of bed
 async function visit() {
   me = await rpc('visit', { p_token: token });
   visitedAt = Date.now();
   noteClosed = false;
   const w = myself();
-  if (w) w.data.workUntil = me.workUntil; // starts walking now, not at the next refresh
+  wokeUp = !!w?.asleep;
+  if (w) w.data.workUntil = me.workUntil; // gets up and walks now, not at the next refresh
   updateNote();
 }
 const clockTime = (t) => new Date(t).toLocaleTimeString('ar-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
@@ -1564,10 +1585,10 @@ function updateNote() {
   if (state === 'stopped' && noteState === 'work') noteClosed = false;
   noteState = state;
   $('note').hidden = !online || noteClosed;
-  $('note-title').textContent = { work: `🚶 لاعبك طلع يشتغل لحد ${clockTime(work?.until)}`, stopped: '😴 لاعبك وقف وما عم يجمع مصاري', guest: '😴 لاعبك بيوقف إذا ما فتت' }[state];
+  $('note-title').textContent = { work: `🚶 لاعبك ${wokeUp ? 'صحي و' : ''}طلع يشتغل لحد ${clockTime(work?.until)}`, stopped: '😴 لاعبك رجع عالبيت ونام', guest: '😴 لاعبك بينام إذا ما فتت' }[state];
   $('note-text').textContent = {
     work: `كل ما تفوت المدينة بيشتغل ${OVERTIME_HOURS} ساعات زيادة. خليك متفاعل وفوت أول بأول، عشان يضل يجمعلك مصاري.`,
-    stopped: `رجّعه عالشغل، وبيجمعلك مصاري ${OVERTIME_HOURS} ساعات كمان.`,
+    stopped: `وهو نايم ما بيجمع مصاري. رجّعه عالشغل، وبيجمعلك مصاري ${OVERTIME_HOURS} ساعات كمان.`,
     guest: `سجّل دخول، وكل ما تفوت المدينة بيتمشى وبيجمعلك مصاري ${OVERTIME_HOURS} ساعات زيادة.`,
   }[state];
   $('note-go').hidden = state === 'work';
