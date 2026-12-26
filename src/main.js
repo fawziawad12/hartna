@@ -1325,8 +1325,8 @@ function renderLogin(el) {
     nameLogin($('acct-user').value, $('acct-pw').value, false, $('acct-login'));
   };
   $('acct-login').onclick = go;
-  $('acct-user').onkeydown = (e) => e.key === 'Enter' && $('acct-pw').focus();
-  $('acct-pw').onkeydown = (e) => e.key === 'Enter' && go();
+  $('acct-user').onkeydown = (e) => void (e.key === 'Enter' && $('acct-pw').focus()); // void: a handler that returns false stops the typing
+  $('acct-pw').onkeydown = (e) => void (e.key === 'Enter' && go());
   $('acct-pw-show').onchange = (e) => ($('acct-pw').type = e.target.checked ? 'text' : 'password');
   $('acct-forgot').onclick = () => openCode('forgot');
 }
@@ -1351,7 +1351,7 @@ function renderNew(el) {
     nameLogin(username, password, true, $('acct-new'));
   };
   $('acct-new').onclick = go;
-  $('acct-pw').onkeydown = (e) => e.key === 'Enter' && go();
+  $('acct-pw').onkeydown = (e) => void (e.key === 'Enter' && go());
   $('acct-pw-show').onchange = (e) => ($('acct-pw').type = e.target.checked ? 'text' : 'password');
   $('acct-back').onclick = () => openCode(null);
 }
@@ -1379,7 +1379,7 @@ function renderCode(el) {
   // if Instagram opens the chat without the words already written, they can be pasted
   $('acct-dm').onclick = () => void navigator.clipboard?.writeText(text).catch(() => {});
   $('acct-code-go').onclick = useCode;
-  $('acct-code').onkeydown = (e) => e.key === 'Enter' && useCode();
+  $('acct-code').onkeydown = (e) => void (e.key === 'Enter' && useCode());
   $('acct-back').onclick = () => openCode(null);
 }
 
