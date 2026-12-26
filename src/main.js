@@ -80,7 +80,7 @@ const graph = buildStreetGraph(BAZAAR_LANES, closedStreet);
 const minaret = new Minaret(scene, materials);
 const mosque = new Mosque(scene, materials);
 let mall = null; // appears when the city data has a mall
-let complexes = []; // the two apartment complexes, together with the mall
+let complexes = []; // the apartment complexes, together with the mall
 let bazaar = null; // the stall market, together with the mall
 let stalls = []; // what stands in it: { id, username, color }, oldest first
 const residents = new Residents(scene, graph);
@@ -946,6 +946,7 @@ const MALL_VIEWS = {
   entrance: { cam: [5, 7, 41], at: [3, 6, 8], phone: { cam: [0, 9, 42], at: [0, -7, 8] } },
 };
 const COMPLEX_VIEW = { cam: [13, 17, 42], at: [2, 12.3, 0], phone: { cam: [11, 18, 56], at: [0, 2.9, 0] } };
+const TALL_VIEW = { cam: [13, 30, 58], at: [2, 19, 0], phone: { cam: [11, 32, 78], at: [0, 6, 0] } }; // the complex with more floors
 const BAZAAR_VIEWS = {
   bazaar: { cam: [-104, 25, 5], at: [-34, 1, 15], phone: { cam: [-116, 37, 7], at: [-12, -17, 0] } },
   'bazaar-in': { cam: [-47, 3.8, 1], at: [-37, 4, 0.8], phone: { cam: [-47, 4.2, 1], at: [-37, 1.6, 0.8] } },
@@ -965,7 +966,7 @@ function lookAtPlace(view) {
   const complex = complexes.find((c) => c.info.key === view);
   controls.autoRotate = false;
   // on a phone the panel covers the lower half, so aim lower
-  const views = BAZAAR_VIEWS[view] || (complex ? COMPLEX_VIEW : MALL_VIEWS[view]);
+  const views = BAZAAR_VIEWS[view] || (complex ? (complex.info.apartments > 100 ? TALL_VIEW : COMPLEX_VIEW) : MALL_VIEWS[view]);
   const v = camera.aspect < 1 ? views.phone : views;
   const pos = BAZAAR_VIEWS[view] ? BAZAAR_POS : complex ? complex.pos : MALL_POS;
   controls.target.set(...v.at);

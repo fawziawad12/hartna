@@ -13,16 +13,17 @@ export const GARDEN_BLOCK = [2, 2];
 export const MALL_POS = { x: MALL_BLOCK[0] * S, z: MALL_BLOCK[1] * S };
 
 // a square building with four equal sides, each FLOORS x BAYS apartments over the street level
-// (the apartment complexes in complexes.js have the same measures)
+// (the apartment complexes in complexes.js have the same measures, one of them with more floors)
 export const SIDES = [0, Math.PI, Math.PI / 2, -Math.PI / 2]; // street side, souq side, the two ends
 export const BAYS = MALL.shops / (SIDES.length - 1); // the front has the entrance instead of shops
-const FLOORS = MALL.apartments / (SIDES.length * BAYS);
+export const FLOORS = MALL.apartments / (SIDES.length * BAYS);
 const BAY = 3.1;
 export const LEN = BAYS * BAY + 1;
 export const HALF = LEN / 2;
 export const GROUND = 4.6; // height of the shops
 const FLOOR = 2.95;
-export const ROOF = GROUND + FLOORS * FLOOR;
+export const roofOf = (floors) => GROUND + floors * FLOOR;
+export const ROOF = roofOf(FLOORS);
 // one line for each of the richest, tall enough to be read on a phone
 const BOARD = { w: 16, h: 13, y: ROOF + 8.85 };
 export const BOARD_Y = BOARD.y;
@@ -146,9 +147,9 @@ export function entrance(batch, at, stone = STONE) {
 
 // One side of a building: a balcony and a wide window for each apartment, the owner's name on the
 // balcony. at() is the wall's frame, `first` the number of the building's first apartment.
-export function apartmentWall(batch, signs, at, side, apartments, { first = 1, stone = STONE, shutters = SHUTTERS } = {}) {
+export function apartmentWall(batch, signs, at, side, apartments, { first = 1, floors = FLOORS, stone = STONE, shutters = SHUTTERS } = {}) {
   const box = (key, M, color) => batch.add(key, G.box, M, color);
-  for (let f = 0; f < FLOORS; f++) {
+  for (let f = 0; f < floors; f++) {
     const y = GROUND + f * FLOOR;
     box('solid', at(0, y + 0.1, 0.6, LEN, 0.2, 1.2), shade(stone, 0.86));
     box('solid', at(0, y + 0.55, 1.12, LEN, 0.8, 0.1), shade(stone, 0.97));
