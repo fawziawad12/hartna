@@ -1127,7 +1127,7 @@ async function useLink() {
     const r = await rpc('login_link', { p_key: linkKey });
     dropLink();
     if (r.status !== 'ok') {
-      toast('هالرابط خلص أو انفتح قبل، ادخل بكود عالخاص', true);
+      toast('هالرابط خلص أو انفتح قبل. ادخل باسمك وكلمة السر', true);
       return renderAccount();
     }
     await enterAs(r);
@@ -1152,6 +1152,10 @@ function readCode(text) {
   const m = t.match(/(?:^|\D)(\d{4})[\s-]*(\d{4})(?!\d)/);
   return m && m[1] + m[2];
 }
+const CODE_WRONG = {
+  locked: 'في محاولات كتير غلط، استنّى ربع ساعة وجرّب كمان مرة.',
+  wrong: 'الكود غلط أو خلص وقته. تأكد منه، أو اطلب واحد جديد عالخاص.',
+};
 async function useCode() {
   const input = $('acct-code');
   const say = (msg) => {
@@ -1160,14 +1164,28 @@ async function useCode() {
     $('acct-code-msg').hidden = !msg;
   };
   const code = readCode(input.value);
-  if (/HRT/i.test(input.value)) return say('هاد الكود بتبعتلنا ياه عالخاص، مش بتكتبه هون.');
   if (!code) return say('الكود 8 أرقام، انسخه من رسالتنا عالخاص.');
   say('');
   $('acct-code-go').disabled = true;
   try {
-    const r = await rpc('login_code', { p_code: code });
-    if (r.status === 'ok') return await enterAs(r);
-    say(r.status === 'locked' ? 'في محاولات كتير غلط، استنّى ربع ساعة وجرّب كمان مرة.' : 'الكود غلط أو خلص وقته. تأكد منه، أو ادخل من الزر اللي فوق.');
+    if (me) {
+      // «أثبت حسابي»: already in, and the code only shows that the Instagram account is theirs
+      const r = await rpc('prove_me', { p_token: token, p_code: code });
+      if (r.status === 'ok') {
+        loginPage = null;
+        me = { ...(await rpc('my_profile', { p_token: token })) };
+        toast('تمام، حسابك مثبّت ✅');
+        return renderAccount();
+      }
+      say(CODE_WRONG[r.status] || CODE_WRONG.wrong);
+    } else {
+      const r = await rpc('login_code', { p_code: code });
+      if (r.status === 'ok') {
+        askPassword = true; // they came because the old password is lost
+        return await enterAs(r);
+      }
+      say(CODE_WRONG[r.status] || CODE_WRONG.wrong);
+    }
   } catch (e) {
     say(e.message);
   }
@@ -1228,50 +1246,141 @@ const SHOP_LABEL = (type, ref) => {
   return i ? `${i.emoji} ${i.ar}` : type;
 };
 
-async function passwordLogin() {
+// ---- Login: the Instagram name and a password, nothing else. ---------------------------------------------------
+// The first time, the password they type becomes theirs. A code from our DM is only for a lost password, and for
+// proving that the account is theirs.
+let loginPage = null; // null = name and password, 'forgot' | 'prove' = with a code, { username, known, password } = first time
+let helpOpen = false;
+let askPassword = false; // came in with a code: choose a new password, also when there is an old one
+const NAME_WRONG = {
+  wrong: ['كلمة السر غلط. إذا نسيتها اضغط «نسيت كلمة السر».', 'acct-pw'],
+  locked: ['جرّبت كتير، استنّى ربع ساعة وجرّب كمان مرة.', 'acct-pw'],
+  short: ['كلمة السر لازم تكون 6 حروف أو أكثر.', 'acct-pw'],
+  bad_name: ['اكتب اسم حسابك بالإنستغرام بالإنجليزي، زي ما هو مكتوب بصفحتك.', 'acct-user'],
+  busy: ['في ناس كتير عم تدخل هلأ، جرّب كمان شوي.', null],
+  code: ['هالحساب انفتح قبل بدون كلمة سر. اضغط «نسيت كلمة السر» وبنبعتلك كود.', null],
+};
+function loginError(status) {
+  const [msg, id] = NAME_WRONG[status] || [status, null];
+  $('acct-error').textContent = msg || '';
+  $('acct-error').hidden = !msg;
+  for (const k of ['acct-user', 'acct-pw']) $(k)?.classList.toggle('wrong', !!msg && k === id);
+}
+// p_new only after they saw their name once more and typed the password again
+async function nameLogin(username, password, isNew, button) {
+  loginError(null);
+  button.disabled = true;
   try {
-    const r = await rpc('login_password', { p_username: $('acct-user').value, p_password: $('acct-pw').value });
-    if (r.status === 'locked') return toast('جرّبت كتير، استنّى ربع ساعة وجرّب كمان مرة', true);
-    if (r.status !== 'ok') return toast('الاسم أو كلمة السر غلط', true);
-    token = r.token;
-    store.set('hartna_token', token);
-    setPending(null);
-    toast('أهلاً فيك من جديد 🎉');
-    await loadMe();
+    const r = await rpc('login_name', { p_username: username, p_password: password, p_new: isNew });
+    if (r.status === 'ok') {
+      loginPage = null;
+      token = r.token;
+      store.set('hartna_token', token);
+      setPending(null);
+      toast(isNew ? `أهلاً فيك بمدينتنا @${r.username} 🎉` : 'أهلاً فيك من جديد 🎉');
+      await loadMe();
+      if (isNew) {
+        await refreshCity().catch(() => {});
+        goToCity();
+      }
+      return;
+    }
+    if (r.status === 'new') {
+      loginPage = { username: r.username, known: r.known, password };
+      return renderAccount();
+    }
+    loginError(r.status);
   } catch (e) {
-    toast(e.message, true);
+    loginError(e.message);
   }
+  button.disabled = false;
 }
 
-async function askCode() {
-  $('acct-ask').disabled = true;
-  try {
-    const r = await rpc('request_code', { p_username: 'guest' }); // whoever sends it to our DM is the one who gets in (claimed_by)
-    setPending({ username: 'guest', code: r.code, secret: r.secret, dm: true });
-    renderAccount();
-    pollLogin();
-  } catch (e) {
-    toast(e.message, true);
-    $('acct-ask').disabled = false;
-  }
-}
+const HELP = `<ol class="how">
+    <li><b>اكتب اسم حسابك بالإنستغرام</b><span>بالإنجليزي، زي ما هو مكتوب بصفحتك.</span></li>
+    <li><b>اختار كلمة سر</b><span>كلمة جديدة لموقعنا. لا تكتب كلمة سر الإنستغرام.</span></li>
+    <li><b>اضغط «ادخل»</b><span>وبتلاقي بيتك أو شقتك باسمك. المرة الجاي بنفس الاسم والكلمة.</span></li>
+  </ol>
+  <p class="muted">نسيت كلمة السر، أو حدا دخل باسمك؟ اضغط «نسيت كلمة السر» وبنرجّعلك حسابك بكود عالخاص.</p>`;
 
-// Nobody types a name: the site gives a code, and the account that sends it to our DM is the one that gets in.
 function renderLogin(el) {
-  el.innerHTML = `<input id="acct-user" placeholder="الإيميل أو اسمك بالإنستغرام" aria-label="الإيميل أو اسمك بالإنستغرام" autocomplete="username" dir="auto" />
-    <input id="acct-pw" type="password" placeholder="كلمة سر الموقع" aria-label="كلمة سر الموقع" autocomplete="current-password" dir="auto" />
+  if (loginPage === 'forgot') return renderCode(el);
+  if (loginPage) return renderNew(el);
+  el.innerHTML = `<button class="ghost wide help" id="acct-help" aria-expanded="${helpOpen}" aria-controls="acct-how">❓ كيف أدخل؟</button>
+    <div id="acct-how" ${helpOpen ? '' : 'hidden'}>${HELP}</div>
+    <label>اسمك بالإنستغرام <input id="acct-user" placeholder="مثال: madinatna.city" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" /></label>
+    <label>كلمة سر للموقع <input id="acct-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="current-password" dir="auto" /></label>
+    <label class="show-pw"><input id="acct-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>
+    <p class="bad" id="acct-error" role="alert" hidden></p>
     <button class="gold wide" id="acct-login">ادخل</button>
-    <div class="or">أول مرة، أو نسيت كلمة السر؟</div>
-    <button class="ghost wide" id="acct-ask">📩 ادخل بكود عالخاص</button>
-    <details><summary>🔢 معي كود منكم</summary>
-      <input id="acct-code" aria-label="كودك" inputmode="numeric" autocomplete="one-time-code" placeholder="0000 0000" dir="ltr" />
-      <p class="bad" id="acct-code-msg" role="alert" hidden></p>
-      <button class="gold" id="acct-code-go">ادخل لحسابي</button></details>`;
-  $('acct-ask').onclick = askCode;
+    <p class="muted">أول مرة؟ اختار كلمة سر جديدة وبتدخل فوراً.</p>
+    <button class="link" id="acct-forgot">نسيت كلمة السر؟</button>`;
+  $('acct-help').onclick = () => {
+    helpOpen = !helpOpen;
+    $('acct-how').hidden = !helpOpen;
+    $('acct-help').setAttribute('aria-expanded', helpOpen);
+  };
+  const go = () => {
+    if (!$('acct-user').value.trim()) return loginError('bad_name');
+    nameLogin($('acct-user').value, $('acct-pw').value, false, $('acct-login'));
+  };
+  $('acct-login').onclick = go;
+  $('acct-user').onkeydown = (e) => e.key === 'Enter' && $('acct-pw').focus();
+  $('acct-pw').onkeydown = (e) => e.key === 'Enter' && go();
+  $('acct-pw-show').onchange = (e) => ($('acct-pw').type = e.target.checked ? 'text' : 'password');
+  $('acct-forgot').onclick = () => openCode('forgot');
+}
+
+// The first time: their name once more, because a wrong letter would be somebody else, and the password a second time.
+function renderNew(el) {
+  const { username, known, password } = loginPage;
+  el.innerHTML = `<p>هاد حسابك بالإنستغرام؟</p>
+    <div class="code name"><bdi>@${esc(username)}</bdi></div>
+    <p>${known ? 'مكانك بالمدينة محجوز باسمك 🎉' : 'رح نضيفك عالمدينة باسمك 🎉'}</p>
+    <p class="mine">⚠️ تأكد إنه الاسم إلك. إذا الحساب مش إلك، صاحبه بيقدر يرجّعه بكل سهولة.</p>
+    <label>أكّد كلمة السر <input id="acct-pw" type="password" autocomplete="new-password" dir="auto" /></label>
+    <label class="show-pw"><input id="acct-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>
+    <p class="bad" id="acct-error" role="alert" hidden></p>
+    <button class="gold wide" id="acct-new">أه أنا، دخّلني</button>
+    <button class="ghost wide" id="acct-back">لا، رجوع</button>`;
+  const go = () => {
+    if ($('acct-pw').value !== password) {
+      loginError('كلمة السر مش زي اللي كتبتها أول.');
+      return $('acct-pw').classList.add('wrong');
+    }
+    nameLogin(username, password, true, $('acct-new'));
+  };
+  $('acct-new').onclick = go;
+  $('acct-pw').onkeydown = (e) => e.key === 'Enter' && go();
+  $('acct-pw-show').onchange = (e) => ($('acct-pw').type = e.target.checked ? 'text' : 'password');
+  $('acct-back').onclick = () => openCode(null);
+}
+function openCode(page) {
+  loginPage = page;
+  renderAccount();
+}
+
+// «نسيت كلمة السر» and «أثبت حسابي»: they write to us, we answer with 8 digits, and they type them here.
+function renderCode(el) {
+  const prove = loginPage === 'prove';
+  const text = prove ? 'بدي أثبت حسابي' : 'نسيت كلمة السر';
+  el.innerHTML = `<h3>${prove ? '✅ أثبت حسابي' : '🔑 نسيت كلمة السر'}</h3>
+    ${prove ? '<p class="muted">هيك ما حدا بيقدر ياخد حسابك باسمك.</p>' : ''}
+    <ol class="how">
+      <li><b>ابعتلنا عالخاص «${text}»</b><span>من نفس حسابك بالإنستغرام.</span></li>
+      <li><b>بنرد عليك بكود من 8 أرقام</b><span>ممكن ياخد كم ساعة.</span></li>
+      <li><b>اكتب الكود هون</b></li>
+    </ol>
+    <a class="gold dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(text)}">📩 افتح الخاص</a>
+    <input id="acct-code" aria-label="كودك" inputmode="numeric" autocomplete="one-time-code" placeholder="0000 0000" dir="ltr" />
+    <p class="bad" id="acct-code-msg" role="alert" hidden></p>
+    <button class="gold wide" id="acct-code-go">${prove ? 'أثبت حسابي' : 'ادخل وحط كلمة سر جديدة'}</button>
+    <button class="ghost wide" id="acct-back">رجوع</button>`;
+  // if Instagram opens the chat without the words already written, they can be pasted
+  $('acct-dm').onclick = () => void navigator.clipboard?.writeText(text).catch(() => {});
   $('acct-code-go').onclick = useCode;
   $('acct-code').onkeydown = (e) => e.key === 'Enter' && useCode();
-  $('acct-login').onclick = passwordLogin;
-  $('acct-pw').onkeydown = (e) => e.key === 'Enter' && passwordLogin();
+  $('acct-back').onclick = () => openCode(null);
 }
 
 function renderAccount() {
@@ -1303,7 +1412,7 @@ function renderAccount() {
         <a class="gold dm" id="acct-dm" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent(code)}">📩 انسخ الكود وافتح الخاص</a>
         <p>✅ أول ما نقرأه بتدخل لحالك، بدون ما تستنى رد.</p>
         <p class="muted">ممكن ياخد كم ساعة. سكّر الصفحة عادي، وارجع افتحها من نفس المكان.</p>
-        <button class="ghost" id="acct-cancel">إلغاء</button>`;
+        <button class="ghost wide" id="acct-cancel">ادخل باسمك وكلمة سر، بدون كود</button>`;
       // if Instagram opens the chat without the code already written, it can be pasted
       $('acct-dm').onclick = () => void navigator.clipboard?.writeText(code).catch(() => {});
       $('acct-cancel').onclick = () => {
@@ -1314,7 +1423,8 @@ function renderAccount() {
     }
     return renderLogin(el);
   }
-  if (firstLogin && !me.hasPassword) return renderFirstLogin(el);
+  if (loginPage === 'prove') return renderCode(el);
+  if (firstLogin && (!me.hasPassword || askPassword)) return renderFirstLogin(el);
   el.innerHTML = `
     <div class="me-head"><b>@${esc(me.username)}</b><span>ساكن رقم ${me.number}</span></div>
     <div class="money big" id="me-money"></div>
@@ -1328,8 +1438,10 @@ function renderAccount() {
       <button class="ghost" id="me-home">🏠 وين بيتي؟</button>
     </div>
     ${infoOpen ? myInfo() : ''}
+    ${me.proved === false ? '<button class="ghost wide" id="me-prove">✅ أثبت حسابي، عشان ما حدا ياخده</button>' : ''}
     ${OUTSIDE}`;
   updateMyMoney();
+  if ($('me-prove')) $('me-prove').onclick = () => openCode('prove');
   wireOutside();
   $('me-player').onclick = showMyPlayer;
   $('me-home').onclick = showMyHome;
@@ -1359,7 +1471,8 @@ function renderAccount() {
     } catch {}
     token = null;
     me = null;
-    infoOpen = firstLogin = false;
+    infoOpen = firstLogin = askPassword = false;
+    loginPage = null;
     outKey = null;
     store.set('hartna_token', null);
     renderAccount();
@@ -1422,7 +1535,7 @@ async function wireOutside() {
 // Right after getting in by link or code: a password (and an email if they like), then off to the city.
 let firstLogin = false;
 function goToCity() {
-  firstLogin = false;
+  firstLogin = askPassword = false;
   renderAccount();
   closePanels();
   setMode('orbit');
@@ -1431,7 +1544,7 @@ function goToCity() {
 }
 function renderFirstLogin(el) {
   el.innerHTML = `<p>أهلاً فيك <b><bdi>@${esc(me.username)}</bdi></b> 🎉</p>
-    <p class="muted">حط كلمة سر عشان تدخل من أي جهاز.</p>
+    <p class="muted">${me.hasPassword ? 'اختار كلمة سر جديدة، والقديمة بتروح.' : 'حط كلمة سر عشان تدخل من أي جهاز.'}</p>
     <label>إيميلك، أو أي اسم بدك تدخل فيه (اختياري) <input id="me-email" maxlength="254" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="auto" value="${esc(me.email || '')}" /></label>
     ${PASSWORD}
     <button class="gold" id="me-pw-save">حفظ</button>
@@ -1453,7 +1566,7 @@ function renderFirstLogin(el) {
       $('me-pw-save').disabled = false;
       $('me-pw-save').textContent = 'حفظ';
       const about = { 'name too long': 'me-email', 'email taken': 'me-email', 'password too short': 'me-pw' }[e.raw];
-      return formError(e.raw === 'not logged in' ? 'هالصفحة طلعت من حسابك لأنك فتحته بمكان ثاني. ارجع افتح الرابط من الرسالة.' : `ما انحفظ: ${e.message}`, about);
+      return formError(e.raw === 'not logged in' ? 'هالصفحة طلعت من حسابك لأنك فتحته بمكان ثاني. ارجع ادخل كمان مرة.' : `ما انحفظ: ${e.message}`, about);
     }
     el.innerHTML = `<p class="ok">✓ انحفظت كلمة السر</p>
       ${me.email ? `<p class="ok">✓ انحفظ اسم الدخول <bdi>${esc(me.email)}</bdi></p>` : ''}
@@ -1542,7 +1655,7 @@ async function startGuide() {
   if (arrivedGuided) store.set(guideKey(), '1');
   if (guideSeen() || params.get('mode') || reels) return;
   // the password page comes first; its button, or closing it, leads here
-  if (firstLogin && !me.hasPassword && $('acct').classList.contains('show')) return;
+  if (firstLogin && (!me.hasPassword || askPassword) && $('acct').classList.contains('show')) return;
   if (!myself()) await refreshCity().catch(() => {}); // joined a moment ago
   const w = myself();
   if (!w || guide.isOpen) return;
@@ -1597,6 +1710,7 @@ function updateNote() {
     guest: `سجّل دخول، وكل ما تفوت المدينة بيتمشى وبيجمعلك مصاري ${OVERTIME_HOURS} ساعات زيادة.`,
   }[state];
   $('note-go').hidden = state === 'work';
+  $('note-help').hidden = !!me;
   $('note-go').textContent = me ? '🚶 رجّعه عالشغل' : '👤 ادخل حسابي';
 }
 $('note-close').onclick = () => {
@@ -1604,6 +1718,12 @@ $('note-close').onclick = () => {
   updateNote();
 };
 $('note-go').onclick = () => (me ? visit().then(updateMyMoney).catch((e) => toast(e.message, true)) : openAccount());
+$('note-help').onclick = () => {
+  helpOpen = true;
+  if (typeof loginPage !== 'object') loginPage = null;
+  openAccount();
+  renderAccount();
+};
 setInterval(() => noteState && updateNote(), 5000);
 
 async function pollLogin() {
@@ -1629,7 +1749,7 @@ async function pollLogin() {
       if (r.status === 'expired') {
         if (!pendingLogin) break; // logged in by link meanwhile
         setPending(null);
-        toast('الكود خلص وقته، جيب كود جديد', true);
+        toast('الكود خلص وقته. ادخل باسمك وكلمة سر', true);
         renderAccount();
         break;
       }
