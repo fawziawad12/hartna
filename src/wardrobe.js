@@ -8,12 +8,13 @@ import { CLOTHES, CLOTHES_PLACES, CURRENCY, change, clothesIn, fmt, outfitName, 
 const VIEW = {
   body: [1.0, 3.5, 0.45],
   head: [1.86, 1.3, 0.5],
+  hair: [1.55, 2.0, 2.75],
   feet: [0.14, 1.15, 0.75],
   face: [1.8, 1.05, 0.4],
   neck: [1.5, 1.6, 0.35],
   back: [1.25, 2.9, 2.6],
 };
-const SPECIAL = { balloons: [1.5, 3.9, 0.4], bisht: [1.0, 3.5, 0.45], football: [1.0, 3.5, 2.75], backpack: [1.25, 2.4, 2.5] };
+const SPECIAL = { handbag: [0.85, 2.3, 0.35], whiteboots: [0.3, 1.5, 0.75], balloons: [1.5, 3.9, 0.4], bisht: [1.0, 3.5, 0.45], football: [1.0, 3.5, 2.75], backpack: [1.25, 2.4, 2.5] };
 
 // account(): what the person trying things on has: { owned, worn, money }, or null when nobody is logged in.
 // save(look, price): buy what is missing for this price and put it all on.
@@ -140,7 +141,7 @@ export class Wardrobe {
     this.scene.add(this.person.group);
     // what hangs on the back is seen from the back
     if (piece) {
-      const back = this.look.includes(piece) && ['backpack', 'oud', 'football'].includes(piece);
+      const back = this.look.includes(piece) && ['backpack', 'oud', 'football', 'waves'].includes(piece);
       this.goal = back ? Math.PI - 0.45 : -0.35;
       this.yaw %= Math.PI * 2;
       this.idle = -3;

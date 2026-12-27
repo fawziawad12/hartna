@@ -84,12 +84,69 @@ const shoe = (color, sole, { shine = false } = {}) => [
 const both = (leg) => ({ legL: leg(-1), legR: leg(1) });
 const buttons = (color, ys, z) => ys.map((y) => part(ball(0.014, 8, 6), color, { at: [0, y, z(y) + 0.004] }));
 
+// always the same "random" number for the same i, so a shape comes out equal every time
+const jitter = (i) => (((Math.sin(i * 127.1) * 43758.5453) % 1) + 1) % 1;
+// fur along a line: a soft roll with small tufts standing out all around it, lit like the roll under them
+const fur = (curve, tufts, r, { color = '#fffcf6', shade = '#f1e8da', closed = false } = {}) => {
+  const [STEPS, SIDES] = [Math.round(tufts / 6), 8];
+  const roll = new THREE.TubeGeometry(curve, STEPS, r, SIDES, closed);
+  const [p, side] = [roll.attributes.position, roll.attributes.normal];
+  for (let i = 0; i < p.count; i++) {
+    const bump = (jitter((i % (SIDES + 1) % SIDES) + (closed ? Math.floor(i / (SIDES + 1)) % STEPS : Math.floor(i / (SIDES + 1))) * SIDES) - 0.6) * r * 0.42;
+    p.setXYZ(i, p.getX(i) + side.getX(i) * bump, p.getY(i) + side.getY(i) * bump, p.getZ(i) + side.getZ(i) * bump);
+  }
+  const out = [part(roll, (u, v) => (jitter(Math.floor(u * STEPS) * 9 + Math.floor(v * SIDES)) > 0.7 ? shade : color))];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < tufts; i++) {
+    const t = (i + 0.5) / tufts;
+    const along = curve.getTangentAt(t);
+    const away = new THREE.Vector3(jitter(i) - 0.5, jitter(i + 0.3) - 0.5, jitter(i + 0.6) - 0.5).projectOnPlane(along).normalize();
+    const lean = away.clone().addScaledVector(along, jitter(i + 0.8) - 0.5).normalize();
+    const at = curve.getPointAt(t).addScaledVector(away, r * 0.85);
+    const turn = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(up, lean));
+    const g = part(new THREE.ConeGeometry(r * 0.34, r * (0.4 + 0.3 * jitter(i + 0.9)), 4, 1, true), i % 4 ? color : shade, { at: at.toArray(), turn: [turn.x, turn.y, turn.z] });
+    const n = g.attributes.normal;
+    for (let k = 0; k < n.count; k++) n.setXYZ(k, away.x, away.y, away.z);
+    out.push(g);
+  }
+  return out;
+};
+// a lock of hair from the first point to the last, in waves, thin at the end
+const lock = (points, color, { r = 0.04, wave = 0.022, turns = 2.5, phase = 0 } = {}) => {
+  const line = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const curve = new THREE.CatmullRomCurve3(
+    Array.from({ length: 19 }, (_, i) => {
+      const t = i / 18;
+      const p = line.getPoint(t);
+      const a = phase + t * turns * TAU;
+      const w = wave * Math.min(1, Math.max(0, t - 0.22) * 3); // smooth on the head, waves further down
+      return p.set(p.x + Math.sin(a) * w, p.y, p.z + Math.cos(a) * w * 0.6);
+    }),
+  );
+  const [STEPS, SIDES] = [22, 5];
+  const g = new THREE.TubeGeometry(curve, STEPS, 1, SIDES);
+  const at = g.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i <= STEPS; i++) {
+    const t = i / STEPS;
+    const middle = curve.getPointAt(t);
+    const wide = r * (t < 0.7 ? 0.75 + 0.25 * Math.sin((t / 0.7) * Math.PI) : 0.75 * Math.pow(Math.max(0, (1 - t) / 0.3), 0.7));
+    for (let k = 0; k <= SIDES; k++) {
+      const n = i * (SIDES + 1) + k;
+      v.fromBufferAttribute(at, n).sub(middle).multiplyScalar(wide).add(middle);
+      at.setXYZ(n, v.x, v.y, v.z);
+    }
+  }
+  g.computeVertexNormals();
+  return part(g, color);
+};
+
 // Palestinian cross-stitch: crosses and diamonds, repeated every 8 x 8 stitches
 const STITCH = ['...##...', '..#..#..', '.#.##.#.', '#.#..#.#', '#.#..#.#', '.#.##.#.', '..#..#..', '...##...'];
 const stitched = (x, y) => STITCH[((y % 8) + 8) % 8][((x % 8) + 8) % 8] === '#';
 
 // ---- The pieces ----------------------------------------------------------------------------------------
-// Each one returns parts by joint. bald: no hair shows. bare: skin instead of the city's own clothes there.
+// Each one returns parts by joint. bald: no hair shows. hair: this is the hair. bare: skin instead of the city's own clothes there.
 export const PIECES = {
   // what everybody wears for free
   hartna: () => ({
@@ -193,7 +250,71 @@ export const PIECES = {
     ],
   }),
 
+  // ---- hair, in place of one's own; a scarf covers it
+  waves: () => {
+    // very long and black, parted in the middle, in waves down the back and in front of the shoulders
+    const shades = ['#14100f', '#221b19', '#1a1514'];
+    const back = Array.from({ length: 13 }, (_, i) => {
+      const a = ((i - 6) / 6) * 1.32; // from one ear around the back to the other
+      const [sx, cz] = [Math.sin(a), -Math.cos(a)];
+      const end = 0.95 + 0.09 * Math.abs(sx) + 0.1 * jitter(i);
+      return lock([[sx * 0.1, 1.99, cz * 0.1 - 0.01], [sx * 0.222, 1.84, cz * 0.215], [sx * 0.245, 1.62, cz * 0.255 - 0.01], [sx * 0.285, 1.38, cz * 0.27 - 0.04], [sx * 0.275, end, cz * 0.25 - 0.045]], shades[i % 3], { r: 0.066, wave: 0.04, turns: 2.4, phase: i * 0.5 });
+    });
+    const sides = [-1, 1].flatMap((s) =>
+      [0, 1, 2].map((i) =>
+        lock([[s * 0.012, 2.0, 0.1 - i * 0.06], [s * (0.15 + i * 0.02), 1.935, 0.145 - i * 0.055], [s * (0.212 + i * 0.012), 1.76, 0.1 - i * 0.045], [s * (0.25 + i * 0.022), 1.54, 0.15 - i * 0.03], [s * (0.225 + i * 0.035), 1.34, 0.235 - i * 0.055], [s * (0.225 + i * 0.04), 1.04 + i * 0.05, 0.245 - i * 0.05]], shades[(i + 1) % 3], { r: 0.052, wave: 0.036, turns: 2.4, phase: s * (0.6 + i * 1.1) }),
+      ),
+    );
+    return {
+      hair: true,
+      body: [
+        part(dome(0.217, 26, 10, 0.54), shades[0], { at: [0, 1.815, -0.014], turn: [-0.62, 0, 0], size: [1.02, 1.05, 1.03] }),
+        part(wrap([[0.19, 1.2], [0.225, 1.34], [0.235, 1.5], [0.222, 1.7], [0.212, 1.86]], { open: 1.25 }), shades[0], { at: [0, 0, -0.035], size: [1.05, 1, 1.05] }),
+        ...back,
+        ...sides,
+      ],
+    };
+  },
+
   // ---- on the body
+  furcoat: () => {
+    // a cream jacket with a fur collar and a bow at the waist, over a pleated skirt and thick white tights
+    const CREAM = '#f3e8d9';
+    const COAT = [[0.318, 0.72], [0.3, 0.84], [0.268, 1.0], [0.282, 1.14], [0.292, 1.3], [0.282, 1.46], [0.205, 1.57], [0.095, 1.63]];
+    const depth = 0.8;
+    const SKIRT = wrap(rows([[0.36, 0.53], [0.335, 0.63], [0.285, 0.78]], 3), { n: 72 });
+    const p = SKIRT.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const fold = 1 + (Math.floor(i / 4) % 3 === 0 ? -0.07 : 0.015) * Math.min(1, (0.8 - p.getY(i)) * 5);
+      p.setXYZ(i, p.getX(i) * fold, p.getY(i), p.getZ(i) * fold);
+    }
+    SKIRT.computeVertexNormals();
+    const z = (y) => front(COAT, y, depth);
+    const collar = (out, drop) =>
+      new THREE.CatmullRomCurve3([[0, 1.27 - drop, z(1.27) + 0.02], [-0.075 - out, 1.4, z(1.4) + 0.005], [-0.165 - out, 1.53, 0.12], [-0.165 - out, 1.6, -0.03], [0, 1.6 - out * 0.5, -0.15 - out], [0.165 + out, 1.6, -0.03], [0.165 + out, 1.53, 0.12], [0.075 + out, 1.4, z(1.4) + 0.005], [0, 1.27 - drop, z(1.27) + 0.02]].map((q) => new THREE.Vector3(...q)));
+    const cuff = (s) => {
+      const [x, y] = [s * Math.sin(ARM) * 0.52, -Math.cos(ARM) * 0.52];
+      return fur(new THREE.CatmullRomCurve3(Array.from({ length: 8 }, (_, i) => new THREE.Vector3(x + Math.sin((i / 8) * TAU) * 0.092, y + Math.sin((i / 8) * TAU) * s * 0.012, Math.cos((i / 8) * TAU) * 0.092)), true), 60, 0.043, { closed: true });
+    };
+    return {
+      body: [
+        part(wrap(COAT, { n: 32 }), CREAM, { size: [1, 1, depth] }),
+        part(SKIRT, '#fffaf2', { size: [1, 1, 0.86] }),
+        ...fur(collar(0, 0), 150, 0.062),
+        ...fur(collar(0.06, 0.035), 170, 0.064),
+        part(tube(0.281, 0.283, 0.055, 28), '#e6d7c2', { at: [0, 1.0, 0], size: [1, 1, depth] }),
+        // the bow
+        part(ball(0.032, 10, 8), '#e6d7c2', { at: [0, 1.0, z(1.0) + 0.03], size: [1, 1.1, 0.8] }),
+        ...[-1, 1].flatMap((s) => [
+          part(ball(0.07, 12, 8), '#efe2d0', { at: [s * 0.075, 1.015, z(1.0) + 0.026], turn: [0, s * 0.25, s * 0.18], size: [1.15, 0.72, 0.5] }),
+          part(box(0.042, 0.19, 0.014), '#efe2d0', { at: [s * 0.04, 0.905, z(0.9) + 0.016], turn: [-0.12, 0, s * 0.2] }),
+        ]),
+      ],
+      armL: [...sleeve(-1, CREAM, { r: 0.095, wrist: 0.112, to: 0.94 }), ...cuff(-1)],
+      armR: [...sleeve(1, CREAM, { r: 0.095, wrist: 0.112, to: 0.94 }), ...cuff(1)],
+      ...trousers('#fbf6ee', { r: 0.1, hem: 0.066 }),
+    };
+  },
   hoodie: () => ({
     body: [
       chest('#d9772b', { by: 0.028 }),
@@ -332,6 +453,16 @@ export const PIECES = {
     ]),
   }),
 
+  whiteboots: () => ({
+    ...both(() => [
+      part(ball(0.1, 16, 10), '#fbf5ea', { at: [0, -0.728, 0.055], size: [0.95, 0.62, 1.62] }),
+      part(tube(0.1, 0.104, 0.03, 18), '#d9c9b2', { at: [0, -0.785, 0.055], size: [0.95, 1, 1.62] }),
+      part(ball(0.1, 14, 10), '#fbf5ea', { at: [0, -0.725, -0.005], size: [0.97, 0.75, 1] }),
+      part(tube(0.113, 0.099, 0.38, 16), '#fbf5ea', { at: [0, -0.56, 0] }),
+      part(tube(0.12, 0.119, 0.06, 16), '#ede0cd', { at: [0, -0.385, 0] }),
+    ]),
+  }),
+
   // no shoes, as in a mosque; nobody buys these
   barefoot: (skin) => ({
     ...both(() => [part(ball(0.088, 14, 8), skin, { at: [0, -0.75, 0.045], size: [0.8, 0.55, 1.45] }), part(tube(0.06, 0.066, 0.12), skin, { at: [0, -0.71, 0] })]),
@@ -385,6 +516,29 @@ export const PIECES = {
       ...[-1, 1].map((s) => part(ring(0.2, 0.026, 22), '#23707b', { at: [s * 0.17, 1.33, -0.02], turn: [0, Math.PI / 2, 0], size: [1.28, 1.2, 1] })),
     ],
   }),
+  handbag: () => {
+    // a small quilted bag with a chain, in the left hand
+    const [x, y] = [-HAND[0] - 0.045, HAND[1] - 0.25];
+    const face = [-1, 1].flatMap((side) => [
+      ...[-0.066, 0, 0.066].flatMap((d) => [-1, 1].map((t) => part(box(0.006, 0.125, 0.006), '#d8c8b0', { at: [x + d, y - 0.012, side * 0.05], turn: [0, 0, t * 0.62] }))),
+    ]);
+    const arc = new THREE.CatmullRomCurve3([[-0.085, 0.07], [-0.07, 0.17], [0, 0.245], [0.07, 0.17], [0.085, 0.07]].map(([a, b]) => new THREE.Vector3(x + a + (b / 0.245) * 0.045, y + b, 0)));
+    return {
+      armL: [
+        part(box(0.215, 0.15, 0.085), '#f5ecde', { at: [x, y, 0] }),
+        ...[-1, 1].map((s) => part(tube(0.0425, 0.0425, 0.15, 12), '#f5ecde', { at: [x + s * 0.107, y, 0] })),
+        part(tube(0.044, 0.044, 0.235, 14), '#efe3d1', { at: [x, y + 0.072, 0], turn: [0, 0, Math.PI / 2] }),
+        ...face,
+        part(box(0.05, 0.034, 0.012), GOLD, { at: [x, y + 0.035, 0.052], shine: true }),
+        ...[-0.022, 0.022].flatMap((dz) =>
+          Array.from({ length: 17 }, (_, i) => {
+            const p = arc.getPointAt(i / 16);
+            return part(new THREE.TorusGeometry(0.013, 0.005, 5, 8), '#e9cf9a', { at: [p.x, p.y, dz * (1 - i % 2 * 0.1)], turn: [0, i % 2 ? Math.PI / 2 : 0, 0], shine: true });
+          }),
+        ),
+      ],
+    };
+  },
   balloons: () => ({
     body: [['#e8423f', 0.62, 2.14, -0.12, 0.17], ['#f2b632', 0.44, 2.3, -0.32, 0.16], ['#3b8fd9', 0.74, 1.92, -0.36, 0.15]].flatMap(([color, x, y, z, r]) => {
       const from = new THREE.Vector3(0.28, 1.0, -0.12);
@@ -423,7 +577,7 @@ export const PIECES = {
   },
 };
 
-const FOOTWEAR = ['sandals', 'sneakers', 'boots'];
+const FOOTWEAR = ['sandals', 'sneakers', 'boots', 'whiteboots'];
 const HEADWEAR = ['beanie', 'cap', 'tarboush', 'shemagh', 'hijab', 'crown'];
 // the same clothes for inside a mosque: shoes off, and a girl covers her hair
 export const mosqueLook = (look, girl) => [...look.filter((k) => !FOOTWEAR.includes(k) && !(girl && HEADWEAR.includes(k))), 'barefoot', ...(girl ? ['hijab'] : [])];
@@ -472,11 +626,11 @@ function sew(skin, look, girl) {
   const parts = skinParts(skin, girl);
   for (const j of JOINTS) parts[j] ||= [];
   const has = (keys) => keys.find((k) => look.includes(k));
-  const worn = [...(has(['hoodie', 'football', 'leather', 'suit', 'thobe', 'abaya', 'tatreez', 'gold']) ? [] : [girl ? 'hartnaGirl' : 'hartna']), ...(has([...FOOTWEAR, 'barefoot']) ? [] : [girl ? 'shoesGirl' : 'shoes']), ...look];
-  let bald = false;
-  for (const key of worn) {
-    const p = PIECES[key](skin);
-    bald ||= p.bald;
+  const worn = [...(has(['hoodie', 'football', 'leather', 'suit', 'thobe', 'abaya', 'tatreez', 'gold', 'furcoat']) ? [] : [girl ? 'hartnaGirl' : 'hartna']), ...(has([...FOOTWEAR, 'barefoot']) ? [] : [girl ? 'shoesGirl' : 'shoes']), ...look];
+  const pieces = worn.map((key) => PIECES[key](skin));
+  const bald = pieces.some((p) => p.bald);
+  for (const p of pieces) {
+    if (bald && p.hair) continue;
     for (const j of JOINTS) if (p[j]) parts[j].push(...p[j]);
     if (p.cuffs) {
       const [color, r, to = 0.97] = p.cuffs;
@@ -487,7 +641,7 @@ function sew(skin, look, girl) {
       for (const j of ['legL', 'legR']) parts[j].push(trouser(skin, { r: 0.085, hem: 0.066 }));
     }
   }
-  if (!bald) parts.body.push(...(girl ? longHair() : hair()));
+  if (!pieces.some((p) => p.bald || p.hair)) parts.body.push(...(girl ? longHair() : hair()));
   const sewn = {};
   for (const j of JOINTS) {
     sewn[j] = [];
