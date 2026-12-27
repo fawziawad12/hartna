@@ -1,9 +1,25 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { LIGHT } from './quality.js';
 
 // Collects thousands of small static pieces (walls, windows, domes...) and merges them
 // into one mesh per material, so the whole city draws in a handful of calls.
 const KEEP = ['position', 'normal', 'uv', 'color'];
+
+// The same normals and colours in 12 bytes instead of 24, for phones. Four numbers each, as graphics chips want them.
+function pack(g) {
+  const { normal, color } = g.attributes;
+  const n = normal.count;
+  const small = new Int8Array(n * 4);
+  const tint = new Uint16Array(n * 4).fill(65535);
+  for (let i = 0; i < n; i++)
+    for (let k = 0; k < 3; k++) {
+      small[i * 4 + k] = Math.round(normal.array[i * 3 + k] * 127);
+      tint[i * 4 + k] = Math.round(Math.min(1, Math.max(0, color.array[i * 3 + k])) * 65535);
+    }
+  g.setAttribute('normal', new THREE.BufferAttribute(small, 4, true));
+  g.setAttribute('color', new THREE.BufferAttribute(tint, 4, true));
+}
 
 export class Batch {
   constructor() {
@@ -37,6 +53,7 @@ export class Batch {
       geos.forEach((g) => g.dispose());
       // only a material with a picture on it reads the uvs; without them the city takes a sixth less memory
       if (materials[key] && !materials[key].map) merged.deleteAttribute('uv');
+      if (LIGHT && materials[key]) pack(merged);
       merged.computeBoundingSphere();
       const mesh = new THREE.Mesh(merged, materials[key]);
       if (shadows.includes(key)) {
