@@ -1686,7 +1686,7 @@ function myInfo() {
     <h3 id="me-char">شخصيتي</h3>
     <div class="me-btns" role="group" aria-labelledby="me-char">${pick('boy', '👦 ولد')}${pick('girl', '👧 بنت')}</div>
     <label>الاسم <input id="me-name" value="${esc(me.name || '')}" maxlength="40" /></label>
-    <label>العمر (اختياري، ما بيظهر لحدا غيرك) <input id="me-age" type="number" min="5" max="120" value="${esc(me.age || '')}" /></label>
+    <label>العمر (اختياري) <input id="me-age" type="number" min="5" max="120" value="${esc(me.age || '')}" /></label>
     <button class="gold sm" id="me-save">حفظ</button>${saved.info ? '<span class="ok">✓ انحفظت معلوماتك</span>' : ''}
     <h3>شو بملك</h3>
     <div class="rule"><span>📱 موبايل</span></div>
