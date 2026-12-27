@@ -1904,7 +1904,7 @@ if (isAdmin && online) {
     const n = Number(prompt('قديش؟', '1000'));
     if (n) run('admin_give', { p_amount: n }, 'انبعتت المصاري ✅');
   };
-  $('ad-mention').onclick = () => run('admin_give', { p_amount: MENTION_REWARD }, `انضافله ${MENTION_REWARD} ${CURRENCY.emoji} على المنشن 📣`);
+  $('ad-mention').onclick = () => run('admin_mention', {}, `انضافله ${MENTION_REWARD} ${CURRENCY.emoji} على المنشن 📣`);
   $('ad-take').onclick = () => {
     const n = Math.abs(Number(prompt('قديش بدك تخصم؟', '100')));
     if (n) run('admin_give', { p_amount: -n }, `انخصم ${fmt(n)} ${CURRENCY.emoji}`);
