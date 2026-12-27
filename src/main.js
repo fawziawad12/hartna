@@ -585,6 +585,8 @@ let adhanSeen = null;
 function adhanTick() {
   const inTest = adhanTest && Date.now() < adhanTest.start + adhanTest.seconds * 1000;
   const c = inTest ? adhanTest : callNow();
+  if (!c) animals.gather(null);
+  else if (!animals.perches) animals.gather(mosque.perches(), Date.now() - c.start > 20000);
   const far = camera.position.distanceTo(mosque.label.position);
   audio.callToPrayer(c, THREE.MathUtils.clamp(1.15 - far / 300, 0.45, 1));
   if (!c || adhanSeen === c.id) return;

@@ -243,6 +243,11 @@ export class Mosque extends Landmark {
   toWorld(x, y, z) {
     return new THREE.Vector3(MOSQUE_POS.x + x, y, MOSQUE_POS.z + z);
   }
+  // nine places for birds, seen from the street: the seven points above the portal and the foot of each minaret
+  perches() {
+    const points = [-3, -2, -1, 0, 1, 2, 3].map((k) => [(k * 9.2) / 7, 12.98, Z0 - 1.5]);
+    return [[-12.4, 10.63, Z0 - 0.5], ...points, [12.4, 10.63, Z0 - 0.5]].map((p) => ({ ...this.toWorld(...p), yaw: Math.PI }));
+  }
   // which part of the mosque this place in the city is: 'hall', 'court' or null
   zone(x, z) {
     const [dx, dz] = [x - MOSQUE_POS.x, z - MOSQUE_POS.z];

@@ -18,6 +18,7 @@ const CAT_SIDE = 1.55; // a cat keeps this far from the middle of the street, cl
 const CAT_AREA = 70; // cats stay on the streets between the houses, not on the ring along the wall
 const FLOCK = 9;
 const PATCHES = [{ x0: -6, x1: 6, z0: 8, z1: 10 }, { x0: -6, x1: 6, z0: -10, z1: -8 }]; // both sides of the square
+const PERCHED = 1.8; // on the mosque they are drawn larger, to be seen from the ground
 const PAVED = 0.1; // the height of its paving there
 
 const CAMEL_SPEED = 1.15;
@@ -166,7 +167,8 @@ export class Animals {
       return c;
     });
     this.patch = 0;
-    this.pigeons = Array.from({ length: FLOCK }, () => ({ ...this._spot(0), y: 0, yaw: this.rng() * 6, goal: null, wait: this.rng() * 3, peck: this.rng() * 6, fly: null, flap: 0 }));
+    this.pigeons = Array.from({ length: FLOCK }, () => ({ ...this._spot(0), y: 0, yaw: this.rng() * 6, goal: null, wait: this.rng() * 3, peck: this.rng() * 6, fly: null, flap: 0, size: 1 }));
+    this.perches = null; // while there is a call to prayer: their places on the mosque
     this.update(0);
   }
 
@@ -276,8 +278,41 @@ export class Animals {
     }
   }
 
+  // During the call to prayer the whole flock stands on the mosque: `perches` are the places there, null sends it
+  // back to the square. `already`: the call began a while ago, so they are up there from the start.
+  gather(perches, already) {
+    if (!!perches === !!this.perches) return;
+    this.pigeons.forEach((b, k) => {
+      const from = { x: b.x, y: b.y, z: b.z, size: b.size };
+      const to = perches ? { ...perches[k], y: perches[k].y - PAVED, size: PERCHED } : { ...this._spot(this.patch), y: 0, size: 1 };
+      if (already) return Object.assign(b, to, { fly: null, goal: null });
+      // along the street of the square and then straight to the front of the mosque: not through a minaret
+      const [up, down] = perches ? [to, from] : [from, to];
+      b.fly = { t: -this.rng() * 0.12, from, to, turn: { x: up.x, z: down.z } };
+    });
+    this.perches = perches;
+  }
+
+  // on the way to the mosque or back
+  _journey(b, dt) {
+    const f = b.fly;
+    f.t += dt / 11;
+    if (f.t <= 0) return 0;
+    const t = smooth(Math.min(1, f.t));
+    const [ox, oz] = [b.x, b.z];
+    const along = (a) => (1 - t) ** 2 * f.from[a] + 2 * t * (1 - t) * f.turn[a] + t * t * f.to[a];
+    b.x = along('x');
+    b.z = along('z');
+    b.y = THREE.MathUtils.lerp(f.from.y, f.to.y, t) + Math.sin(t * Math.PI) ** 0.6 * 15;
+    b.size = THREE.MathUtils.lerp(f.from.size, f.to.size, t);
+    if (Math.hypot(b.x - ox, b.z - oz) > 0.001) b.yaw = turnTo(b.yaw, Math.atan2(b.x - ox, b.z - oz), dt * 8);
+    b.flap += dt * 26;
+    if (f.t >= 1) Object.assign(b, { fly: null, y: f.to.y, goal: null, wait: 1 + this.rng() });
+    return Math.min(1, f.t * 30, Math.max(0, 1.01 - f.t) * 30);
+  }
+
   _flock(dt, people) {
-    const away = this.pigeons.every((b) => !b.fly) && people.some((w) => w.drive && this.pigeons.some((b) => Math.hypot(b.x - w.pos.x, b.z - w.pos.z) < 2.4));
+    const away = !this.perches && this.pigeons.every((b) => !b.fly) && people.some((w) => w.drive && this.pigeons.some((b) => Math.hypot(b.x - w.pos.x, b.z - w.pos.z) < 2.4));
     if (away) {
       this.patch = 1 - this.patch;
       const side = this.rng() < 0.5 ? -1 : 1; // round the minaret, not through it
@@ -286,7 +321,11 @@ export class Animals {
     this.pigeons.forEach((b, k) => {
       let pitch = 0;
       let open = 0;
-      if (b.fly) {
+      if (b.fly?.turn) {
+        open = this._journey(b, dt);
+      } else if (this.perches) {
+        b.yaw = turnTo(b.yaw, this.perches[k].yaw, dt * 4); // standing still, they look over the city
+      } else if (b.fly) {
         const f = b.fly;
         f.t += dt / 4;
         if (f.t > 0) {
@@ -322,7 +361,7 @@ export class Animals {
           b.left = 7;
         }
       }
-      const body = _body.makeRotationFromEuler(_e.set(pitch, b.yaw, 0, 'YXZ')).setPosition(b.x, PAVED + b.y, b.z);
+      const body = _body.makeRotationFromEuler(_e.set(pitch, b.yaw, 0, 'YXZ')).scale(_s.setScalar(b.size)).setPosition(b.x, PAVED + b.y, b.z);
       _e.order = 'XYZ';
       this._set('pigeon', k, body, 0, 0, 0);
       for (const s of [0, 1]) {
