@@ -184,7 +184,7 @@ export const fmt = (n) => Math.floor(n).toLocaleString('en-US');
 
 // ---- Clothes ---------------------------------------------------------------
 // Everyone starts in the city's own clothes; every piece here is bought once and mixed with the others,
-// one piece for each place on the body. Keys, places and prices are also in hartna_cloth() (039_white_outfit.sql). How each one looks is PIECES in clothes.js, under the same key.
+// one piece for each place on the body. Keys, places and prices are also in hartna_cloth() (040_white_outfit_prices.sql). How each one looks is PIECES in clothes.js, under the same key.
 export const CLOTHES_PLACES = [
   { key: 'body', ar: 'لبس', emoji: '👕' },
   { key: 'head', ar: 'راس', emoji: '🧢' },
@@ -200,7 +200,7 @@ export const CLOTHES = [
   { key: 'tatreez', on: 'body', ar: 'ثوب فلاحي مطرّز', price: 1200 },
   { key: 'suit', on: 'body', ar: 'بدلة رسمية', price: 1500 },
   { key: 'gold', on: 'body', ar: 'ثوب ذهبي', price: 20000 },
-  { key: 'furcoat', on: 'body', ar: 'جاكيت فرو وتنورة', price: 600 },
+  { key: 'furcoat', on: 'body', ar: 'جاكيت فرو وتنورة', price: 250 },
   { key: 'waves', on: 'hair', ar: 'شعر طويل مموّج', price: 0 },
   { key: 'beanie', on: 'head', ar: 'طاقية صوف', price: 80 },
   { key: 'cap', on: 'head', ar: 'كاب', price: 100 },
@@ -211,8 +211,8 @@ export const CLOTHES = [
   { key: 'sandals', on: 'feet', ar: 'صندل جلد', price: 60 },
   { key: 'sneakers', on: 'feet', ar: 'بوط رياضة', price: 180 },
   { key: 'boots', on: 'feet', ar: 'جزمة جلد', price: 300 },
-  { key: 'whiteboots', on: 'feet', ar: 'بوت أبيض طويل', price: 250 },
-  { key: 'handbag', on: 'back', ar: 'شنطة إيد بيضا', price: 150 },
+  { key: 'whiteboots', on: 'feet', ar: 'بوت أبيض طويل', price: 100 },
+  { key: 'handbag', on: 'back', ar: 'شنطة إيد بيضا', price: 50 },
   { key: 'balloons', on: 'back', ar: 'بالونات', price: 120 },
   { key: 'sunglasses', on: 'face', ar: 'نظارات شمس', price: 150 },
   { key: 'kufiya', on: 'neck', ar: 'كوفية فلسطينية', price: 200 },
