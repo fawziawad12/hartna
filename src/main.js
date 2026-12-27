@@ -26,6 +26,7 @@ import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOAR
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Mosque, MOSQUE_BLOCKS, closedStreet } from './mosque.js';
 import { Hospital, HOSPITAL, HOSPITAL_BLOCKS, onHospital } from './hospital.js';
+import { Stadium, STADIUM_GROUNDS, STADIUM_POS, nearStadium } from './stadium.js';
 import { ltr } from './signs.js';
 import { LIGHT, restartIfLost } from './quality.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
@@ -86,6 +87,7 @@ const graph = buildStreetGraph(BAZAAR_LANES, (x, z) => closedStreet(x, z) || onH
 const minaret = new Minaret(scene, materials);
 const mosque = new Mosque(scene, materials);
 const hospital = new Hospital(scene, materials);
+const stadium = new Stadium(scene, renderer, sky);
 // the buildings that the winning ideas became: people can walk into them
 const landmarks = [mosque, hospital];
 const landmarkAt = (x, z) => landmarks.find((l) => l.zone(x, z));
@@ -186,26 +188,35 @@ let nightTarget = night;
 setInterval(() => {
   if (manualTime === null) nightTarget = cityNight();
 }, 60000);
+let clear = 0; // 1 while we look at the stadium
 const C = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 const sunOffset = new THREE.Vector3();
 function applyTime(t) {
-  const sunDir = new THREE.Vector3(0.62, THREE.MathUtils.lerp(0.32, 0.55, t), 0.42).normalize();
+  // over the stadium the day is clear, with clouds, and the sun stands on the side of its main gate
+  const day = clear * (1 - t);
+  const sunDir = new THREE.Vector3(0.62, THREE.MathUtils.lerp(0.32, 0.55, t), 0.42).lerp(new THREE.Vector3(-0.6, 0.62, 0.55), day).normalize();
   sunOffset.copy(sunDir).multiplyScalar(300);
-  sun.color.copy(C('#ffcf94', '#9fb6ff', t));
+  sun.color.copy(C('#ffcf94', '#9fb6ff', t)).lerp(new THREE.Color('#fff0d8'), day);
   sun.intensity = THREE.MathUtils.lerp(2.7, 0.7, t);
-  hemi.color.copy(C('#ffe2b8', '#4a5a8a', t));
+  hemi.color.copy(C('#ffe2b8', '#4a5a8a', t)).lerp(new THREE.Color('#dbe9f7'), day);
   hemi.groundColor.copy(C('#8a6a4a', '#1a1410', t));
   hemi.intensity = THREE.MathUtils.lerp(0.95, 0.5, t);
-  sky.uniforms.top.value.copy(C('#3a72c4', '#070b1e', t));
-  sky.uniforms.horizon.value.copy(C('#ffb57a', '#2a2140', t));
+  sky.uniforms.top.value.copy(C('#3a72c4', '#070b1e', t)).lerp(new THREE.Color('#1f5fae'), day);
+  sky.uniforms.horizon.value.copy(C('#ffb57a', '#2a2140', t)).lerp(new THREE.Color('#b9d3e6'), day);
+  sky.uniforms.clouds.value = clear;
+  sky.uniforms.cloud.value.copy(C('#fffaf0', '#2b2c4c', t));
+  sky.uniforms.shade.value.copy(C('#93a9c4', '#12142c', t));
   sky.uniforms.bottom.value.copy(C('#e8b27a', '#120e14', t));
-  sky.uniforms.sunDir.value.copy(t > 0.5 ? new THREE.Vector3(-0.5, 0.45, -0.6) : new THREE.Vector3(0.62, 0.12, 0.42));
+  sky.uniforms.sunDir.value.copy(t > 0.5 ? new THREE.Vector3(-0.5, 0.45, -0.6) : new THREE.Vector3(0.62, 0.12, 0.42).lerp(new THREE.Vector3(-0.6, 0.62, 0.55), clear));
   sky.uniforms.sunColor.value.copy(C('#fff0c0', '#cfd8ff', t)).multiplyScalar(THREE.MathUtils.lerp(1, 0.35, t));
   sky.uniforms.stars.value = THREE.MathUtils.smoothstep(t, 0.4, 1) * 0.9;
-  scene.fog.color.copy(C('#eab88a', '#1c1828', t));
+  scene.fog.color.copy(C('#eab88a', '#1c1828', t)).lerp(new THREE.Color('#c3d4e0'), day * 0.9);
+  scene.fog.near = 160 + 240 * clear;
+  scene.fog.far = 620 + 1100 * clear;
   materials.lantern.color.setScalar(THREE.MathUtils.lerp(1.6, 4.5, t));
   materials.window.color.setScalar(THREE.MathUtils.lerp(0.13, 1.8, t));
   for (const l of landmarks) l.setNight(t);
+  stadium.setNight(t, clear);
   if (city) city.bulbMat.color.setScalar(THREE.MathUtils.lerp(0.95, 2.2, t));
   setLamps();
   bloom.strength = THREE.MathUtils.lerp(0.35, 0.75, t);
@@ -653,6 +664,13 @@ const pan = new Pan(() => mode === 'orbit' && !wardrobe.isOpen && !guide.isOpen)
 const clock = new THREE.Clock();
 const camGoal = new THREE.Vector3();
 let frames = 0;
+const manualFrames = isAdmin && params.has('shot'); // filming: no slow changes
+function shadowSize(half) {
+  if (sc.right === half) return;
+  sc.left = sc.bottom = -half;
+  sc.right = sc.top = half;
+  sc.updateProjectionMatrix();
+}
 function frame() {
   if (LIGHT === 1 && frames++ % 4 === 0) renderer.shadowMap.needsUpdate = true;
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -675,8 +693,15 @@ function frame() {
   bazaar?.tick(camera, night);
   for (const l of landmarks) l.tick(camera);
   moveLamps();
-  // the shadows cover the city; they move over when we look at the market outside the gate
-  sun.target.position.x = lookNow.x < -R ? BAZAAR_POS.x + 20 : 0;
+  // the shadows cover the city; they move over when we look at the market or the stadium outside the gates
+  const far = nearStadium(lookNow.x);
+  sun.target.position.x = far ? STADIUM_POS.x : lookNow.x < -R ? BAZAAR_POS.x + 20 : 0;
+  shadowSize(far ? 185 : R + 20);
+  if (clear !== Number(far)) {
+    clear = manualFrames ? Number(far) : THREE.MathUtils.clamp(clear + (far ? dt : -dt), 0, 1);
+    applyTime(night);
+  }
+  stadium.tick();
   sun.position.copy(sun.target.position).add(sunOffset);
   updateHighlight(clock.elapsedTime);
   if (mode === 'orbit') {
@@ -882,7 +907,7 @@ function buildTheCity(list, hasMall) {
   if (city) city.dispose();
   ownersSig = sig;
   ground = null;
-  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: [...MOSQUE_BLOCKS, ...HOSPITAL_BLOCKS, ...(hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [])], open: closedStreet, market, marketX: MALL_POS.x, flat: BAZAAR_AREA });
+  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: [...MOSQUE_BLOCKS, ...HOSPITAL_BLOCKS, ...(hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [])], open: closedStreet, market, marketX: MALL_POS.x, flat: [BAZAAR_AREA, ...STADIUM_GROUNDS] });
   if (firstBuild) {
     // A few real lights around the square for the night.
     city.lights
@@ -1941,7 +1966,7 @@ if (isAdmin && online) {
   if (params.get('mode')) setMode(params.get('mode'));
   if (PREVIEW) live.ready.then(startWalk); // the preview is about walking: start there
   $('loading').classList.add('done');
-  window.hartna = { mosque, hospital, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { stadium, mosque, hospital, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away
