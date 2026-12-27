@@ -1308,7 +1308,19 @@ function loginError(status) {
   $('acct-error').hidden = !msg;
   for (const k of ['acct-user', 'acct-pw']) $(k)?.classList.toggle('wrong', !!msg && k === id);
 }
-// p_new only after they saw their name once more and typed the password again
+// The people of the city whose name looks like what they typed. i, l and 1 look the same on a phone, and so do o and 0.
+const loose = (v) => v.replace(/[._]/g, '').replace(/[l1]/g, 'i').replace(/0/g, 'o');
+function lookAlikes(typed) {
+  const u = findUsername(typed);
+  if (u.length < 2) return [];
+  const k = loose(u);
+  const rank = (n) => (n === u ? 0 : n.startsWith(u) ? 1 : k && loose(n).startsWith(k) ? 2 : n.includes(u) ? 3 : 9);
+  return residents.list.map((w) => w.data.username).filter((n) => rank(n) < 9)
+    .sort((a, b) => rank(a) - rank(b) || a.length - b.length || a.localeCompare(b)).slice(0, 5);
+}
+const MINE = '⚠️ تأكد إنه الاسم إلك. إذا الحساب مش إلك، صاحبه بيقدر يرجّعه بكل سهولة.';
+let picked = null; // the name they tapped in the list
+// p_new only after they tapped their name in the list, or saw it once more on a page of its own
 async function nameLogin(username, password, isNew, button) {
   loginError(null);
   button.disabled = true;
@@ -1335,6 +1347,7 @@ async function nameLogin(username, password, isNew, button) {
       return;
     }
     if (r.status === 'new') {
+      if (r.known && r.username === picked) return await nameLogin(r.username, password, true, button);
       loginPage = { username: r.username, known: r.known, password };
       return renderAccount();
     }
@@ -1346,7 +1359,7 @@ async function nameLogin(username, password, isNew, button) {
 }
 
 const HELP = `<ol class="how">
-    <li><b>اكتب اسم المستخدم بالإنستغرام</b><span>بالإنجليزي وبدون فراغات، مش الاسم الظاهر.</span>${NAME_HINT}</li>
+    <li><b>اكتب أول حرفين من اسم المستخدم بالإنستغرام</b><span>بيطلعلك اسمك، اضغط عليه. إذا ما طلع، كمّل اكتبه كامل بالإنجليزي.</span>${NAME_HINT}</li>
     <li><b>اختار كلمة سر</b><span>كلمة جديدة لموقعنا. لا تكتب كلمة سر الإنستغرام.</span></li>
     <li><b>اضغط «ادخل»</b><span>وبتلاقي بيتك أو شقتك باسمك. المرة الجاي بنفس الاسم والكلمة.</span></li>
   </ol>
@@ -1357,7 +1370,8 @@ function renderLogin(el) {
   if (loginPage) return renderNew(el);
   el.innerHTML = `<button class="ghost wide help" id="acct-help" aria-expanded="${helpOpen}" aria-controls="acct-how">❓ كيف أدخل؟</button>
     <div id="acct-how" ${helpOpen ? '' : 'hidden'}>${HELP}</div>
-    <label>اسم المستخدم بالإنستغرام <input id="acct-user" placeholder="مثال: madinatna.city" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" /></label>
+    <label>اسم المستخدم بالإنستغرام <input id="acct-user" placeholder="اكتب أول حرفين واختار اسمك" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" /></label>
+    <div id="acct-names" hidden></div>
     <label>كلمة سر للموقع <input id="acct-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="current-password" dir="auto" /></label>
     <label class="show-pw"><input id="acct-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>
     <p class="bad" id="acct-error" role="alert" hidden></p>
@@ -1375,34 +1389,43 @@ function renderLogin(el) {
     nameLogin($('acct-user').value, $('acct-pw').value, false, $('acct-login'));
   };
   $('acct-login').onclick = go;
+  picked = null;
+  const names = $('acct-names');
+  $('acct-user').oninput = (e) => {
+    picked = null;
+    const typed = e.target.value;
+    const arabic = nameProblem(typed) === 'arabic';
+    const found = arabic ? [] : lookAlikes(typed);
+    names.hidden = !arabic && findUsername(typed).length < 2;
+    names.innerHTML = arabic ? NAME_HINT
+      : found.map((n) => `<button type="button" data-name="${esc(n)}"><bdi>@${esc(n)}</bdi><span>هاد أنا</span></button>`).join('')
+        + `<p class="muted">${found.length ? 'مش بالقائمة؟' : 'اسمك لسا مش بالمدينة؟'} كمّل اكتبه كامل وبنضيفك.</p>`;
+  };
+  names.onclick = (e) => {
+    const b = e.target.closest('[data-name]');
+    if (!b) return;
+    $('acct-user').value = picked = b.dataset.name;
+    loginError(null);
+    names.innerHTML = `<p class="mine">${MINE}</p>`;
+    $('acct-pw').focus();
+  };
   $('acct-user').onkeydown = (e) => void (e.key === 'Enter' && $('acct-pw').focus()); // void: a handler that returns false stops the typing
   $('acct-pw').onkeydown = (e) => void (e.key === 'Enter' && go());
   $('acct-pw-show').onchange = (e) => ($('acct-pw').type = e.target.checked ? 'text' : 'password');
   $('acct-forgot').onclick = () => openCode('forgot');
 }
 
-// The first time: their name once more, because a wrong letter would be somebody else, and the password a second time.
+// Not picked from the list: their name once more, because a wrong letter would be somebody else.
 function renderNew(el) {
   const { username, known, password } = loginPage;
   el.innerHTML = `<p>هاد حسابك بالإنستغرام؟</p>
     <div class="code name"><bdi>@${esc(username)}</bdi></div>
     <p>${known ? 'مكانك بالمدينة محجوز باسمك 🎉' : 'رح نضيفك عالمدينة باسمك 🎉'}</p>
-    <p class="mine">⚠️ تأكد إنه الاسم إلك. إذا الحساب مش إلك، صاحبه بيقدر يرجّعه بكل سهولة.</p>
-    <label>أكّد كلمة السر <input id="acct-pw" type="password" autocomplete="new-password" dir="auto" /></label>
-    <label class="show-pw"><input id="acct-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>
+    <p class="mine">${MINE}</p>
     <p class="bad" id="acct-error" role="alert" hidden></p>
     <button class="gold wide" id="acct-new">أه أنا، دخّلني</button>
     <button class="ghost wide" id="acct-back">لا، رجوع</button>`;
-  const go = () => {
-    if ($('acct-pw').value !== password) {
-      loginError('كلمة السر مش زي اللي كتبتها أول.');
-      return $('acct-pw').classList.add('wrong');
-    }
-    nameLogin(username, password, true, $('acct-new'));
-  };
-  $('acct-new').onclick = go;
-  $('acct-pw').onkeydown = (e) => void (e.key === 'Enter' && go());
-  $('acct-pw-show').onchange = (e) => ($('acct-pw').type = e.target.checked ? 'text' : 'password');
+  $('acct-new').onclick = () => nameLogin(username, password, true, $('acct-new'));
   $('acct-back').onclick = () => openCode(null);
 }
 function openCode(page) {
