@@ -21,6 +21,7 @@ import { CityAudio } from './audio.js';
 import { callNow, testCall } from './adhan.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW } from './config.js';
+import { SKINS } from './clothes.js';
 import { keepInstalledCopyFresh, inApp, openInBrowser } from './browser.js';
 import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
@@ -620,6 +621,7 @@ const PLAYER = PREVIEW ? 'fawzi_fmd' : null; // the preview has no login
 const wardrobe = new Wardrobe($('wardrobe'), {
   account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit), money: moneyNow(meNow()) },
   save: (look, price) => act('dress', { p_outfit: outfitName(look), p_pay: price }, price ? 'مبروك اللبس الجديد 👕' : 'لبست ✅'),
+  skin: (key) => me && act('set_skin', { p_skin: key }, 'تغيّر لون بشرتك ✅'), // a guest only looks
   login: () => {
     closePanels('acct');
     $('acct').classList.add('show');
@@ -654,7 +656,7 @@ function openClothes() {
     setMode('orbit');
   }
   // a guest dresses somebody without a name
-  wardrobe.open({ skin: (w || residents.list[0])?.skin, look: lookOf(trying?.outfit || me?.outfit || w?.data.outfit), username: w ? username : null, girl: (me || w?.data)?.character === 'girl' });
+  wardrobe.open({ skin: SKINS.find((s) => s.key === me?.skin)?.color || (w || residents.list[0])?.skin, look: lookOf(trying?.outfit || me?.outfit || w?.data.outfit), username: w ? username : null, girl: (me || w?.data)?.character === 'girl' });
 }
 $('shop-try').onclick = $('exit-show').onclick = openClothes;
 
@@ -932,7 +934,7 @@ function syncResidents(list) {
     if (me?.workUntil && me.username === r.username && !(Date.parse(r.workUntil) > Date.parse(me.workUntil))) r.workUntil = me.workUntil;
     const w = byName.get(r.username);
     if (!w) residents.add(r);
-    else if (w.data.outfit !== r.outfit || w.data.character !== r.character) {
+    else if (w.data.outfit !== r.outfit || w.data.character !== r.character || w.data.skin !== r.skin) {
       const n = residents.replace(w, r);
       if (followed === w) followed = n;
     } else w.data = r;
@@ -1575,11 +1577,12 @@ function renderAccount() {
   $('me-clothes').onclick = openClothes;
   if (!infoOpen) return;
   $('me-save').onclick = () => act('update_profile', { p_name: $('me-name').value, p_age: Number($('me-age').value) || null }, null, () => (saved = { info: true }));
-  el.querySelectorAll('[data-character]').forEach((b) => (b.onclick = async () => {
+  el.querySelectorAll('[data-character], [data-skin]').forEach((b) => (b.onclick = async () => {
     if (b.getAttribute('aria-pressed') === 'true') return;
     // a name or age typed but not saved yet stays in its box
     const typed = ['me-name', 'me-age'].map((id) => [id, $(id).value]);
-    await act('set_character', { p_character: b.dataset.character }, 'تغيّرت شخصيتك ✅');
+    if (b.dataset.skin) await act('set_skin', { p_skin: b.dataset.skin }, 'تغيّر لون بشرتك ✅');
+    else await act('set_character', { p_character: b.dataset.character }, 'تغيّرت شخصيتك ✅');
     for (const [id, value] of typed) if ($(id)) $(id).value = value;
   }));
   wirePassword();
@@ -1706,10 +1709,13 @@ function myInfo() {
     owned.set(label, (owned.get(label) || 0) + 1);
   }
   const wealth = wealthOf(meNow(), mallState?.apartmentPrice);
+  const mine = SKINS.find((s) => s.key === me.skin)?.color || inCity(me.username)?.skin;
   const pick = (key, label) => `<button class="ghost" data-character="${key}" aria-pressed="${(me.character || 'boy') === key}">${label}</button>`;
   return `<div class="me-info">
     <h3 id="me-char">شخصيتي</h3>
     <div class="me-btns" role="group" aria-labelledby="me-char">${pick('boy', '👦 ولد')}${pick('girl', '👧 بنت')}</div>
+    <h3 id="me-skin">لون البشرة (مجاني)</h3>
+    <div class="skins" role="group" aria-labelledby="me-skin">${SKINS.map((s) => `<button data-skin="${s.key}" aria-label="${s.ar}" title="${s.ar}" aria-pressed="${s.color === mine}" style="background:${s.color}"></button>`).join('')}</div>
     <label>الاسم <input id="me-name" value="${esc(me.name || '')}" maxlength="40" /></label>
     <label>العمر (اختياري) <input id="me-age" type="number" min="5" max="120" value="${esc(me.age || '')}" /></label>
     <button class="gold sm" id="me-save">حفظ</button>${saved.info ? '<span class="ok">✓ انحفظت معلوماتك</span>' : ''}
