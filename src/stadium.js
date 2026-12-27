@@ -6,7 +6,7 @@ import { mulberry32 } from './rng.js';
 import { archFrame, khatam, paint, pane } from './landmark.js';
 import { LIGHT } from './quality.js';
 
-// The stadium (ملعب مدينتنا), outside the eastern gate: a full-size pitch between four straight stands under the open
+// The stadium (ملعب أحمد, the most-liked comment on the hospital reel), outside the eastern gate: a full-size pitch between four straight stands under the open
 // sky, inside a rectangular wall of white ribs over golden star lattices. Its signs are painted on sackcloth, and the
 // roads and the car park are pressed earth. This is how it begins; it grows later.
 // It has finer materials than the houses: they mirror the sky, and at night the pitch is lit without extra lamps.
@@ -670,7 +670,7 @@ export class Stadium {
         for (const y of [0.9, 2.1, 3.3]) this.add('wood', G.box, front.clone().multiply(mat(k * 4.1, y, 0.22, 3.3, 0.16, 0.08)), '#50331c');
         this.add('wood', G.box, front.clone().multiply(mat(k * 4.1, 2.1, 0.22, 0.08, 4.2, 0.08)), '#3d2614');
       }
-      const name = { 0: 'البوابة الشرقية', 0.25: 'البوابة الجنوبية', 0.5: 'ملعب مدينتنا', 0.75: 'البوابة الشمالية' }[u];
+      const name = { 0: 'البوابة الشرقية', 0.25: 'البوابة الجنوبية', 0.5: 'ملعب أحمد', 0.75: 'البوابة الشمالية' }[u];
       this._cloth(name, 12.4, 3.1, M.clone().multiply(mat(0, 7.6, deep / 2 + 0.45)));
       for (let k = 0; k < 2; k++) this.add('stone', G.box, put(u, 7 - k * 0.5, 0.18 + k * 0.16, r * 2 + 4 - k, 0.16, 2.2), STONE);
       for (const s of [-1, 1]) this._lantern(M.clone().multiply(mat(s * (r + 2.6), 0, deep / 2 + 0.4)), 3);
