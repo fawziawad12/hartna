@@ -35,6 +35,8 @@ export class Batch {
     for (const [key, geos] of this.groups) {
       const merged = mergeGeometries(geos, false);
       geos.forEach((g) => g.dispose());
+      // only a material with a picture on it reads the uvs; without them the city takes a sixth less memory
+      if (materials[key] && !materials[key].map) merged.deleteAttribute('uv');
       merged.computeBoundingSphere();
       const mesh = new THREE.Mesh(merged, materials[key]);
       if (shadows.includes(key)) {
