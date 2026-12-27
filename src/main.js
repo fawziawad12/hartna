@@ -88,7 +88,7 @@ const graph = buildStreetGraph(BAZAAR_LANES, (x, z) => closedStreet(x, z) || onH
 const minaret = new Minaret(scene, materials);
 const mosque = new Mosque(scene, materials);
 const hospital = new Hospital(scene, materials);
-const stadium = new Stadium(scene, renderer, sky);
+const stadium = new Stadium(scene, renderer, sky, { stages: isAdmin && params.has('stages') });
 // the buildings that the winning ideas became: people can walk into them
 const landmarks = [mosque, hospital];
 const landmarkAt = (x, z) => landmarks.find((l) => l.zone(x, z));
@@ -699,10 +699,12 @@ function frame() {
   const far = nearStadium(lookNow.x);
   sun.target.position.x = far ? STADIUM_POS.x : lookNow.x < -R ? BAZAAR_POS.x + 20 : 0;
   shadowSize(far ? 150 : R + 20);
-  if (clear !== Number(far)) {
-    clear = manualFrames ? Number(far) : THREE.MathUtils.clamp(clear + (far ? dt : -dt), 0, 1);
+  if (clear !== Number(far || !!(manualFrames && window.hartna?.clear))) {
+    clear = manualFrames ? Number(far || !!window.hartna?.clear) : THREE.MathUtils.clamp(clear + (far ? dt : -dt), 0, 1);
     applyTime(night);
   }
+  // on a phone it is not drawn while somebody walks in the streets on the other side of the city
+  stadium.group.visible = !LIGHT || camera.position.y > 14 || camera.position.x > 30;
   stadium.tick();
   sun.position.copy(sun.target.position).add(sunOffset);
   updateHighlight(clock.elapsedTime);
@@ -741,7 +743,7 @@ const live = new Live();
 let ground = null; // where people can walk; drawn again after something in the city changed
 const theGround = () => {
   if (ground) return ground;
-  const buildings = [minaret, ...landmarks, { group: hospital.posts }, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean);
+  const buildings = [minaret, ...landmarks, { group: hospital.posts }, { group: stadium.solid, rooms: stadium.rooms }, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean);
   // a building people can go into lists its `rooms`, see Ground
   return (ground = new Ground([...Object.values(city.meshes), ...buildings.map((b) => b.group)], buildings.flatMap((b) => b.rooms || [])));
 };
@@ -801,6 +803,7 @@ function myDoor() {
 }
 $('go-mosque').onclick = () => walkTo(mosque.door);
 $('go-hospital').onclick = () => walkTo(hospital.door);
+$('go-stadium').onclick = () => walkTo(stadium.door);
 $('go-home').onclick = () => {
   const door = myDoor();
   door ? walkTo(door) : toast('لسا ما عندك بيت');
@@ -839,6 +842,8 @@ function stopWalk() {
   walker.stop();
   walkName = null;
   if (!w) return;
+  const out = nearStadium(w.pos.x - 16);
+  if (out) w.pos.set(R - 4, 0, SOUQ_Z); // back in through the city gate
   const inside = landmarkAt(w.pos.x, w.pos.z);
   if (inside) {
     // they stroll on from its door, not through its walls
@@ -1972,7 +1977,7 @@ if (isAdmin && online) {
   if (params.get('mode')) setMode(params.get('mode'));
   if (PREVIEW) live.ready.then(startWalk); // the preview is about walking: start there
   $('loading').classList.add('done');
-  window.hartna = { stadium, mosque, hospital, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { stadium, mosque, hospital, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away
