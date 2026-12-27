@@ -1283,11 +1283,26 @@ const NAME_WRONG = {
   wrong: ['كلمة السر غلط. إذا نسيتها اضغط «نسيت كلمة السر».', 'acct-pw'],
   locked: ['جرّبت كتير، استنّى ربع ساعة وجرّب كمان مرة.', 'acct-pw'],
   short: ['كلمة السر لازم تكون 6 حروف أو أكثر.', 'acct-pw'],
-  bad_name: ['اكتب اسم حسابك بالإنستغرام بالإنجليزي، زي ما هو مكتوب بصفحتك.', 'acct-user'],
+  bad_name: ['بدنا اسم المستخدم: بالإنجليزي وبدون فراغات.', 'acct-user'],
+  arabic: ['هاد اسمك الظاهر. بدنا اسم المستخدم، بالإنجليزي.', 'acct-user'],
+  spaces: ['اسم المستخدم ما فيه فراغات. هاد يمكن اسمك الظاهر.', 'acct-user'],
+  email: ['هاد إيميل. بدنا اسم المستخدم بالإنستغرام.', 'acct-user'],
   busy: ['في ناس كتير عم تدخل هلأ، جرّب كمان شوي.', null],
   code: ['هالحساب انفتح قبل بدون كلمة سر. اضغط «نسيت كلمة السر» وبنبعتلك كود.', null],
 };
+// Many people type the name they show (Arabic, or with spaces) instead of their username: point at the right one.
+const NAME_HINT = `<div class="ig-name"><b dir="ltr">madinatna.city ⌄</b><span class="ok">✅ هاد، فوق بصفحتك</span>
+    <i></i><b>مدينتنا</b><span class="no">❌ مش هاد</span></div>`;
+const nameProblem = (v) => (/[\u0600-\u06ff]/.test(v) ? 'arabic' : /\S@\S/.test(v) ? 'email' : /\S\s+\S/.test(v) ? 'spaces' : 'bad_name');
+// The username inside what they typed: a link to the profile, Arabic digits, spaces in the middle. '' = none.
+function findUsername(v) {
+  const s = v.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0)
+    .replace(/^\s*(https?:\/\/)?(www\.)?instagram\.com\/([^/?#\s]+).*$/i, '$3').replace(/\s+/g, '').replace(/^@/, '').toLowerCase();
+  return /^[a-z0-9._]{1,30}$/.test(s) ? s : '';
+}
 function loginError(status) {
+  if ($('acct-hint')) $('acct-hint').hidden = NAME_WRONG[status]?.[1] !== 'acct-user';
   const [msg, id] = NAME_WRONG[status] || [status, null];
   $('acct-error').textContent = msg || '';
   $('acct-error').hidden = !msg;
@@ -1298,7 +1313,14 @@ async function nameLogin(username, password, isNew, button) {
   loginError(null);
   button.disabled = true;
   try {
-    const r = await rpc('login_name', { p_username: username, p_password: password, p_new: isNew });
+    let r = await rpc('login_name', { p_username: username, p_password: password, p_new: isNew });
+    if (r.status === 'bad_name') { // sent as typed first, because a login name of their own may hold anything
+      const found = findUsername(username);
+      const spaced = /\S\s+\S/.test(username.trim());
+      if (found && found !== username) r = await rpc('login_name', { p_username: found, p_password: password, p_new: false });
+      // "taha matar" is a name, not a username: joined together it counts only when that person is in the city
+      if (r.status === 'bad_name' || (spaced && r.known === false)) r = { status: nameProblem(username) };
+    }
     if (r.status === 'ok') {
       loginPage = null;
       token = r.token;
@@ -1324,7 +1346,7 @@ async function nameLogin(username, password, isNew, button) {
 }
 
 const HELP = `<ol class="how">
-    <li><b>اكتب اسم حسابك بالإنستغرام</b><span>بالإنجليزي، زي ما هو مكتوب بصفحتك.</span></li>
+    <li><b>اكتب اسم المستخدم بالإنستغرام</b><span>بالإنجليزي وبدون فراغات، مش الاسم الظاهر.</span>${NAME_HINT}</li>
     <li><b>اختار كلمة سر</b><span>كلمة جديدة لموقعنا. لا تكتب كلمة سر الإنستغرام.</span></li>
     <li><b>اضغط «ادخل»</b><span>وبتلاقي بيتك أو شقتك باسمك. المرة الجاي بنفس الاسم والكلمة.</span></li>
   </ol>
@@ -1335,10 +1357,11 @@ function renderLogin(el) {
   if (loginPage) return renderNew(el);
   el.innerHTML = `<button class="ghost wide help" id="acct-help" aria-expanded="${helpOpen}" aria-controls="acct-how">❓ كيف أدخل؟</button>
     <div id="acct-how" ${helpOpen ? '' : 'hidden'}>${HELP}</div>
-    <label>اسمك بالإنستغرام <input id="acct-user" placeholder="مثال: madinatna.city" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" /></label>
+    <label>اسم المستخدم بالإنستغرام <input id="acct-user" placeholder="مثال: madinatna.city" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" /></label>
     <label>كلمة سر للموقع <input id="acct-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="current-password" dir="auto" /></label>
     <label class="show-pw"><input id="acct-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>
     <p class="bad" id="acct-error" role="alert" hidden></p>
+    <div id="acct-hint" hidden>${NAME_HINT}</div>
     <button class="gold wide" id="acct-login">ادخل</button>
     <p class="muted">أول مرة؟ اختار كلمة سر جديدة وبتدخل فوراً.</p>
     <button class="link" id="acct-forgot">نسيت كلمة السر؟</button>`;
