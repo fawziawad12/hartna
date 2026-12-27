@@ -1,0 +1,3 @@
+Adhan: Ahmed Khalaf, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/nandxorandor/Athan
+Changes: trimmed at the start and end, volume evened out.
