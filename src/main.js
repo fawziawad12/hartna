@@ -1319,8 +1319,7 @@ function lookAlikes(typed) {
     .sort((a, b) => rank(a) - rank(b) || a.length - b.length || a.localeCompare(b)).slice(0, 5);
 }
 const MINE = '⚠️ تأكد إنه الاسم إلك. إذا الحساب مش إلك، صاحبه بيقدر يرجّعه بكل سهولة.';
-let picked = null; // the name they tapped in the list
-// p_new only after they tapped their name in the list, or saw it once more on a page of its own
+// p_new only after they saw their name once more and typed the password again
 async function nameLogin(username, password, isNew, button) {
   loginError(null);
   button.disabled = true;
@@ -1347,7 +1346,6 @@ async function nameLogin(username, password, isNew, button) {
       return;
     }
     if (r.status === 'new') {
-      if (r.known && r.username === picked) return await nameLogin(r.username, password, true, button);
       loginPage = { username: r.username, known: r.known, password };
       return renderAccount();
     }
@@ -1389,10 +1387,8 @@ function renderLogin(el) {
     nameLogin($('acct-user').value, $('acct-pw').value, false, $('acct-login'));
   };
   $('acct-login').onclick = go;
-  picked = null;
   const names = $('acct-names');
   $('acct-user').oninput = (e) => {
-    picked = null;
     const typed = e.target.value;
     const arabic = nameProblem(typed) === 'arabic';
     const found = arabic ? [] : lookAlikes(typed);
@@ -1404,7 +1400,7 @@ function renderLogin(el) {
   names.onclick = (e) => {
     const b = e.target.closest('[data-name]');
     if (!b) return;
-    $('acct-user').value = picked = b.dataset.name;
+    $('acct-user').value = b.dataset.name;
     loginError(null);
     names.innerHTML = `<p class="mine">${MINE}</p>`;
     $('acct-pw').focus();
@@ -1415,17 +1411,28 @@ function renderLogin(el) {
   $('acct-forgot').onclick = () => openCode('forgot');
 }
 
-// Not picked from the list: their name once more, because a wrong letter would be somebody else.
+// The first time: their name once more, because a wrong letter would be somebody else, and the password a second time.
 function renderNew(el) {
   const { username, known, password } = loginPage;
   el.innerHTML = `<p>هاد حسابك بالإنستغرام؟</p>
     <div class="code name"><bdi>@${esc(username)}</bdi></div>
     <p>${known ? 'مكانك بالمدينة محجوز باسمك 🎉' : 'رح نضيفك عالمدينة باسمك 🎉'}</p>
     <p class="mine">${MINE}</p>
+    <label>اكتب كلمة السر كمان مرة للتأكيد <input id="acct-pw" type="password" autocomplete="new-password" dir="auto" /></label>
+    <label class="show-pw"><input id="acct-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>
     <p class="bad" id="acct-error" role="alert" hidden></p>
     <button class="gold wide" id="acct-new">أه أنا، دخّلني</button>
     <button class="ghost wide" id="acct-back">لا، رجوع</button>`;
-  $('acct-new').onclick = () => nameLogin(username, password, true, $('acct-new'));
+  const go = () => {
+    if ($('acct-pw').value !== password) {
+      loginError('كلمة السر مش زي اللي كتبتها أول.');
+      return $('acct-pw').classList.add('wrong');
+    }
+    nameLogin(username, password, true, $('acct-new'));
+  };
+  $('acct-new').onclick = go;
+  $('acct-pw').onkeydown = (e) => void (e.key === 'Enter' && go());
+  $('acct-pw-show').onchange = (e) => ($('acct-pw').type = e.target.checked ? 'text' : 'password');
   $('acct-back').onclick = () => openCode(null);
 }
 function openCode(page) {
