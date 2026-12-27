@@ -4,10 +4,10 @@ import { CalculationMethod, Coordinates, PrayerTimes } from 'adhan';
 const MAKKAH = new Coordinates(21.4225, 39.8262);
 const NAMES = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 const RECORDINGS = {
-  fajr: { url: './audio/adhan-fajr.mp3', seconds: 99 }, // the one with «الصلاة خير من النوم»
-  other: { url: './audio/adhan.mp3', seconds: 143 },
+  fajr: { url: './audio/adhan-fajr.mp3', seconds: 263 }, // the one with «الصلاة خير من النوم»
+  other: { url: './audio/adhan.mp3', seconds: 231 },
 };
-const MUEZZIN = 'أحمد خلف'; // the licence of the recording (public/credits.txt) asks for the name
+const MUEZZIN = 'مشاري العفاسي (إسلام ويب)'; // the source has to be named, see public/credits.txt
 
 const makkahDate = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Riyadh', year: 'numeric', month: 'numeric', day: 'numeric' });
 const hijriMonth = new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura', { timeZone: 'Asia/Riyadh', month: 'numeric' });
