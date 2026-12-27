@@ -227,6 +227,11 @@ body.showing #exit-show { display: block; top: auto; bottom: calc(28px + env(saf
 #acct button + .ok { margin-inline-start: 8px; font-size: 13px; }
 .me-btns .ghost { flex: 1; margin: 0; min-height: 40px; font-size: 13.5px; }
 .me-btns [data-character] { min-height: 44px; }
+.skins { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.skins button, .w-skins button { height: 44px; border: 2px solid rgba(0,0,0,.35); border-radius: 12px; padding: 0; margin: 0; cursor: pointer; }
+.w-skins { position: absolute; inset-inline-end: 10px; top: 64px; display: flex; flex-direction: column; gap: 4px; }
+.w-skins button { width: 40px; height: 40px; border-radius: 50%; }
+.skins [aria-pressed=true], .w-skins [aria-pressed=true] { border-color: #fff; box-shadow: 0 0 0 2px var(--gold); }
 .me-btns [aria-pressed='true'] { border: 2px solid var(--gold); font-weight: 700; }
 .me-btns [aria-pressed='true']::after { content: ' ✓'; }
 #acct .wide { display: block; width: 100%; margin-top: 12px; min-height: 40px; }
