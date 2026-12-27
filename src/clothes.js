@@ -123,6 +123,26 @@ const fur = (curve, tufts, r, { color = '#fffcf6', shade = '#f1e8da', closed = f
   }
   return out;
 };
+// Hair lies on the clothes and never inside them: how much room the thickest clothes take, [height, to the side, to the front and back] ...
+const ROOM = [[0.9, 0.31, 0.27], [1.15, 0.31, 0.285], [1.4, 0.315, 0.31], [1.52, 0.31, 0.31], [1.62, 0.29, 0.28], [1.7, 0.2, 0.2], [1.76, 0, 0]];
+// ... and the sleeves. Moves a point of a lock this thick to the outside.
+const layOnTop = (p, r) => {
+  if (p.y >= 1.76) return p;
+  const k = Math.max(1, ROOM.findIndex(([y]) => y >= p.y));
+  const [[y0, x0, z0], [y1, x1, z1]] = [ROOM[k - 1], ROOM[k]];
+  const t = Math.max(0, (p.y - y0) / (y1 - y0));
+  const [wide, deep] = [x0 + (x1 - x0) * t + r, z0 + (z1 - z0) * t + r];
+  const d = Math.hypot(p.x / wide, p.z / deep);
+  if (d < 1) p.set(p.x / d, p.y, p.z / d);
+  const arm = 0.3 + Math.max(0, 1.49 - p.y) * Math.tan(ARM);
+  const away = Math.hypot(Math.abs(p.x) - arm, Math.max(0, p.y - 1.49));
+  const need = 0.108 + r;
+  if (away < need) {
+    const z = Math.sqrt(need * need - away * away);
+    if (Math.abs(p.z) < z) p.z = p.z < 0 ? -z : z;
+  }
+  return p;
+};
 // a lock of hair from the first point to the last, in waves, thin at the end
 const lock = (points, color, { r = 0.04, wave = 0.022, turns = 2.5, phase = 0 } = {}) => {
   const line = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
@@ -132,7 +152,7 @@ const lock = (points, color, { r = 0.04, wave = 0.022, turns = 2.5, phase = 0 } 
       const p = line.getPoint(t);
       const a = phase + t * turns * TAU;
       const w = wave * Math.min(1, Math.max(0, t - 0.22) * 3); // smooth on the head, waves further down
-      return p.set(p.x + Math.sin(a) * w, p.y, p.z + Math.cos(a) * w * 0.6);
+      return layOnTop(p.set(p.x + Math.sin(a) * w, p.y, p.z + Math.cos(a) * w * 0.6), r * 0.9);
     }),
   );
   const [STEPS, SIDES] = [28, 5];
@@ -271,22 +291,22 @@ export const PIECES = {
       const a = ((i - 6) / 6) * 1.32; // from one ear around the back to the other
       const [sx, cz] = [Math.sin(a), -Math.cos(a)];
       const end = 0.95 + 0.09 * Math.abs(sx) + 0.1 * jitter(i);
-      return lock([[sx * 0.15, 1.95, cz * 0.13], [sx * (full - 0.035), 1.82, cz * (full - 0.04)], [sx * 0.25, 1.62, cz * 0.255 - 0.01], [sx * 0.285, 1.38, cz * 0.27 - 0.04], [sx * 0.275, end, cz * 0.25 - 0.045]], shades[i % 3], { r: 0.066, wave: 0.04, turns: 2.4, phase: i * 0.5 });
+      return lock([[sx * 0.15, 1.95, cz * 0.13], [sx * (full - 0.035), 1.82, cz * (full - 0.04)], [sx * 0.235, 1.62, cz * 0.255 - 0.06], [sx * 0.25, 1.38, cz * 0.24 - 0.1], [sx * 0.24, end, cz * 0.22 - 0.1]], shades[i % 3], { r: 0.066, wave: 0.04, turns: 2.4, phase: i * 0.5 });
     });
     // in front of the shoulders the locks wave together; the thin ones hang loose along both edges
     const fall = (s, out, end, { near = 0, ...o }) =>
-      lock([[s * 0.13, 1.87, 0.03], [s * (0.2 + out * 0.3), 1.77, 0.075], [s * (0.25 + out * 0.6), 1.61, 0.125], [s * (0.3 + out * 0.9), 1.44, 0.16 + near], [s * (0.33 + out), 1.27, 0.175 + near], [s * (0.285 + out), end, 0.18 + near]], o.color, { turns: 3, ...o, wave: 0.041, phase: s * 1.2 + (o.late || 0) });
+      lock([[s * 0.13, 1.87, 0.03], [s * (0.2 + out * 0.3), 1.77, 0.075], [s * (0.24 + out * 0.7), 1.62, 0.16], [s * (0.275 + out), 1.44, 0.23 + near], [s * (0.3 + out), 1.27, 0.23 + near], [s * (0.265 + out), end, 0.23 + near]], o.color, { turns: 3, ...o, wave: 0.041, phase: s * 1.2 + (o.late || 0) });
     const sides = [-1, 1].flatMap((s) => [
       ...[-0.055, -0.018, 0.02, 0.055].map((out, i) => fall(s, out, 1.05 + 0.05 * jitter(i * 3 + s), { r: 0.05, color: shades[i % 3], late: i * 0.18 })),
-      fall(s, -0.115, 1.1, { r: 0.009, color: shades[0], near: 0.05 }),
+      fall(s, -0.115, 1.1, { r: 0.009, color: shades[0], near: 0.02 }),
       fall(s, 0.115, 1.13, { r: 0.009, color: shades[0] }),
       fall(s, 0.0, 0.99, { r: 0.018, color: shades[0], late: 0.5 }),
       // two hairs along the forehead
-      ...[0, 0.016].map((k) => lock([[s * 0.012, 1.925 - k * 0.4, 0.172], [s * 0.075, 1.868 - k, 0.187], [s * 0.135, 1.816 - k, 0.168], [s * 0.19, 1.772 - k * 0.6, 0.118]], shades[0], { r: 0.004, wave: 0 })),
+      ...[0, 0.016].map((k) => lock([[s * 0.012, 1.925 - k * 0.4, 0.172], [s * 0.07, 1.884 - k, 0.187], [s * 0.13, 1.828 - k, 0.17], [s * 0.19, 1.778 - k * 0.6, 0.118]], shades[0], { r: 0.004, wave: 0 })),
     ]);
 
     // the top: from the parting down to the hairline, which is high in the middle and falls past the eyes to the cheeks
-    const LINE = [[0, 1.925], [7, 1.905], [16, 1.873], [28, 1.838], [42, 1.805], [56, 1.775], [70, 1.72], [85, 1.64], [180, 1.6]];
+    const LINE = [[0, 1.925], [7, 1.912], [16, 1.888], [28, 1.852], [42, 1.81], [56, 1.775], [70, 1.72], [85, 1.64], [180, 1.6]];
     const lineAt = (deg) => {
       const k = LINE.findIndex(([d]) => d >= deg);
       if (k < 1) return LINE[0][1];
@@ -320,7 +340,7 @@ export const PIECES = {
       body: [
         part(top, (u) => shades[Math.floor(jitter(cell(u, 72)) * 3)]),
         part(dome(0.206, 20, 8, 0.5), shades[0], { at: [0, 1.8, -0.02], turn: [-0.5, 0, 0] }),
-        part(wrap([[0.19, 1.2], [0.225, 1.34], [0.235, 1.5], [0.222, 1.7], [0.212, 1.86]], { open: 1.25 }), shades[0], { at: [0, 0, -0.035], size: [1.05, 1, 1.05] }),
+        part(wrap([[0.27, 1.18], [0.31, 1.34], [0.315, 1.5], [0.3, 1.6], [0.25, 1.72], [0.225, 1.86]], { open: 2.2 }), shades[0], { at: [0, 0, -0.01] }),
         ...back,
         ...sides,
       ],
@@ -328,7 +348,7 @@ export const PIECES = {
   },
 
   // ---- on the body
-  furcoat: () => {
+  furcoat: (skin) => {
     // a cream jacket with a fur collar and a bow at the waist, over a pleated skirt and thick white tights
     const CREAM = '#f3e8d9';
     const COAT = [[0.318, 0.72], [0.3, 0.84], [0.268, 1.0], [0.282, 1.14], [0.292, 1.3], [0.282, 1.46], [0.205, 1.57], [0.095, 1.63]];
@@ -350,6 +370,8 @@ export const PIECES = {
     return {
       body: [
         part(wrap(COAT, { n: 32 }), CREAM, { size: [1, 1, depth] }),
+        // open at the neck, down to where the collar meets
+        part(new THREE.LatheGeometry(rows(grow(COAT, 0.004), 22).slice(14).map(([r, y]) => new THREE.Vector2(r, y)), 14, -0.7, 1.4), (u, v) => (Math.abs(u - 0.5) * 2 < Math.max(0, v - 0.05) * 0.95 ? skin : CREAM), { at: [0, 0.008, 0], size: [1, 1, depth] }),
         part(SKIRT, '#fffaf2', { size: [1, 1, 0.86] }),
         ...fur(collar(0, 0), 150, 0.062),
         ...fur(collar(0.06, 0.035), 170, 0.064),
@@ -636,21 +658,43 @@ export const mosqueLook = (look, girl) => [...look.filter((k) => !FOOTWEAR.inclu
 // ---- Dressing somebody --------------------------------------------------------------------------------
 const JOINTS = ['body', 'armL', 'armR', 'legL', 'legR'];
 
-function skinParts(skin, girl) {
+// a girl's face: small dark eyes, thin brows and a light smile, with no nose
+const softFace = (skin) => {
+  const dark = '#1f1512';
+  const at = (x, y) => 0.2 * Math.sqrt(1 - (x / 0.204) ** 2 - ((y - 1.79) / 0.21) ** 2); // the front of the head there
+  const line = (points, r, color) => part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, at(x, y) + 0.001))), 12, r, 6), color);
+  const lips = new THREE.Color(skin).lerp(new THREE.Color('#a03a3a'), 0.55).getStyle();
+  return [
+    part(ball(0.2, 28, 20), skin, { at: [0, 1.79, 0], size: [1.02, 1.05, 1] }),
+    ...[-1, 1].flatMap((s) => [
+      part(ball(0.02, 14, 10), dark, { at: [s * 0.074, 1.802, at(0.074, 1.802) - 0.001], turn: [0, s * 0.36, 0], size: [0.82, 1.3, 0.4] }),
+      part(ball(0.0058, 8, 6), '#ffffff', { at: [s * 0.074 + 0.004, 1.815, at(0.074, 1.815) + 0.007] }),
+      line([[s * 0.045, 1.846], [s * 0.066, 1.853], [s * 0.09, 1.845]], 0.0042, dark),
+    ]),
+    line([[-0.042, 1.729], [-0.022, 1.7205], [0, 1.7175], [0.022, 1.7205], [0.042, 1.729]], 0.0042, lips),
+  ];
+};
+
+const boyFace = (skin) => {
   const dark = '#241710';
+  return [
+    part(ball(0.2, 20, 14), skin, { at: [0, 1.79, 0], size: [0.96, 1.06, 1] }),
+    part(ball(0.03, 8, 6), skin, { at: [0, 1.765, 0.196], size: [0.9, 1, 1] }),
+    ...[-1, 1].flatMap((s) => [
+      part(ball(0.042, 8, 6), skin, { at: [s * 0.19, 1.78, 0], size: [0.5, 1, 0.8] }),
+      part(ball(0.026, 10, 8), dark, { at: [s * 0.072, 1.805, 0.178], size: [0.85, 1.15, 0.6] }),
+      part(ball(0.008, 6, 4), '#ffffff', { at: [s * 0.072 + 0.009, 1.816, 0.194] }),
+      part(box(0.062, 0.012, 0.014), dark, { at: [s * 0.074, 1.857, 0.176], turn: [-0.3, s * 0.35, s * 0.02] }),
+    ]),
+    part(ring(0.055, 0.009, 12, Math.PI * 0.7), '#6b2a22', { at: [0, 1.752, 0.186], turn: [0.3, 0, Math.PI * 1.15] }),
+  ];
+};
+
+function skinParts(skin, girl) {
   return {
     body: [
-      part(ball(0.2, 20, 14), skin, { at: [0, 1.79, 0], size: [0.96, 1.06, 1] }),
       part(tube(0.075, 0.085, 0.14), skin, { at: [0, 1.62, 0] }),
-      part(ball(0.03, 8, 6), skin, { at: [0, 1.765, 0.196], size: [0.9, 1, 1] }),
-      ...[-1, 1].flatMap((s) => [
-        part(ball(0.042, 8, 6), skin, { at: [s * 0.19, 1.78, 0], size: [0.5, 1, 0.8] }),
-        part(ball(0.026, 10, 8), dark, { at: [s * 0.072, 1.805, 0.178], size: [0.85, 1.15, 0.6] }),
-        part(ball(0.008, 6, 4), '#ffffff', { at: [s * 0.072 + 0.009, 1.816, 0.194] }),
-        part(box(0.062, 0.012, 0.014), dark, { at: [s * 0.074, 1.857, 0.176], turn: [-0.3, s * 0.35, s * 0.02] }),
-        ...(girl ? [part(box(0.03, 0.009, 0.012), dark, { at: [s * 0.104, 1.828, 0.176], turn: [0, s * 0.5, s * 0.6] })] : []), // lashes
-      ]),
-      part(ring(0.055, 0.009, 12, Math.PI * 0.7), '#6b2a22', { at: [0, 1.752, 0.186], turn: [0.3, 0, Math.PI * 1.15] }),
+      ...(girl ? softFace(skin) : boyFace(skin)),
     ],
     ...Object.fromEntries([[-1, 'armL'], [1, 'armR']].map(([s, k]) => [k, [part(ball(0.066, 10, 8), skin, { at: [s * HAND[0], HAND[1], 0], size: [0.8, 1.15, 0.95] })]])),
   };
@@ -744,5 +788,6 @@ export function buildPerson(skin, look = [], { girl = false, keep = true, phone:
   group.add(hit);
   const dispose = () => closet.get(key) !== sewn && JOINTS.forEach((j) => sewn[j].forEach(([g]) => g.dispose()));
   const stride = look.some((k) => ['thobe', 'abaya', 'tatreez', 'gold'].includes(k)) ? 0.5 : 1; // shorter steps, so the legs stay inside a long dress
-  return { group, ...joints, phone, hit, stride, dispose };
+  const reach = look.includes('waves') ? 0.1 : 2; // how far the arms go forward: not through the hair in front of the shoulders
+  return { group, ...joints, phone, hit, stride, reach, dispose };
 }

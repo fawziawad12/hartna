@@ -216,9 +216,9 @@ export class Residents {
       const s = Math.sin(w.phase) * 0.55 * walk;
       b.legL.rotation.x = s * b.stride;
       b.legR.rotation.x = -s * b.stride;
-      b.armL.rotation.x = -s * 0.8;
+      b.armL.rotation.x = Math.max(-b.reach, -s * 0.8);
       // right arm holds the phone; lifts it up to look at it when paused
-      b.armR.rotation.x = w.inMosque ? s * 0.8 : THREE.MathUtils.lerp(-0.35 + s * 0.2, -1.25, w.look);
+      b.armR.rotation.x = Math.max(-b.reach, w.inMosque ? s * 0.8 : THREE.MathUtils.lerp(-0.35 + s * 0.2, -1.25, w.look));
       if (!w.drive) b.group.position.y = Math.abs(Math.cos(w.phase)) * 0.04 * walk;
       // keep name tags readable from afar
       if (camera) {
