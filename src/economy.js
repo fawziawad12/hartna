@@ -38,6 +38,7 @@ export function normalizeResidents(list) {
       workUntil: raw.workUntil || null,
       outfit: raw.outfit || 'hartna',
       character: raw.character || 'boy',
+      skin: raw.skin || null,
       assets,
     });
   }
@@ -200,7 +201,7 @@ export const CLOTHES = [
   { key: 'suit', on: 'body', ar: 'بدلة رسمية', price: 1500 },
   { key: 'gold', on: 'body', ar: 'ثوب ذهبي', price: 20000 },
   { key: 'furcoat', on: 'body', ar: 'جاكيت فرو وتنورة', price: 600 },
-  { key: 'waves', on: 'hair', ar: 'شعر طويل مموّج', price: 200 },
+  { key: 'waves', on: 'hair', ar: 'شعر طويل مموّج', price: 0 },
   { key: 'beanie', on: 'head', ar: 'طاقية صوف', price: 80 },
   { key: 'cap', on: 'head', ar: 'كاب', price: 100 },
   { key: 'hijab', on: 'head', ar: 'حجاب', price: 100 },

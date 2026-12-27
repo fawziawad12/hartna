@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildPerson } from './clothes.js';
+import { buildPerson, SKINS } from './clothes.js';
 import { CLOTHES, CLOTHES_PLACES, CURRENCY, change, clothesIn, fmt, outfitName, priceOf } from './economy.js';
 
 // The fitting room: a big character that turns, and every piece of clothing to try on.
@@ -18,8 +18,9 @@ const SPECIAL = { handbag: [0.85, 2.3, 0.35], whiteboots: [0.3, 1.5, 0.75], ball
 
 // account(): what the person trying things on has: { owned, worn, money }, or null when nobody is logged in.
 // save(look, price): buy what is missing for this price and put it all on.
+// skin(key): another skin color was chosen; it is free.
 export class Wardrobe {
-  constructor(el, { account, save, login, onShow, onClose }) {
+  constructor(el, { account, save, skin, login, onShow, onClose }) {
     this.el = el;
     this.account = account;
     this.isOpen = false;
@@ -29,6 +30,7 @@ export class Wardrobe {
       <div class="w-stage"><canvas></canvas>
         <button class="w-close" aria-label="سكّر">✕</button>
         <div class="w-who"><b>غرفة القياس</b><bdi></bdi></div>
+        <div class="w-skins" role="group" aria-label="لون البشرة">${SKINS.map((s) => `<button data-skin="${s.key}" aria-label="${s.ar}" title="${s.ar}" style="background:${s.color}"></button>`).join('')}</div>
         <span class="w-hint">اسحب لتلفّ الشخصية</span>
       </div>
       <div class="w-side">
@@ -51,6 +53,11 @@ export class Wardrobe {
       } else if (b.dataset.piece) {
         this.look = change(this.look, b.dataset.piece);
         this.dress(b.dataset.piece);
+      } else if (b.dataset.skin) {
+        this.skin = SKINS.find((s) => s.key === b.dataset.skin).color;
+        this.pictures.clear();
+        this.dress();
+        skin(b.dataset.skin);
       } else if (b.dataset.do === 'clear') {
         this.look = [];
         this.dress();
@@ -175,10 +182,11 @@ export class Wardrobe {
     const missing = clothesIn(this.place).filter((c) => !this.pictures.has(c.key));
     missing.forEach((c) => this._picture(c));
     this._size();
+    this.el.querySelectorAll('[data-skin]').forEach((b) => b.setAttribute('aria-pressed', SKINS.find((s) => s.key === b.dataset.skin).color === this.skin));
     this.el.querySelectorAll('[data-place]').forEach((b) => b.setAttribute('aria-selected', b.dataset.place === this.place));
     const owned = this.account()?.owned || [];
     this.el.querySelector('.w-items').innerHTML = clothesIn(this.place)
-      .map((c) => `<button class="w-item" data-piece="${c.key}" aria-pressed="${this.look.includes(c.key)}"><img src="${this.pictures.get(c.key)}" alt="" /><b>${c.ar}</b>${owned.includes(c.key) ? '<span class="own">عندك ✅</span>' : `<span>${fmt(c.price)} ${CURRENCY.emoji}</span>`}</button>`)
+      .map((c) => `<button class="w-item" data-piece="${c.key}" aria-pressed="${this.look.includes(c.key)}"><img src="${this.pictures.get(c.key)}" alt="" /><b>${c.ar}</b>${!c.price ? '<span class="own">مجاني</span>' : owned.includes(c.key) ? '<span class="own">عندك ✅</span>' : `<span>${fmt(c.price)} ${CURRENCY.emoji}</span>`}</button>`)
       .join('');
     this.renderFoot();
   }

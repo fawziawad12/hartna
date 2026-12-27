@@ -8,8 +8,20 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // are merged into one mesh with painted corners, so clothes cost nothing extra to draw however many people wear them.
 // Faces look towards +z. Arms hang from the shoulder and legs from the hip: there y = 0 is the joint.
 
-const SKIN = ['#f1c9a5', '#e0ac85', '#c68b5e', '#a8714a', '#8d5a3b'];
-export const skinOf = (rng) => SKIN[Math.floor(rng() * SKIN.length)];
+// Everybody can choose one for free; the keys are also in set_skin() (039_white_outfit.sql).
+export const SKINS = [
+  { key: 'white', ar: 'أبيض', color: '#ffdcc8' },
+  { key: 'fair', ar: 'فاتح', color: '#f1c9a5' },
+  { key: 'wheat', ar: 'حنطي', color: '#e0ac85' },
+  { key: 'tan', ar: 'أسمر فاتح', color: '#c68b5e' },
+  { key: 'brown', ar: 'أسمر', color: '#a8714a' },
+  { key: 'dark', ar: 'أسمر غامق', color: '#8d5a3b' },
+];
+// who has not chosen keeps the color they always had, one of the last five
+export const skinOf = (rng, chosen) => {
+  const given = SKINS[1 + Math.floor(rng() * 5)];
+  return (SKINS.find((s) => s.key === chosen) || given).color;
+};
 
 const TAU = Math.PI * 2;
 const HAIR = '#1c120c';
