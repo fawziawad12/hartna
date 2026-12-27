@@ -116,14 +116,14 @@ function earned(resident, from, to) {
 }
 
 export const COMMENT_REWARD = 5;
-export const MENTION_REWARD = 50;
+export const MENTION_REWARD = 20; // once a day; the amount is also in admin_mention (038)
 
 export const EARN_RULES = [
   { emoji: '📱', ar: 'كل ساعة لاعبك بيشتغل فيها', amount: BASE_INCOME_PER_HOUR, live: true, perHour: true },
   { emoji: '🚶', ar: `كل ما تفوت المدينة بيشتغل ${OVERTIME_HOURS} ساعات زيادة`, amount: BASE_INCOME_PER_HOUR * OVERTIME_HOURS, live: true, note: `وبدون ما تفوت، بيشتغل ${SHIFT_HOURS} ساعات باليوم بس` },
   { emoji: '🏘️', ar: 'أجار كل بيت زيادة بتشتريه', amount: EXTRA_HOUSE_RENT_PER_HOUR, live: true, perHour: true },
   { emoji: '💬', ar: 'كل تعليق على بوست أو ريل', amount: COMMENT_REWARD, live: true, note: 'لحد 5 تعليقات باليوم' },
-  { emoji: '📣', ar: 'تعمل منشن للحساب بالستوري', amount: MENTION_REWARD, live: true },
+  { emoji: '📣', ar: 'تعمل منشن للحساب بالستوري (مرة باليوم)', amount: MENTION_REWARD, live: true },
 ];
 
 // for one hour of work
