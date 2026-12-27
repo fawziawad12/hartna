@@ -17,6 +17,13 @@ export class CityAudio {
     this.master.gain.value = 0;
     this.master.connect(ctx.destination);
 
+    // the call to prayer has its own way out: it is heard while everything else is silent
+    this.voice = ctx.createGain();
+    this.voice.gain.value = 0;
+    this.voice.connect(ctx.destination);
+    this.minaret = ctx.createGain(); // louder near the mosque
+    this.minaret.connect(this.voice);
+
     // reverb from a generated impulse
     const len = ctx.sampleRate * 3.2;
     const ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -29,6 +36,11 @@ export class CityAudio {
     const wet = ctx.createGain();
     wet.gain.value = 0.45;
     this.reverb.connect(wet).connect(this.master);
+    const echo = ctx.createConvolver();
+    echo.buffer = ir;
+    const echoWet = ctx.createGain();
+    echoWet.gain.value = 0.18;
+    this.minaret.connect(echo).connect(echoWet).connect(this.voice);
 
     this.music = ctx.createGain();
     this.music.gain.value = 0.55;
@@ -184,7 +196,44 @@ export class CityAudio {
   hush(on) {
     if (this.hushed === on) return;
     this.hushed = on;
-    if (this.ctx) this.master.gain.setTargetAtTime(this.on && !on ? 0.8 : 0, this.ctx.currentTime, 0.5);
+    this._levels(0.5);
+  }
+
+  _levels(speed) {
+    if (!this.ctx) return;
+    this.master.gain.setTargetAtTime(this.on && !this.hushed && !this.adhan ? 0.8 : 0, this.ctx.currentTime, speed);
+    this.voice.gain.setTargetAtTime(this.on ? 0.9 : 0, this.ctx.currentTime, 0.3);
+  }
+
+  // The call to prayer `c` (see adhan.js), or null when there is none. Called again and again:
+  // whoever comes in the middle, or turns the sound on late, hears it from where it is now.
+  async callToPrayer(c, near) {
+    if (this.ctx) this.minaret.gain.setTargetAtTime(near, this.ctx.currentTime, 0.4);
+    if (!c || !this.on || this.adhan?.id === c.id || this.called === c.id || Date.now() < (this.retryAt || 0)) return;
+    const mine = (this.adhan = { id: c.id }); // the music stops while it loads
+    this._levels(0.8);
+    const over = () => {
+      if (this.adhan !== mine) return;
+      this.adhan = null;
+      this._levels(2);
+    };
+    try {
+      const file = await fetch(c.url);
+      if (!file.ok) throw new Error(`${c.url}: ${file.status}`);
+      const buffer = await this.ctx.decodeAudioData(await file.arrayBuffer());
+      const from = Math.max(0, (Date.now() - c.start) / 1000);
+      this.called = c.id; // once, also when the clock and the recording don't end together
+      if (from >= buffer.duration) return over();
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(this.minaret);
+      src.onended = over;
+      src.start(0, from);
+    } catch (e) {
+      console.warn('adhan', e);
+      this.retryAt = Date.now() + 10000;
+      over();
+    }
   }
 
   async toggle(force) {
@@ -193,7 +242,7 @@ export class CityAudio {
     if (!this.ctx) return false;
     if (want) await this.ctx.resume();
     this.on = want;
-    this.master.gain.setTargetAtTime(want && !this.hushed ? 0.8 : 0, this.ctx.currentTime, 0.6);
+    this._levels(0.6);
     return want;
   }
 }

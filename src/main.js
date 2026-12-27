@@ -18,6 +18,7 @@ import { Walker } from './walk.js';
 import { Pan } from './pan.js';
 import { Live } from './live.js';
 import { CityAudio } from './audio.js';
+import { callNow, testCall } from './adhan.js';
 import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW } from './config.js';
 import { keepInstalledCopyFresh, inApp, openInBrowser } from './browser.js';
@@ -578,6 +579,20 @@ addEventListener(
   { once: true },
 );
 
+// ---- The call to prayer from the mosque, at the times of Makkah -------------------------------------------------
+const adhanTest = isAdmin ? testCall(params.get('adhan')) : null; // ?admin&adhan=maghrib: hear it now
+let adhanSeen = null;
+function adhanTick() {
+  const inTest = adhanTest && Date.now() < adhanTest.start + adhanTest.seconds * 1000;
+  const c = inTest ? adhanTest : callNow();
+  const far = camera.position.distanceTo(mosque.label.position);
+  audio.callToPrayer(c, THREE.MathUtils.clamp(1.15 - far / 300, 0.45, 1));
+  if (!c || adhanSeen === c.id) return;
+  adhanSeen = c.id;
+  toast(c.text, false, 8000);
+}
+setInterval(adhanTick, 1000);
+
 $('btn-shop').onclick = () => {
   closePanels('shop');
   $('shop').classList.toggle('show');
@@ -1119,7 +1134,7 @@ const setPending = (v) => {
   pendingLogin = v;
   store.set('hartna_pending', v ? JSON.stringify(v) : null);
 };
-const toast = (msg, bad) => {
+const toast = (msg, bad, ms = 3200) => {
   const t = $('toast');
   t.textContent = msg;
   // with the keyboard open a phone shows only a part of the page, maybe zoomed in: put the message inside that part
@@ -1131,7 +1146,7 @@ const toast = (msg, bad) => {
   t.classList.toggle('bad', !!bad);
   t.classList.add('show');
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => t.classList.remove('show'), 3200);
+  toast.t = setTimeout(() => t.classList.remove('show'), ms);
 };
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
