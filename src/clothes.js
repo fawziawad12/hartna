@@ -127,15 +127,15 @@ const fur = (curve, tufts, r, { color = '#fffcf6', shade = '#f1e8da', closed = f
 const lock = (points, color, { r = 0.04, wave = 0.022, turns = 2.5, phase = 0 } = {}) => {
   const line = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
   const curve = new THREE.CatmullRomCurve3(
-    Array.from({ length: 19 }, (_, i) => {
-      const t = i / 18;
+    Array.from({ length: 25 }, (_, i) => {
+      const t = i / 24;
       const p = line.getPoint(t);
       const a = phase + t * turns * TAU;
       const w = wave * Math.min(1, Math.max(0, t - 0.22) * 3); // smooth on the head, waves further down
       return p.set(p.x + Math.sin(a) * w, p.y, p.z + Math.cos(a) * w * 0.6);
     }),
   );
-  const [STEPS, SIDES] = [22, 5];
+  const [STEPS, SIDES] = [28, 5];
   const g = new THREE.TubeGeometry(curve, STEPS, 1, SIDES);
   const at = g.attributes.position;
   const v = new THREE.Vector3();
@@ -158,7 +158,7 @@ const STITCH = ['...##...', '..#..#..', '.#.##.#.', '#.#..#.#', '#.#..#.#', '.#.
 const stitched = (x, y) => STITCH[((y % 8) + 8) % 8][((x % 8) + 8) % 8] === '#';
 
 // ---- The pieces ----------------------------------------------------------------------------------------
-// Each one returns parts by joint. bald: no hair shows. hair: this is the hair. bare: skin instead of the city's own clothes there.
+// Each one gets the skin color and whether there is a hat, and returns parts by joint. bald: no hair shows. hair: this is the hair. bare: skin instead of the city's own clothes there.
 export const PIECES = {
   // what everybody wears for free
   hartna: () => ({
@@ -263,24 +263,63 @@ export const PIECES = {
   }),
 
   // ---- hair, in place of one's own; a scarf covers it
-  waves: () => {
-    // very long and black, parted in the middle, in waves down the back and in front of the shoulders
-    const shades = ['#14100f', '#221b19', '#1a1514'];
+  waves: (skin, hat) => {
+    // very long and black, parted in the middle: a curtain to each side of the forehead, then waves down the back and in front of both shoulders
+    const shades = ['#0f0c0b', '#191412', '#130f0e'];
+    const full = hat ? 0.222 : 0.262; // flat under a hat
     const back = Array.from({ length: 13 }, (_, i) => {
       const a = ((i - 6) / 6) * 1.32; // from one ear around the back to the other
       const [sx, cz] = [Math.sin(a), -Math.cos(a)];
       const end = 0.95 + 0.09 * Math.abs(sx) + 0.1 * jitter(i);
-      return lock([[sx * 0.1, 1.99, cz * 0.1 - 0.01], [sx * 0.222, 1.84, cz * 0.215], [sx * 0.245, 1.62, cz * 0.255 - 0.01], [sx * 0.285, 1.38, cz * 0.27 - 0.04], [sx * 0.275, end, cz * 0.25 - 0.045]], shades[i % 3], { r: 0.066, wave: 0.04, turns: 2.4, phase: i * 0.5 });
+      return lock([[sx * 0.15, 1.95, cz * 0.13], [sx * (full - 0.035), 1.82, cz * (full - 0.04)], [sx * 0.25, 1.62, cz * 0.255 - 0.01], [sx * 0.285, 1.38, cz * 0.27 - 0.04], [sx * 0.275, end, cz * 0.25 - 0.045]], shades[i % 3], { r: 0.066, wave: 0.04, turns: 2.4, phase: i * 0.5 });
     });
-    const sides = [-1, 1].flatMap((s) =>
-      [0, 1, 2].map((i) =>
-        lock([[s * 0.012, 2.0, 0.1 - i * 0.06], [s * (0.15 + i * 0.02), 1.935, 0.145 - i * 0.055], [s * (0.212 + i * 0.012), 1.76, 0.1 - i * 0.045], [s * (0.25 + i * 0.022), 1.54, 0.15 - i * 0.03], [s * (0.225 + i * 0.035), 1.34, 0.235 - i * 0.055], [s * (0.225 + i * 0.04), 1.04 + i * 0.05, 0.245 - i * 0.05]], shades[(i + 1) % 3], { r: 0.052, wave: 0.036, turns: 2.4, phase: s * (0.6 + i * 1.1) }),
-      ),
-    );
+    // in front of the shoulders the locks wave together; the thin ones hang loose along both edges
+    const fall = (s, out, end, { near = 0, ...o }) =>
+      lock([[s * 0.13, 1.87, 0.03], [s * (0.2 + out * 0.3), 1.77, 0.075], [s * (0.25 + out * 0.6), 1.61, 0.125], [s * (0.3 + out * 0.9), 1.44, 0.16 + near], [s * (0.33 + out), 1.27, 0.175 + near], [s * (0.285 + out), end, 0.18 + near]], o.color, { turns: 3, ...o, wave: 0.041, phase: s * 1.2 + (o.late || 0) });
+    const sides = [-1, 1].flatMap((s) => [
+      ...[-0.055, -0.018, 0.02, 0.055].map((out, i) => fall(s, out, 1.05 + 0.05 * jitter(i * 3 + s), { r: 0.05, color: shades[i % 3], late: i * 0.18 })),
+      fall(s, -0.115, 1.1, { r: 0.009, color: shades[0], near: 0.05 }),
+      fall(s, 0.115, 1.13, { r: 0.009, color: shades[0] }),
+      fall(s, 0.0, 0.99, { r: 0.018, color: shades[0], late: 0.5 }),
+      // two hairs along the forehead
+      ...[0, 0.016].map((k) => lock([[s * 0.012, 1.925 - k * 0.4, 0.172], [s * 0.075, 1.868 - k, 0.187], [s * 0.135, 1.816 - k, 0.168], [s * 0.19, 1.772 - k * 0.6, 0.118]], shades[0], { r: 0.004, wave: 0 })),
+    ]);
+
+    // the top: from the parting down to the hairline, which is high in the middle and falls past the eyes to the cheeks
+    const LINE = [[0, 1.925], [7, 1.905], [16, 1.873], [28, 1.838], [42, 1.805], [56, 1.775], [70, 1.72], [85, 1.64], [180, 1.6]];
+    const lineAt = (deg) => {
+      const k = LINE.findIndex(([d]) => d >= deg);
+      if (k < 1) return LINE[0][1];
+      const [[d0, y0], [d1, y1]] = [LINE[k - 1], LINE[k]];
+      return y0 + ((y1 - y0) * (deg - d0)) / (d1 - d0);
+    };
+    const [AROUND, DOWN] = [72, 12];
+    const MID = 1.82;
+    const high = hat ? 0.215 : 0.275;
+    const top = new THREE.PlaneGeometry(1, 1, AROUND, DOWN);
+    const p = top.attributes.position;
+    for (let j = 0; j <= DOWN; j++) {
+      for (let i = 0; i <= AROUND; i++) {
+        const turn = (i / AROUND) * TAU - Math.PI; // 0 is the front
+        const deg = Math.abs((turn * 180) / Math.PI);
+        const last = Math.acos(Math.max(-0.95, Math.min(0.95, (lineAt(deg) - MID) / high)));
+        const lip = j === DOWN; // the last row turns in to the head
+        const t = Math.min(1, j / (DOWN - 1));
+        const down = last * t;
+        const near = Math.max(0, 1 - deg / 75); // the front lies closer to the forehead
+        let r = full - near * t * t * (full - 0.212);
+        if (lip) r -= 0.03;
+        const x = Math.sin(turn) * Math.sin(down) * r;
+        const groove = 1 - (hat ? 0.02 : 0.055) * Math.exp(-((x / 0.022) ** 2)) * (deg < 90 ? 1 : Math.max(0, 1 - t * 2));
+        p.setXYZ(j * (AROUND + 1) + i, x, MID + Math.cos(down) * high * groove, Math.cos(turn) * Math.sin(down) * r * groove - 0.012 * (1 - near));
+      }
+    }
+    top.computeVertexNormals();
     return {
       hair: true,
       body: [
-        part(dome(0.217, 26, 10, 0.54), shades[0], { at: [0, 1.815, -0.014], turn: [-0.62, 0, 0], size: [1.02, 1.05, 1.03] }),
+        part(top, (u) => shades[Math.floor(jitter(cell(u, 72)) * 3)]),
+        part(dome(0.206, 20, 8, 0.5), shades[0], { at: [0, 1.8, -0.02], turn: [-0.5, 0, 0] }),
         part(wrap([[0.19, 1.2], [0.225, 1.34], [0.235, 1.5], [0.222, 1.7], [0.212, 1.86]], { open: 1.25 }), shades[0], { at: [0, 0, -0.035], size: [1.05, 1, 1.05] }),
         ...back,
         ...sides,
@@ -639,7 +678,7 @@ function sew(skin, look, girl) {
   for (const j of JOINTS) parts[j] ||= [];
   const has = (keys) => keys.find((k) => look.includes(k));
   const worn = [...(has(['hoodie', 'football', 'leather', 'suit', 'thobe', 'abaya', 'tatreez', 'gold', 'furcoat']) ? [] : [girl ? 'hartnaGirl' : 'hartna']), ...(has([...FOOTWEAR, 'barefoot']) ? [] : [girl ? 'shoesGirl' : 'shoes']), ...look];
-  const pieces = worn.map((key) => PIECES[key](skin));
+  const pieces = worn.map((key) => PIECES[key](skin, !!has(HEADWEAR)));
   const bald = pieces.some((p) => p.bald);
   for (const p of pieces) {
     if (bald && p.hair) continue;
