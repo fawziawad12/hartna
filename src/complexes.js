@@ -6,7 +6,8 @@ import { Building, G, SIDES, BAYS, LEN, HALF, GROUND, CURVE, roofOf, apartmentWa
 
 // The apartment complexes: homes only, no shops. Jasmine and Olive stand on both sides of the khan, one
 // street behind it; the taller Palms stands between and behind them, and Lavender, as tall as Palms, to the west of
-// Jasmine. All look over the square, and their blocks are outside lots 1..100.
+// Jasmine, with Lemon, the tallest, on its other side. The south-eastern corner of the city stays free for what comes
+// next (FAWZI: more complexes, a playground). All look over the square, and their blocks are outside lots 1..100.
 const LOOKS = {
   // white stone with blue, a pool on the roof
   jasmine: { block: [-1, -2], stone: '#f3ede1', trim: '#2f6aa8', sign: '#1d3f6b', shutters: ['#2f6aa8', '#5b93c7', '#234e7d'] },
@@ -16,6 +17,8 @@ const LOOKS = {
   palms: { block: [0, -3], stone: '#ecd09a', trim: '#8c2f39', sign: '#5e1c27', shutters: ['#8c2f39', '#a8552f', '#6e2431'] },
   // pale stone with violet, and a field of lavender around a tent on the roof
   lavender: { block: [-2, -2], stone: '#ece3e6', trim: '#6d4a9c', sign: '#432a68', shutters: ['#6d4a9c', '#9a7cc2', '#57397f'] },
+  // cream stone with lemon yellow and leaf green, and an orchard of lemon trees on the roof
+  lemon: { block: [-3, -2], stone: '#f5ecd2', trim: '#dda714', sign: '#75500a', shutters: ['#dda714', '#6f9440', '#f0c93f'] },
 };
 export const COMPLEX_BLOCKS = COMPLEXES.map((c) => LOOKS[c.key].block);
 export const floorsOf = (info) => info.apartments / (SIDES.length * BAYS);
@@ -89,6 +92,7 @@ export class Complex extends Building {
     if (this.info.key === 'jasmine') this._poolTerrace(batch, stone, trim);
     else if (this.info.key === 'palms') this._oasis(batch, stone, trim);
     else if (this.info.key === 'lavender') this._lavenderField(batch, stone, trim);
+    else if (this.info.key === 'lemon') this._orchard(batch, stone, trim);
     else this._roofGarden(batch, caps);
 
     for (const m of Object.values(batch.build(this.materials, { shadows: ['solid', 'gold'] }))) this.group.add(m);
@@ -229,6 +233,44 @@ export class Complex extends Building {
         batch.add('solid', G.cone, mat(x, this.roof + 3.1, z, 1.2, 1.4, 1.2), trim);
         batch.add('gold', G.sphere, mat(x, this.roof + 3.9, z, 0.15, 0.15, 0.15), GOLD);
       }
+  }
+
+  // lemon trees full of fruit in square beds, a long table under a yellow and white cloth between them, and stepped
+  // tops with a lantern on the corner towers
+  _orchard(batch, stone, trim) {
+    const box = (key, M, color) => batch.add(key, G.box, M, color);
+    const y = this.roof + 0.3;
+    box('solid', mat(0, y, 0, LEN - 1.6, 0.2, LEN - 1.6), '#dcc79c');
+    for (const x of [-5.7, -2.1, 2.1, 5.7])
+      for (const z of [-5.7, 5.7]) this._lemonTree(batch, x, y, z, trim, x + z);
+    for (const x of [-5.7, 5.7]) this._lemonTree(batch, x, y, 0, trim, x);
+    // the long table with its benches, and the cloth over it on six posts
+    box('solid', mat(0, y + 0.85, 0, 5.4, 0.12, 1.1), '#8a5a32');
+    for (const x of [-2.3, 2.3]) box('solid', mat(x, y + 0.45, 0, 0.16, 0.8, 0.9), '#6b4226');
+    for (const z of [-1.1, 1.1]) box('solid', mat(0, y + 0.45, z, 5.2, 0.12, 0.45), '#7a4b2a');
+    for (const x of [-1.6, 0, 1.6]) batch.add('solid', G.cone, mat(x, y + 1.02, 0, 0.3, 0.24, 0.3), '#f2cf2f');
+    for (const x of [-3.3, 0, 3.3]) for (const z of [-2.3, 2.3]) box('solid', mat(x, y + 1.6, z, 0.16, 3.1, 0.16), '#6b4226');
+    for (let k = 0; k < 9; k++) box('solid', mat(-3.2 + k * 0.8, y + 3.2, 0, 0.8, 0.1, 5), k % 2 ? '#fbf7ee' : trim);
+    for (const x of [-1.7, 1.7]) box('lantern', mat(x, y + 2.75, 0, 0.34, 0.46, 0.34), '#ffbe5c');
+    for (const x of [-HALF, HALF])
+      for (const z of [-HALF, HALF]) {
+        for (let k = 0; k < 2; k++) batch.add('solid', G.oct, mat(x, this.roof + 1.4 + k * 0.45, z, 1.3 - k * 0.35, 0.45, 1.3 - k * 0.35, 0, Math.PI / 8), k ? stone : trim);
+        box('lantern', mat(x, this.roof + 2.5, z, 0.5, 0.75, 0.5), '#ffbe5c');
+        box('solid', mat(x, this.roof + 2.95, z, 0.85, 0.16, 0.85), trim);
+      }
+  }
+
+  _lemonTree(batch, x, y, z, trim, turn) {
+    batch.add('solid', G.box, mat(x, y + 0.4, z, 1.7, 0.6, 1.7), trim);
+    batch.add('solid', G.box, mat(x, y + 0.72, z, 1.45, 0.06, 1.45), '#6b4a2f');
+    batch.add('solid', G.cyl, mat(x, y + 1.4, z, 0.14, 1.4, 0.14), '#6b4a2f');
+    batch.add('solid', G.sphere, mat(x, y + 2.7, z, 1.25, 1.1, 1.25), '#5d8a3a');
+    for (let k = 0; k < 9; k++) {
+      const a = turn + k * 2.4;
+      const up = -0.55 + (k / 8) * 1.2;
+      const r = Math.sqrt(1 - up * up * 0.8);
+      batch.add('solid', G.box, mat(x + Math.sin(a) * r * 1.25, y + 2.7 + up * 1.1, z + Math.cos(a) * r * 1.25, 0.26, 0.32, 0.26, 0.6, a, 0.5), '#f7d62e');
+    }
   }
 
   _palm(batch, x, y, z, height, turn) {

@@ -169,12 +169,13 @@ export const MALL = {
 };
 
 // The apartment complexes, in the order they fill up. Apartments are numbered on from the mall's, so a number names one
-// door in the whole city. Keep the total in sync with hartna_free_apartment() (036_lavender_complex.sql).
+// door in the whole city. Keep the total in sync with hartna_free_apartment() (037_lemon_complex.sql).
 export const COMPLEXES = [
   { key: 'jasmine', ar: 'مجمّع الياسمين', emoji: '🌼', first: 101, apartments: 100 },
   { key: 'olive', ar: 'مجمّع الزيتون', emoji: '🫒', first: 201, apartments: 100 },
   { key: 'palms', ar: 'مجمّع النخيل', emoji: '🌴', first: 301, apartments: 200 },
   { key: 'lavender', ar: 'مجمّع الخزامى', emoji: '💜', first: 501, apartments: 200 },
+  { key: 'lemon', ar: 'مجمّع الليمون', emoji: '🍋', first: 701, apartments: 300 },
 ];
 export const complexOf = (n) => COMPLEXES.find((c) => n >= c.first && n < c.first + c.apartments);
 
