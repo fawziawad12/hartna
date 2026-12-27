@@ -288,5 +288,9 @@ body.guiding #hud > :not(#guide, #toast), body.guiding .hint { display: none; }
 #acct .ig-name .ok { color: #11713a; }
 #acct .ig-name .no { color: #b3261e; }
 #acct .ig-name i { grid-column: 1 / -1; height: 1px; background: #ddd; }
+#acct-names { margin: -4px 0 12px; }
+#acct-names button { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 46px; margin-bottom: 6px; padding: 8px 14px; border: 1px solid var(--gold); border-radius: 12px; background: rgba(255, 196, 105, .14); color: inherit; font: inherit; cursor: pointer; }
+#acct-names button bdi { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+#acct-names button span { flex: none; color: var(--gold); font-size: 13px; }
 #acct .mine { padding: 10px 12px; border: 1px solid var(--gold); border-radius: 12px; font-size: 14px; }
 #note #note-help { min-height: 44px; margin-inline-start: 8px; }
