@@ -696,7 +696,7 @@ function frame() {
   // the shadows cover the city; they move over when we look at the market or the stadium outside the gates
   const far = nearStadium(lookNow.x);
   sun.target.position.x = far ? STADIUM_POS.x : lookNow.x < -R ? BAZAAR_POS.x + 20 : 0;
-  shadowSize(far ? 185 : R + 20);
+  shadowSize(far ? 150 : R + 20);
   if (clear !== Number(far)) {
     clear = manualFrames ? Number(far) : THREE.MathUtils.clamp(clear + (far ? dt : -dt), 0, 1);
     applyTime(night);
