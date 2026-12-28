@@ -33,7 +33,7 @@ export const coarsely = (sew) => {
     fine = true;
   }
 };
-export const few = (n, least = 3) => (fine ? n : Math.min(n, Math.max(least, Math.round(n * 0.55))));
+export const few = (n, least = 3) => (fine ? n : Math.min(n, Math.max(least, Math.round(n * 0.4))));
 export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 export const ball = (r, w = 16, h = 12) => new THREE.SphereGeometry(r, few(w, 6), few(h, 4));
 export const dome = (r, w = 18, h = 7, down = 0.5) => new THREE.SphereGeometry(r, few(w, 8), few(h, 4), 0, TAU, 0, Math.PI * down);
@@ -72,10 +72,20 @@ export const sleeve = (side, color, { r = 0.082, wrist = 0.068, to = 1, ...o } =
   const h = 0.56 * to;
   return [
     part(tube(r, wrist, h), color, { at: [side * Math.sin(ARM) * (h / 2), (-Math.cos(ARM) * h) / 2, 0], turn: [0, 0, side * ARM], ...o }),
-    part(ball(r * 1.02, 12, 8), color, o),
+    part(ball(r * 1.02, 12, 8), color, { ...o, size: [1, 0.62, 1] }),
+    part(ball(r, 12, 8), color, { ...o, at: [-side * 0.055, -0.008, 0], turn: [0, 0, side * -0.3], size: [1.15, 0.66, 0.96] }), // slopes up to the neck
   ];
 };
 export const sleeves = (color, o) => ({ armL: sleeve(-1, color, o), armR: sleeve(1, color, o) });
+// a hand: the palm, the fingers together and the thumb to the front
+export const hand = (side, skin) => {
+  const [x, y] = [side * HAND[0], HAND[1]];
+  return [
+    part(ball(0.056, 12, 8), skin, { at: [x, y + 0.022, 0.004], size: [0.72, 1.1, 0.98] }),
+    part(ball(0.05, 12, 8), skin, { at: [x + side * 0.002, y - 0.026, 0.004], turn: [-0.1, 0, side * 0.05], size: [0.74, 1.35, 0.98] }),
+    part(ball(0.018, 8, 6), skin, { at: [x - side * 0.012, y - 0.004, 0.049], turn: [-0.35, 0, 0], size: [0.95, 1.7, 0.95] }),
+  ];
+};
 export const trouser = (color, { r = 0.115, hem = 0.085, to = 1, ...o } = {}) => part(tube(r, hem, 0.74 * to), color, { at: [0, 0.02 - 0.37 * to, 0], ...o });
 export const trousers = (color, o) => ({ legL: [trouser(color, o)], legR: [trouser(color, o)] });
 export const shoe = (color, sole, { shine = false } = {}) => [
@@ -89,7 +99,7 @@ export const buttons = (color, ys, z) => ys.map((y) => part(ball(0.014, 8, 6), c
 export const jitter = (i) => (((Math.sin(i * 127.1) * 43758.5453) % 1) + 1) % 1;
 // fur along a line: a soft roll with small tufts standing out all around it, lit like the roll under them
 export const fur = (curve, all, r, { color = '#fffcf6', shade = '#f1e8da', closed = false } = {}) => {
-  const tufts = few(all, 40);
+  const tufts = few(all, 30);
   const [STEPS, SIDES] = [Math.round(tufts / 6), 8];
   const roll = new THREE.TubeGeometry(curve, STEPS, r, SIDES, closed);
   const [p, side] = [roll.attributes.position, roll.attributes.normal];
@@ -133,26 +143,45 @@ export const layOnTop = (p, r) => {
   }
   return p;
 };
+// Hair: the color of every corner, lighter where the light falls on the crown and at the ends, and fine strands on top (prints.js).
+// along: which side of the print runs along the hair; times: how often the strands repeat.
+export const hairy = (geometry, color, { along = 'v', times = 2, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1] } = {}) => {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry;
+  g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...size)));
+  const [p, uv] = [g.attributes.position, g.attributes.uv];
+  const rgb = new Float32Array(p.count * 3);
+  const base = new THREE.Color(color);
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    const k = 0.86 + 0.34 * Math.exp(-(((y - 1.965) / 0.045) ** 2)) + 0.22 * Math.min(1, Math.max(0, (1.7 - y) / 0.5));
+    rgb.set([base.r * k, base.g * k, base.b * k], i * 3);
+    if (along === 'u') uv.setXY(i, uv.getY(i), uv.getX(i));
+    uv.setX(i, uv.getX(i) * times);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+  g.userData.hair = true;
+  return g;
+};
 // a lock of hair from the first point to the last, in waves, thin at the end
-export const lock = (points, color, { r = 0.04, wave = 0.022, turns = 2.5, phase = 0, steps = 28 } = {}) => {
+export const lock = (points, color, { r = 0.04, wave = 0.022, turns = 2.5, phase = 0, steps = 28, from = 0.22 } = {}) => {
   const line = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
   const curve = new THREE.CatmullRomCurve3(
     Array.from({ length: 25 }, (_, i) => {
       const t = i / 24;
       const p = line.getPoint(t);
       const a = phase + t * turns * TAU;
-      const w = wave * Math.min(1, Math.max(0, t - 0.22) * 3); // smooth on the head, waves further down
+      const w = wave * Math.min(1, Math.max(0, t - from) * 3); // smooth on the head, waves further down
       return layOnTop(p.set(p.x + Math.sin(a) * w, p.y, p.z + Math.cos(a) * w * 0.6), r * 0.9);
     }),
   );
-  const [STEPS, SIDES] = [few(steps, 7), few(5)];
+  const [STEPS, SIDES] = [few(steps, 7), few(r > 0.02 ? 7 : 5, 4)];
   const g = new THREE.TubeGeometry(curve, STEPS, 1, SIDES);
   const at = g.attributes.position;
   const v = new THREE.Vector3();
   for (let i = 0; i <= STEPS; i++) {
     const t = i / STEPS;
     const middle = curve.getPointAt(t);
-    const wide = r * (t < 0.7 ? 0.75 + 0.25 * Math.sin((t / 0.7) * Math.PI) : 0.75 * Math.pow(Math.max(0, (1 - t) / 0.3), 0.7));
+    const wide = r * Math.min(1, 0.4 + t * 9) * (t < 0.7 ? 0.75 + 0.25 * Math.sin((t / 0.7) * Math.PI) : 0.75 * Math.pow(Math.max(0, (1 - t) / 0.3), 0.7));
     for (let k = 0; k <= SIDES; k++) {
       const n = i * (SIDES + 1) + k;
       v.fromBufferAttribute(at, n).sub(middle).multiplyScalar(wide).add(middle);
@@ -160,7 +189,7 @@ export const lock = (points, color, { r = 0.04, wave = 0.022, turns = 2.5, phase
     }
   }
   g.computeVertexNormals();
-  return part(g, color);
+  return hairy(g, color, { along: 'u', times: r > 0.02 ? 1 : 0.2 });
 };
 
 // ---- Cloth with folds and printed cloth ------------------------------------------------------------------

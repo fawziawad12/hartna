@@ -137,6 +137,35 @@ const knit = (g, w, h, columns, colors) => {
 };
 const SAGE = ['#66775c', '#8a9c7c', '#adbca0'];
 
+// golden flowers and arches along the lower edge
+const goldBorder = (g, w, h, high) => {
+  const y = h - high;
+  stroke(g, [[0, y], [w, y]], '#c39a5d', 3);
+  stroke(g, [[0, h - 5], [w, h - 5]], '#c39a5d', 7);
+  const step = w / Math.round(w / (high * 0.95));
+  for (let x = step / 2; x < w; x += step) {
+    for (const s of [-1, 1]) {
+      leaf(g, x, h - 12, high * 0.62, -Math.PI / 2 + s * 0.7, '#b98d52', 0.3);
+      leaf(g, x + (s * step) / 2, y + 8, high * 0.42, Math.PI / 2 - s * 0.9, '#8f6c3e', 0.3);
+    }
+    flower(g, x, y + high * 0.46, high * 0.2, ['#d9b77c', '#f1ddb4', '#a67c45'], x);
+  }
+};
+// many small flowers, never two on top of each other
+const posies = (g, w, h, n) => {
+  plain(g, w, h, '#e3a0b1');
+  folds(g, w, h, 30, 0.06);
+  const r = dice(17);
+  const done = [];
+  for (let i = 0; i < n * 6 && done.length < n; i++) {
+    const [x, y] = [r() * w, r() * h];
+    if (done.some(([a, b]) => Math.hypot(a - x, b - y) < 46)) continue;
+    done.push([x, y]);
+    for (const s of [-1, 1]) leaf(g, x, y, 21, s * 0.7 + (s < 0 ? Math.PI : 0) + r(), '#8fae8a');
+    flower(g, x, y, 13, i % 3 ? ['#fff7ef', '#fdeee2', '#f0c25e'] : ['#c65f7d', '#e58ea5', '#fbe3b0'], r() * 6);
+  }
+};
+
 export const PRINTS = {
   // the black gown with golden leaves
   gown: [1536, 768, (g, w, h) => {
@@ -272,6 +301,48 @@ export const PRINTS = {
     roseHem(g, w, h * 0.82, h * 0.18);
   }],
 
+  // black cloth with a golden border, for the khimar and the dress under it
+  night: [1536, 512, (g, w, h) => {
+    plain(g, w, h, '#201e23');
+    folds(g, w, h, 50, 0.06);
+    goldBorder(g, w, h, 74);
+  }],
+  veil: [512, 256, (g, w, h) => {
+    plain(g, w, h, '#26232a');
+    folds(g, w, h, 20, 0.08);
+    g.fillStyle = '#c39a5d';
+    g.fillRect(0, 5, w, 4);
+    goldBorder(g, w, h, 34);
+  }],
+  nightDress: [1536, 1024, (g, w, h) => {
+    plain(g, w, h, '#201e23');
+    folds(g, w, h, 60, 0.07);
+    goldBorder(g, w, h, 86);
+    // down the middle of the front
+    for (const s of [-1, 1]) stroke(g, [[w / 2 + s * 34, 0], [w / 2 + s * 34, h - 86]], '#b98d52', 3);
+    for (let y = 26; y < h - 100; y += 46) {
+      for (const s of [-1, 1]) leaf(g, w / 2, y + 22, 27, -Math.PI / 2 + s * 0.85, '#c39a5d');
+      flower(g, w / 2, y, 11, ['#d9b77c', '#f1ddb4', '#a67c45'], y);
+    }
+  }],
+  nightSleeve: [512, 512, (g, w, h) => {
+    plain(g, w, h, '#201e23');
+    folds(g, w, h, 18, 0.08);
+    goldBorder(g, w, h, 104);
+  }],
+
+  // the first dress of every girl: small flowers on dusty rose
+  posy: [1536, 512, (g, w, h) => posies(g, w, h, 150)],
+  posyTop: [1024, 512, (g, w, h) => posies(g, w, h, 90)],
+  posySleeve: [512, 256, (g, w, h) => posies(g, w, h, 26)],
+
+  // the first sweater of every boy
+  jersey: [16, 512, (g, w, h) => {
+    plain(g, w, h, '#3d7f69');
+    plainBand(g, w, h * 0.28, h * 0.12, '#f4ecdc');
+    plainBand(g, w, h * 0.22, h * 0.03, '#f4ecdc');
+  }],
+
   // the black shirt and trousers with thin stripes
   pinstripe: [1024, 64, (g, w, h) => {
     plain(g, w, h, '#1d1c1f');
@@ -313,34 +384,49 @@ export const PRINTS = {
 
   // gold that one can see through
   tiara: [1024, 256, (g, w, h) => {
-    const gold = '#f0c04f';
-    const high = (x) => h * (0.34 + 0.56 * Math.pow(Math.cos((x / w - 0.5) * Math.PI), 1.5));
-    g.fillStyle = '#d79a2b';
-    g.fillRect(0, h - 26, w, 26);
-    const N = 13;
+    const [gold, deep, light] = ['#eab845', '#c98f27', '#ffe6a6'];
+    const top = (x) => h - 34 - (h - 52) * (0.2 + 0.8 * Math.max(0, Math.cos((x / w - 0.5) * Math.PI * 1.02)) ** 1.6);
+    const dot = (x, y, r, c) => {
+      g.fillStyle = c;
+      g.beginPath();
+      g.arc(x, y, r, 0, TAU);
+      g.fill();
+    };
+    const loop = (x, y, r, c, wide) => {
+      g.strokeStyle = c;
+      g.lineWidth = wide;
+      g.beginPath();
+      g.arc(x, y, r, 0, TAU);
+      g.stroke();
+    };
+    // rows of small golden rings, as many as fit under the edge
+    for (let row = 0; row < 5; row++)
+      for (let x = 20 + (row % 2) * 25; x < w; x += 50) {
+        const y = h - 50 - row * 42;
+        if (y - 16 < top(x)) continue;
+        loop(x, y, 20, row % 2 ? gold : '#dda536', 6);
+        dot(x, y, 6, light);
+      }
+    // the edge: arches with a pearl on each
+    const N = 17;
     for (let i = 0; i < N; i++) {
-      const x = ((i + 0.5) / N) * w;
-      const top = h - high(x);
-      const half = w / N / 2;
-      for (const k of [1, 0.55]) stroke(g, Array.from({ length: 15 }, (_, j) => {
-        const t = j / 14;
-        return [x + Math.sin(t * Math.PI * 2) * half * 0.55 * k * (1 - t * 0.2) + (t - 0.5) * 2 * half * 0.35 * k, h - 26 - Math.sin(t * Math.PI) * (h - 40 - top) * k];
-      }), gold, 7);
-      for (const s of [-1, 1]) {
-        stroke(g, [[x, h - 26], [x + s * half * 0.9, h - 26 - (h - top) * 0.36], [x, top + 14]], '#dda536', 7);
-        g.strokeStyle = gold;
-        g.lineWidth = 5;
-        g.beginPath();
-        g.arc(x + s * half * 0.55, h - 60, half * 0.36, 0, TAU);
-        g.stroke();
-      }
-      g.fillStyle = '#ffe3a0';
-      for (const [y, r] of [[top + 12, 10], [h - 26 - (h - top) * 0.36, 8], [h - 13, 7]]) {
-        g.beginPath();
-        g.arc(x, y, r, 0, TAU);
-        g.fill();
-      }
+      const [x0, x1] = [(i / N) * w, ((i + 1) / N) * w];
+      const x = (x0 + x1) / 2;
+      const y = top(x);
+      g.strokeStyle = gold;
+      g.lineWidth = 9;
+      g.beginPath();
+      g.moveTo(x0, top(x0) + 22);
+      g.quadraticCurveTo(x, y - 16, x1, top(x1) + 22);
+      g.stroke();
+      dot(x, y, 9, light);
     }
+    // the middle: a drop with leaves
+    for (const s of [-1, 1]) for (const k of [0.5, 1, 1.5]) leaf(g, w / 2, h * 0.62, 70, -Math.PI / 2 + s * k, gold, 0.24);
+    dot(w / 2, h * 0.55, 20, deep);
+    dot(w / 2, h * 0.55, 13, light);
+    plainBand(g, w, h - 32, 32, deep);
+    for (let x = 12; x < w; x += 24) dot(x, h - 16, 8, light);
   }, { cut: true, shine: true }],
   // quilted gold leather
   quilt: [512, 256, (g, w, h) => {
@@ -352,6 +438,20 @@ export const PRINTS = {
       stroke(g, line(0), '#96691c', 4);
     }
   }, { shine: true, bump: 2 }],
+  // fine strands, light and dark, over the color of the hair
+  strands: [256, 32, (g, w, h) => {
+    plain(g, w, h, '#eeeeee');
+    const r = dice(41);
+    for (let x = 0; x < w; x += 2) {
+      const c = Math.round(222 + 33 * (0.5 + 0.5 * Math.sin((x / w) * TAU * 6)) * r());
+      g.fillStyle = `rgb(${c},${c},${c})`;
+      g.fillRect(x, 0, 2, h);
+    }
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = `rgba(0,0,0,${0.05 + r() * 0.12})`;
+      g.fillRect(r() * w, 0, 1 + r() * 2, h);
+    }
+  }, { repeat: [1, 1], strands: true }],
   // thin cloth: what is behind it shows through
   sheer: [64, 64, (g, w, h) => plain(g, w, h, 'rgba(250,214,214,.62)'), { sheer: true }],
 };
@@ -364,7 +464,7 @@ const made = new Map();
 // the material for a print; extra: prints that are not in the list, such as faces
 export function material(name, extra) {
   if (made.has(name)) return made.get(name);
-  const [w, h, draw, { bump, repeat, cut, shine, sheer, decal } = {}] = extra || PRINTS[name];
+  const [w, h, draw, { bump, repeat, cut, shine, sheer, decal, strands } = {}] = extra || PRINTS[name];
   const canvas = document.createElement('canvas');
   Object.assign(canvas, { width: w, height: h });
   draw(canvas.getContext('2d'), w, h);
@@ -377,6 +477,7 @@ export function material(name, extra) {
   }
   const m = new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: shine ? 0.34 : 0.85, metalness: shine ? 0.3 : 0 });
   if (bump) Object.assign(m, { bumpMap: map, bumpScale: bump });
+  if (strands) Object.assign(m, { vertexColors: true, roughness: 0.58, bumpMap: map, bumpScale: 1.2 });
   if (cut) m.alphaTest = 0.4;
   if (sheer || decal) Object.assign(m, { transparent: true, depthWrite: false });
   if (decal) Object.assign(m, { side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });

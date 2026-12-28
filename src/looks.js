@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARM, GOLD, HAND, ROBE, TAU, around, ball, both, box, cord, dome, front, grow, line3, part, printed, ring, robe, sleeves, surface, trousers, tube, wideAt } from './tailor.js';
+import { ARM, GOLD, HAND, ROBE, TAU, around, ball, both, box, cord, dome, front, grow, hairy, line3, part, printed, ring, robe, shoe, sleeves, surface, trousers, tube, wideAt } from './tailor.js';
 import { fringe } from './hair.js';
 
 // Clothes after FAWZI's pictures of 2026-12-28, with printed cloth (prints.js). Each one is a piece as in PIECES in clothes.js.
@@ -45,40 +45,43 @@ const garland = (half, up, low, { points = BUST, depth = DEEP, by = 0.012 } = {}
 });
 
 // A scarf around the head that leaves the face free: an oval opening of [wide, high] around `at`.
-const hood = (cover, { wide = 0.15, high = 0.178, at = 1.782, r = 0.238, back = 1 } = {}) => {
+// It is a little higher than the head and lies in folds that follow the face; thick: the roll at its edge.
+const hood = (cover, { wide = 0.142, high = 0.172, at = 1.784, r = 0.232, tall = 1.1, folds = 0.006, thick = 0.011, edge = cover } = {}) => {
+  const shape = (d, b) => {
+    const up = Math.max(0, Math.cos(d));
+    const k = 1 + (folds / r) * Math.sin(b * 15 + Math.sin(d * 3) * 0.7) * Math.min(1, b * 1.5);
+    return [Math.sin(d) * Math.sin(b) * r * k, 1.8 + Math.cos(d) * Math.sin(b) * r * (up ? 1 + (tall - 1) * up : 1.02) * k, Math.cos(b) * r * k * (b > Math.PI / 2 ? 1.1 : 1)];
+  };
+  const start = (a) => {
+    const [x, y] = [Math.sin(a) * wide, Math.cos(a) * high + (at - 1.8)];
+    return [Math.atan2(x, y), Math.asin(Math.min(0.99, Math.hypot(x, y) / r))];
+  };
   const g = surface((u, v) => {
-    const a = u * TAU;
-    const [x, y] = [Math.sin(a) * wide, Math.cos(a) * high + (at - 1.8)];
-    const start = Math.asin(Math.min(0.99, Math.hypot(x, y) / r));
-    const b = start + (Math.PI * back - start) * (1 - v);
-    const d = Math.atan2(x, y);
-    return [Math.sin(d) * Math.sin(b) * r, 1.8 + Math.cos(d) * Math.sin(b) * r * 1.03, Math.cos(b) * r];
-  }, 48, 14);
-  const edge = Array.from({ length: 28 }, (_, i) => {
-    const a = (i / 28) * TAU;
-    const [x, y] = [Math.sin(a) * wide, Math.cos(a) * high + (at - 1.8)];
-    return [x, 1.8 + y * 1.03, Math.sqrt(Math.max(0, r * r - x * x - y * y))];
-  });
-  return [part(g, cover), cord(edge, 0.013, cover, { closed: true, steps: 44 })];
+    const [d, b] = start(u * TAU);
+    return shape(d, b + (Math.PI - b) * (1 - v));
+  }, 48, 26);
+  return [part(g, cover), cord(Array.from({ length: 28 }, (_, i) => shape(...start((i / 28) * TAU))), thick, edge, { closed: true, steps: 44 })];
 };
-const CAPE = [[0.535, 0.86], [0.53, 1.0], [0.505, 1.2], [0.455, 1.4], [0.415, 1.5], [0.375, 1.57], [0.27, 1.625], [0.19, 1.665], [0.16, 1.69]]; // over the shoulders and the arms
-const cape = (color) => part(around(CAPE, { depth: (v) => 0.72 + 0.2 * v, nu: 72, nv: 16, hem: (a) => (Math.cos(a) > 0 ? 0.07 : -0.07) * Math.abs(Math.cos(a)), fold: (a, v) => 1 + Math.sin(a * 11 + 0.6) * 0.022 * (1 - v) }), color);
+const CAPE = [[0.54, 0.9], [0.525, 1.0], [0.485, 1.2], [0.43, 1.38], [0.385, 1.48], [0.335, 1.555], [0.24, 1.625], [0.185, 1.67], [0.165, 1.71]]; // over the shoulders and the arms
+const cape = () => printed(around(CAPE, { depth: (v) => 0.78 + 0.14 * v, nu: 88, nv: 22, hem: (a) => 0.1 * Math.cos(a) + 0.012 * Math.sin(a * 13), neck: (a) => -0.065 * Math.max(0, Math.cos(a)), fold: (a, v) => 1 + Math.sin(a * 13 + 0.6 + v * 2) * 0.03 * (1 - v) ** 0.8 }), 'night');
 
 // the white and the red scarf with a thick cord on top; hair shows on the forehead
 const scarf = (top, drape, color) => {
-  const lay = (g) => (typeof top === 'string' && top.startsWith('#') ? part(g, top) : printed(g, top));
-  const side = (v) => 0.9 + 0.75 * (1 - v) ** 1.5 - 0.42 * v ** 6; // back over the shoulders further down
-  const agal = (y, r) => part(ring(r, 0.021, 36), '#141214', { at: [0, y, -0.012], turn: [Math.PI / 2 - 0.06, 0, 0] });
+  const lay = (g) => (top.startsWith('#') ? part(g, top) : printed(g, top));
+  // how far it is open for the face: the whole way around under the cord, then back over the shoulders
+  const side = (v) => (v > 0.9 ? 0 : 0.98 + 0.62 * (1 - v) ** 1.6 - 0.2 * Math.max(0, v - 0.72) / 0.18);
+  const agal = (y, r) => part(ring(r, 0.021, 40), '#141214', { at: [0, y, -0.006], turn: [Math.PI / 2 + 0.05, 0, 0], size: [0.98, 1, 1] });
   return {
     bald: true,
     body: [
-      part(dome(0.21, 20, 8, 0.6), color, { at: [0, 1.8, -0.015], turn: [-0.35, 0, 0] }),
+      hairy(dome(0.207, 20, 8, 0.6), color, { times: 6, at: [0, 1.795, -0.012], turn: [-0.3, 0, 0] }),
       ...fringe(color),
-      lay(around([[0.243, 1.935], [0.238, 1.98], [0.2, 2.045], [0.12, 2.085], [0.001, 2.095]], { depth: 1, nu: 40, nv: 8 })),
-      // it falls from the cord, to both sides of the face and over the shoulders
-      lay(around(drape, { from: side, to: (v) => TAU - side(v), depth: (v) => 0.86 + 0.12 * v, nu: 64, nv: 20, fold: (a, v) => 1 + Math.sin(a * 9) * 0.035 * (1 - v) })),
-      agal(1.945, 0.25),
-      agal(1.985, 0.244),
+      // on the head, close to it, down to the forehead
+      lay(around([[0.24, 1.884], [0.237, 1.93], [0.222, 1.985], [0.18, 2.035], [0.1, 2.065], [0.001, 2.073]], { depth: 1.01, nu: 44, nv: 10, fold: (a, v) => 1 + 0.008 * Math.sin(a * 7 + 1) * (1 - v) })),
+      // from there it falls at both sides of the face and over the shoulders
+      lay(around(drape, { from: side, to: (v) => TAU - side(v), depth: (v) => 0.88 + 0.12 * v, nu: 72, nv: 24, hem: (a) => 0.02 * Math.cos(a * 2), fold: (a, v) => 1 + (Math.sin(a * 9) * 0.04 + Math.sin(a * 17 + v * 4) * 0.012) * (1 - v) })),
+      agal(1.936, 0.236),
+      agal(1.97, 0.232),
     ],
   };
 };
@@ -93,7 +96,7 @@ const collarFlaps = (color, { y = 1.585, open = 0.3, z = 0.1 } = {}) =>
   }, 20, 3), color));
 
 const clutch = (s, print) => {
-  const [x, y] = [s * HAND[0] * 1.02, HAND[1] - 0.1];
+  const [x, y] = [s * (HAND[0] + 0.03), HAND[1] - 0.1];
   const soft = new THREE.SphereGeometry(1, 28, 16);
   const p = soft.attributes.position;
   // a box with round corners
@@ -110,7 +113,7 @@ const clutch = (s, print) => {
 // ---- The pieces ------------------------------------------------------------------------------------------------
 const GOWN = [[0.62, 0.035], [0.54, 0.16], [0.44, 0.42], [0.33, 0.76], [0.236, 1.03]];
 const ROSES = [[0.45, 0.04], [0.4, 0.3], [0.33, 0.68], [0.24, 1.03]];
-const BLUSH = [[0.47, 0.05], [0.42, 0.3], [0.345, 0.68], [0.25, 1.03]];
+const BLUSH = [[0.54, 0.04], [0.47, 0.25], [0.355, 0.68], [0.236, 1.03]];
 
 export const LOOKS = {
   // ---- on the body: girls
@@ -159,13 +162,13 @@ export const LOOKS = {
   }),
   blushdress: (skin) => {
     // an open outer skirt over the dress, shorter at the front
-    const OVER = [[0.475, 0.34], [0.42, 0.55], [0.34, 0.82], [0.258, 1.035]];
-    const open = { from: (v) => 0.75 - 0.3 * v, to: (v) => TAU - 0.75 + 0.3 * v, depth: deeper, hem: (a) => 0.03 * Math.sin(a * 7), fold: (a, v) => 1 + Math.sin(a * 12) * 0.03 * (1 - v) };
+    const OVER = [[0.51, 0.34], [0.435, 0.55], [0.335, 0.82], [0.244, 1.035]];
+    const open = { from: (v) => 0.75 - 0.3 * v, to: (v) => TAU - 0.75 + 0.3 * v, depth: deeper, hem: (a) => 0.01 * Math.sin(a * 7), fold: (a, v) => 1 + Math.sin(a * 12) * 0.018 * (1 - v) };
     return {
       body: [
         breast(skin),
         bodice('blushTop', { low: 0.05 }),
-        skirt(BLUSH, 'blush', { folds: 13, deep: 0.018 }),
+        skirt(BLUSH, 'blush', { folds: 15, deep: 0.04 }),
         part(around(OVER, { ...open, nu: 80, nv: 10 }), '#f8dedb'),
         // gold along its edges and its hem
         cord(Array.from({ length: 70 }, (_, i) => {
@@ -181,20 +184,73 @@ export const LOOKS = {
           return [s * Math.sin(a) * r, y, Math.cos(a) * r * deeper(v)];
         }), 0.007, '#d3b073', { steps: 40 })),
       ],
-      ...arms(mix(arm([[0.094, 0], [0.098, 0.3], [0.112, 0.6], [0.132, 0.84]], 'blushSleeve'), (s) => [foreArm(s, skin)])),
+      ...arms(mix(arm([[0.094, 0], [0.095, 0.3], [0.112, 0.6], [0.15, 0.86]], 'blushSleeve', { fold: (a, v) => 1 + Math.sin(a * 7) * 0.05 * (1 - v) }), (s) => [foreArm(s, skin)])),
       ...trousers('#f6d9d4', { r: 0.1, hem: 0.07 }),
     };
   },
   jilbab: () => {
-    const LONG = [[0.44, 0.045], [0.38, 0.45], [0.315, 0.9], [0.298, 1.3], [0.28, 1.46], [0.2, 1.57], [0.1, 1.64]];
-    const color = '#2b2b33';
+    const LONG = [[0.53, 0.035], [0.44, 0.35], [0.345, 0.75], [0.285, 1.05], [0.292, 1.3], [0.272, 1.46], [0.2, 1.57], [0.1, 1.64]];
     return {
-      body: [part(around(LONG, { depth: 0.86, nu: 96, nv: 18, fold: (a, v) => 1 + Math.sin(a * 13) * 0.022 * Math.max(0, 1 - v * 1.4) }), color), part(ring(0.105, 0.02), color, { at: [0, 1.62, 0], turn: [Math.PI / 2, 0, 0] })],
-      ...sleeves(color, { r: 0.095, wrist: 0.112 }),
-      ...trousers(color),
-      cuffs: ['#43434e', 0.114],
+      body: [
+        printed(around(LONG, { depth: (v) => 0.92 - 0.08 * v, nu: 120, nv: 22, fold: (a, v) => 1 + Math.sin(a * 15) * 0.035 * Math.max(0, 1 - v * 1.5) }), 'nightDress'),
+        part(ring(0.105, 0.02), '#201e23', { at: [0, 1.62, 0], turn: [Math.PI / 2, 0, 0] }),
+      ],
+      ...arms(arm([[0.094, 0], [0.092, 0.35], [0.108, 0.7], [0.14, 0.98]], 'nightSleeve', { fold: (a, v) => 1 + Math.sin(a * 8) * 0.03 * (1 - v) })),
+      ...trousers('#201e23', { r: 0.1, hem: 0.07 }),
     };
   },
+
+  // ---- what everybody has before they buy anything
+  hartnaGirl: () => {
+    const DRESS = [[0.43, 0.27], [0.375, 0.5], [0.3, 0.8], [0.235, 1.03]];
+    const collar = (s) => part(surface((u, v) => {
+      const a = s * (0.07 + u * 2.95);
+      const r = 0.1 + (1 - v) * (0.075 + 0.018 * Math.sin(Math.min(1, u * 5) * Math.PI * 0.5));
+      return [Math.sin(a) * r, 1.622 - (1 - v) ** 1.4 * 0.055, Math.cos(a) * r * 0.9 + 0.008];
+    }, 20, 4), '#fffaf4');
+    return {
+      body: [
+        printed(around(BUST, { depth: DEEP, nu: 40, nv: 8 }), 'posyTop'),
+        skirt(DRESS, 'posy', { folds: 13, deep: 0.04, nu: 104, nv: 10 }),
+        part(around([[0.41, 0.24], [0.405, 0.3]], { depth: 0.9, nu: 80, nv: 1, fold: (a) => 1 + Math.sin(a * 13) * 0.05 }), '#fffaf4'),
+        collar(1),
+        collar(-1),
+        // a ribbon at the waist with a bow
+        part(tube(0.243, 0.243, 0.05, 28), '#c9798f', { at: [0, 1.03, 0], size: [1, 1, DEEP + 0.03] }),
+        part(ball(0.02, 10, 8), '#b8647c', { at: [0, 1.03, 0.212] }),
+        ...[-1, 1].flatMap((s) => [
+          part(ball(0.045, 12, 8), '#c9798f', { at: [s * 0.048, 1.04, 0.21], turn: [0, s * 0.2, s * 0.25], size: [1.1, 0.68, 0.4] }),
+          part(box(0.028, 0.15, 0.01), '#c9798f', { at: [s * 0.026, 0.95, 0.222], turn: [-0.12, 0, s * 0.16] }),
+        ]),
+      ],
+      ...arms(mix(arm([[0.096, 0], [0.108, 0.2], [0.112, 0.36], [0.078, 0.45]], 'posySleeve', { fold: (a) => 1 + Math.sin(a * 8) * 0.03 }), (s) => [part(tube(0.066, 0.058, 0.36), '#fffaf4', { at: [s * Math.sin(ARM) * 0.38, -Math.cos(ARM) * 0.38, 0], turn: [0, 0, s * ARM] }), wrist(s, 0.97, 0.064, 0.03, '#f3d3da')])),
+      ...trousers('#fffaf4', { r: 0.09, hem: 0.066 }),
+    };
+  },
+  hartna: () => {
+    const TOP = [[0.262, 0.81], [0.285, 0.86], [0.292, 1.0], [0.3, 1.3], [0.284, 1.46], [0.208, 1.575], [0.125, 1.625]];
+    const [GREEN, DEEPER, CREAM] = ['#3d7f69', '#2f6756', '#f4ecdc'];
+    return {
+      body: [
+        printed(around(TOP, { depth: 0.78, nu: 44, nv: 12 }), 'jersey'),
+        part(around([[0.262, 0.785], [0.27, 0.815], [0.266, 0.85]], { depth: 0.79, nu: 44, nv: 2 }), DEEPER),
+        part(ring(0.122, 0.02, 28), DEEPER, { at: [0, 1.61, 0.004], turn: [Math.PI / 2 + 0.1, 0, 0] }),
+        ...collarFlaps(CREAM, { y: 1.612, open: 0.18, z: 0.35 }),
+      ],
+      ...sleeves(GREEN, { r: 0.096, wrist: 0.078, to: 0.96 }),
+      cuffs: [DEEPER, 0.084, 0.95],
+      ...both(() => [part(tube(0.122, 0.104, 0.74, 18), '#cdb48c', { at: [0, -0.33, 0] }), part(tube(0.108, 0.108, 0.04, 18), '#b99f77', { at: [0, -0.685, 0] })]),
+    };
+  },
+  shoesGirl: () => both(() => [
+    ...shoe('#b8647c', '#8d4a5e', { shine: true }),
+    part(ball(0.078, 12, 8), '#fffaf4', { at: [0, -0.712, 0.035], size: [0.85, 0.75, 1.25] }),
+    part(ring(0.068, 0.012, 14, Math.PI), '#b8647c', { at: [0, -0.715, 0.055], size: [1, 1, 1.2], shine: true }),
+  ]),
+  shoes: () => both(() => [
+    part(ball(0.104, 16, 10), '#fbf8f1', { at: [0, -0.725, 0.05], size: [0.9, 0.68, 1.52] }),
+    part(tube(0.104, 0.108, 0.045, 18), '#e9e0cf', { at: [0, -0.78, 0.05], size: [0.92, 1, 1.54] }),
+  ]),
 
   // ---- on the body: boys
   pinstripe: (skin) => {
@@ -271,9 +327,10 @@ export const LOOKS = {
   tiara: () => ({
     body: [
       printed(surface((u, v) => {
-        const a = (u - 0.5) * 2.5;
-        const r = 0.236 + v * 0.03;
-        return [Math.sin(a) * r, 1.938 + v * 0.155 - 0.05 * (1 - Math.cos(a)), Math.cos(a) * r - 0.022 - v * 0.02];
+        // it stands on the hair, a little behind the forehead
+        const a = (u - 0.5) * 2.4;
+        const r = 0.222 + v * 0.012;
+        return [Math.sin(a) * r * 0.98, 1.975 + v * 0.118 - 0.085 * (1 - Math.cos(a)), Math.cos(a) * r - 0.012 - v * 0.035];
       }, 40, 4), 'tiara'),
       // earrings
       ...[-1, 1].flatMap((s) => [
@@ -291,9 +348,9 @@ export const LOOKS = {
     const [LOW, HIGH] = [0.62, 1.5];
     const open = (v) => {
       const y = LOW + v * HIGH;
-      if (y > 1.72) return 0.84 - 0.84 * Math.min(1, Math.max(0, (y - 1.86) / 0.19)) ** 0.9; // frames the hair
-      if (y > 1.56) return 0.74 + 0.1 * ((y - 1.56) / 0.16);
-      return 0.74 + 0.96 * Math.min(1, Math.max(0, 1.2 - y) / 0.28); // behind the hands
+      if (y > 1.72) return 0.84 * Math.sqrt(1 - Math.min(1, Math.max(0, (y - 1.84) / 0.24)) ** 2); // a round frame for the hair
+      if (y > 1.56) return 1.06 - 0.22 * ((y - 1.56) / 0.16);
+      return 1.06 + 0.64 * Math.min(1, Math.max(0, 1.2 - y) / 0.28); // behind the hands
     };
     // hair stays under it: what would come through is moved inside
     const tuck = (g) => {
@@ -324,39 +381,41 @@ export const LOOKS = {
     };
   },
   blushhijab: () => {
-    const [color, dark] = ['#f7dcd9', '#eec9c6'];
+    const [color, dark, light] = ['#f6d8d6', '#edc6c4', '#fbe9e6'];
+    // cloth that hangs around the neck and lower at the front
+    const swag = (r, y, sag, t, c) => cord(Array.from({ length: 26 }, (_, i) => {
+      const a = (i / 26) * TAU;
+      const f = Math.max(0, Math.cos(a)) ** 1.6;
+      return [Math.sin(a) * r, y - sag * f + 0.012 * Math.cos(a * 2), Math.cos(a) * r * 0.92 + 0.02 * f];
+    }), t, c, { closed: true, steps: 56, sides: 8 });
     return {
       bald: true,
       body: [
-        ...hood(color, { wide: 0.146, high: 0.17, at: 1.776 }),
-        // it is wound around: folds over the head and around the neck
-        ...[0, 1, 2].map((k) => cord(Array.from({ length: 13 }, (_, i) => {
-          const a = ((i / 12) * 2 - 1) * 1.75;
-          const r = 0.236 + k * 0.001;
-          return [Math.sin(a) * r, 1.8 + Math.cos(a) * r * 1.03 * (1 - k * 0.012), 0.115 - k * 0.062 - Math.abs(a) * 0.05];
-        }), 0.017, k % 2 ? dark : color, { steps: 30 })),
-        part(around([[0.29, 1.44], [0.285, 1.5], [0.24, 1.57], [0.19, 1.63], [0.17, 1.67]], { depth: 0.94, nu: 48, nv: 8, hem: (a) => (Math.cos(a) > 0 ? -0.03 * Math.cos(a) : 0), fold: (a, v) => 1 + Math.sin(a * 7 + v * 9) * 0.02 }), color),
-        ...[[1.585, 0.2, 0.034, 0.24], [1.55, 0.232, 0.03, 0.16], [1.625, 0.172, 0.03, 0.3]].map(([y, r, t, tilt], i) => part(ring(r, t, 32), i % 2 ? dark : color, { at: [0, y, 0.008], turn: [Math.PI / 2 + tilt, 0, 0], size: [1, 0.95, 1] })),
-        // the thin veil behind
-        printed(around([[0.46, 1.12], [0.42, 1.3], [0.35, 1.52], [0.3, 1.74], [0.262, 1.9], [0.2, 2.02], [0.05, 2.065]], { from: 1.45, to: TAU - 1.45, depth: (v) => 0.8 + 0.2 * v, nu: 48, nv: 18, fold: (a, v) => 1 + Math.sin(a * 10) * 0.03 * (1 - v) }), 'sheer'),
+        // the band under it, then the scarf itself with its own edge a little further back
+        ...hood(light, { wide: 0.137, high: 0.166, at: 1.78, r: 0.224, folds: 0 }),
+        ...hood(color, { wide: 0.153, high: 0.2, at: 1.79, r: 0.238, tall: 1.13, folds: 0.0065, edge: dark }),
+        part(around([[0.31, 1.45], [0.295, 1.51], [0.245, 1.58], [0.195, 1.64], [0.17, 1.69]], { depth: 0.94, nu: 56, nv: 10, hem: (a) => -0.13 * Math.max(0, Math.cos(a)) ** 1.5 + 0.02, fold: (a, v) => 1 + Math.sin(a * 6 + v * 8) * 0.018 }), color),
+        swag(0.188, 1.635, 0.035, 0.027, color),
+        swag(0.218, 1.612, 0.055, 0.026, light),
+        swag(0.246, 1.578, 0.08, 0.025, color),
+        swag(0.272, 1.54, 0.1, 0.022, dark),
+        // the thin veil behind, to the elbows
+        printed(around([[0.47, 1.08], [0.43, 1.28], [0.36, 1.5], [0.3, 1.72], [0.265, 1.9], [0.205, 2.03], [0.06, 2.085]], { from: (v) => 1.62 - 0.35 * v, to: (v) => TAU - 1.62 + 0.35 * v, depth: (v) => 0.8 + 0.22 * v, nu: 64, nv: 20, hem: (a) => 0.02 * Math.sin(a * 9), fold: (a, v) => 1 + Math.sin(a * 12) * 0.04 * (1 - v) }), 'sheer'),
       ],
     };
   },
-  khimar: () => ({ bald: true, body: [...hood('#3a3a46', { wide: 0.142, high: 0.166, at: 1.774 }), cape('#3a3a46')] }),
-  niqab: () => {
-    const color = '#19181c';
-    return {
-      bald: true,
-      body: [
-        ...hood(color, { wide: 0.134, high: 0.05, at: 1.802, r: 0.24 }),
-        // the cloth over the face hangs loose
-        part(around([[0.27, 1.38], [0.262, 1.5], [0.244, 1.66], [0.238, 1.765]], { from: -1.15, to: 1.15, depth: 1.04, nu: 24, nv: 8, fold: (a, v) => 1 + Math.sin(a * 9) * 0.014 * (1 - v), hem: (a) => 0.04 * a * a }), '#201f24'),
-        cape(color),
-      ],
-    };
-  },
-  shemagh: (skin, color) => scarf('checks', [[0.41, 1.36], [0.39, 1.48], [0.32, 1.62], [0.275, 1.78], [0.243, 1.94]], color),
-  ghutra: (skin, color) => scarf('#fbfaf7', [[0.4, 1.38], [0.38, 1.47], [0.315, 1.61], [0.268, 1.78], [0.243, 1.94]], color),
+  khimar: () => ({ bald: true, body: [...hood('#d9c4b0', { wide: 0.137, high: 0.166, at: 1.78, r: 0.224, folds: 0 }), ...hood('#201e23', { wide: 0.148, high: 0.188, at: 1.786, r: 0.238, tall: 1.12, folds: 0.005, edge: '#2b282f' }), cape()] }),
+  niqab: () => ({
+    bald: true,
+    body: [
+      ...hood('#201e23', { wide: 0.136, high: 0.066, at: 1.81, r: 0.236, tall: 1.12, folds: 0.004, edge: '#2f2b34' }),
+      // the cloth over the face hangs in soft folds, with a thin golden line on its edge
+      printed(around([[0.275, 1.34], [0.262, 1.5], [0.244, 1.66], [0.236, 1.757]], { from: -1.2, to: 1.2, depth: 1.04, nu: 40, nv: 10, fold: (a, v) => 1 + Math.sin(a * 10) * 0.03 * (1 - v), hem: (a) => 0.07 * a * a }), 'veil'),
+      cape(),
+    ],
+  }),
+  shemagh: (skin, color) => scarf('checks', [[0.38, 1.4], [0.355, 1.5], [0.29, 1.62], [0.25, 1.76], [0.237, 1.9]], color),
+  ghutra: (skin, color) => scarf('#fbfaf7', [[0.38, 1.42], [0.355, 1.5], [0.285, 1.62], [0.248, 1.76], [0.237, 1.9]], color),
 
   // ---- on the feet
   heels: (skin) => both(() => [
@@ -381,7 +440,7 @@ export const LOOKS = {
   goldclutch: () => ({ armL: clutch(-1, 'quilt') }),
   misbaha: () => {
     // prayer beads of dark wood with gold ones between, hanging from the hand
-    const [x, y] = [-HAND[0], HAND[1] - 0.045];
+    const [x, y] = [-HAND[0] - 0.035, HAND[1] - 0.045];
     const loop = line3([[x + 0.028, y, 0.05], [x + 0.05, y - 0.12, 0.06], [x + 0.034, y - 0.27, 0.05], [x + 0.004, y - 0.33, 0.045], [x - 0.03, y - 0.26, 0.045], [x - 0.036, y - 0.11, 0.05], [x - 0.02, y, 0.05]]);
     const N = 33;
     const colors = ['#4a2018', '#2a1512', '#5b2b1c'];

@@ -1,19 +1,19 @@
 import * as THREE from 'three';
-import { TAU, ball, box, part, printed, ring, surface } from './tailor.js';
+import { TAU, ball, box, few, part, printed, ring, surface } from './tailor.js';
 
-// The faces one can choose, for free. The first two are how a girl and a boy look before they choose.
-// The others are drawn on the front of the head; the keys are also in set_look() (041_new_looks.sql).
+// The faces one can choose, for free. 'bright' and 'friendly' are how a girl and a boy look
+// before they choose. Most are drawn on the front of the head; the keys are also in set_look() (041_new_looks.sql).
 export const FACES = [
-  { key: 'soft', girl: true, ar: 'هادي' },
   { key: 'bright', girl: true, ar: 'عيون واسعة' },
   { key: 'calm', girl: true, ar: 'ناعم' },
   { key: 'sweet', girl: true, ar: 'خدود وردية' },
   { key: 'green', girl: true, ar: 'عيون خضر' },
-  { key: 'classic', girl: false, ar: 'عادي' },
+  { key: 'soft', girl: true, ar: 'بسيط' },
   { key: 'friendly', girl: false, ar: 'مبتسم' },
   { key: 'stubble', girl: false, ar: 'لحية خفيفة' },
   { key: 'beard', girl: false, ar: 'لحية' },
   { key: 'strong', girl: false, ar: 'حواجب عريضة' },
+  { key: 'classic', girl: false, ar: 'كرتوني' },
 ];
 export const facesFor = (girl) => FACES.filter((f) => f.girl === girl);
 
@@ -141,12 +141,22 @@ const DRAWN = {
   strong: boysFace({ thick: 0.02, tilt: 0.8, grin: 0.03 }),
 };
 
+// the cheeks run together to a small chin
+const jaw = (y) => 1 - 0.13 * Math.max(0, (1.79 - y) / 0.21) ** 2;
+const skull = (wide, detail) => {
+  const g = new THREE.SphereGeometry(0.2, ...detail);
+  g.scale(wide / 0.2, 1.05, 1).translate(0, 1.79, 0);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * jaw(p.getY(i)));
+  g.computeVertexNormals();
+  return g;
+};
 const onHead = (x, y, wide) => 0.2 * Math.sqrt(Math.max(0.02, 1 - (x / wide) ** 2 - ((y - 1.79) / 0.21) ** 2));
 function drawnFace(key, wide) {
   const g = surface((u, v) => {
     const [a, r] = [u * TAU, v * 0.172];
     const [x, y] = [Math.sin(a) * r, MID + Math.cos(a) * r];
-    return [x, y, onHead(x, y, wide)];
+    return [x, y, onHead(x / jaw(y), y, wide)];
   }, 40, 14);
   const [p, uv, n] = [g.attributes.position, g.attributes.uv, g.attributes.normal];
   const out = new THREE.Vector3();
@@ -194,10 +204,11 @@ const boyFace = (skin) => {
 
 // the head with its face; a face that is not for them is as if they never chose
 export function faceParts(skin, girl, key) {
-  if (!DRAWN[key] || !facesFor(girl).some((f) => f.key === key)) return girl ? softFace(skin) : boyFace(skin);
+  if (!facesFor(girl).some((f) => f.key === key)) key = girl ? 'bright' : 'friendly'; // before they choose
+  if (!DRAWN[key]) return girl ? softFace(skin) : boyFace(skin);
   const wide = girl ? 0.204 : 0.196;
   return [
-    part(ball(0.2, 32, 24), skin, { at: [0, 1.79, 0], size: [wide / 0.2, 1.05, 1] }),
+    part(skull(wide, [few(32), few(24)]), skin),
     drawnFace(key, wide),
     ...(girl ? [-1, 1].map((s) => part(ball(0.034, 8, 6), skin, { at: [s * 0.198, 1.765, -0.005], size: [0.5, 1, 0.8] })) : [part(ball(0.022, 10, 8), skin, { at: [0, 1.755, 0.193], size: [0.95, 1.05, 0.8] }), ...[-1, 1].map((s) => part(ball(0.042, 8, 6), skin, { at: [s * 0.19, 1.78, 0], size: [0.5, 1, 0.8] }))]),
   ];

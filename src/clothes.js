@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TAU, GOLD, box, ball, dome, tube, ring, wrap, coarsely, rows, cell, FLAT, CHEST, ROBE, grow, chest, robe, front, onChest, onRobe, ARM, HAND, sleeve, sleeves, trouser, trousers, shoe, both, buttons, fur, lock, part } from './tailor.js';
+import { TAU, GOLD, box, ball, dome, tube, ring, wrap, coarsely, hand, rows, cell, FLAT, CHEST, ROBE, grow, chest, robe, front, onChest, onRobe, ARM, HAND, sleeve, sleeves, trouser, trousers, shoe, both, buttons, fur, lock, part } from './tailor.js';
 import { faceParts } from './faces.js';
 import { HAIRSTYLES, firstHair, hairColor } from './hair.js';
 import { LOOKS } from './looks.js';
@@ -37,37 +37,11 @@ const stitched = (x, y) => STITCH[((y % 8) + 8) % 8][((x % 8) + 8) % 8] === '#';
 const PIECES = {
   ...LOOKS, // the printed ones
 
-  // what everybody wears for free
-  hartna: () => ({
-    body: [chest('#2f6b5a'), part(ring(0.105, 0.022), '#245347', { at: [0, 1.605, 0], turn: [Math.PI / 2, 0, 0] }), part(box(0.05, 0.3, 0.012), '#245347', { at: [0, 1.42, onChest(1.42) - 0.004], turn: [-0.05, 0, 0] })],
-    ...sleeves('#2f6b5a'),
-    ...trousers('#2a2a2a'),
-  }),
-  shoes: () => both(() => shoe('#1d1714', '#0f0c0a')),
-  // the same for a girl: a pink dress to the knee over light trousers
-  hartnaGirl: () => {
-    const DRESS = [[0.385, 0.46], [0.335, 0.68], [0.262, 0.98], [0.28, 1.3], [0.27, 1.46], [0.2, 1.57], [0.09, 1.63]];
-    const depth = 0.8;
-    return {
-      body: [
-        part(wrap(DRESS), '#ee7fae', { size: [1, 1, depth] }),
-        part(ring(0.383, 0.02, 30), '#fff0f6', { at: [0, 0.465, 0], turn: [Math.PI / 2, 0, 0], size: [1, depth, 1] }),
-        part(tube(0.27, 0.272, 0.06, 24), '#d4558c', { at: [0, 0.99, 0], size: [1, 1, depth] }),
-        part(ring(0.105, 0.024), '#fff0f6', { at: [0, 1.605, 0], turn: [Math.PI / 2, 0, 0] }),
-        ...buttons('#fff0f6', [1.44, 1.33, 1.22], (y) => front(DRESS, y, depth)),
-      ],
-      ...sleeves('#ee7fae', { r: 0.09 }),
-      ...trousers('#f9d3e2', { r: 0.105 }),
-      cuffs: ['#fff0f6', 0.074],
-    };
-  },
-  shoesGirl: () => both(() => shoe('#d4558c', '#fff0f6')),
-
   // ---- on the head
   beanie: () => ({
     body: [
-      part(dome(0.226, 22, 8, 0.47), (u) => (cell(u, 22) % 2 ? '#b9382f' : '#cf4a3d'), { at: [0, 1.82, -0.012], turn: [-0.14, 0, 0], size: [1, 1.12, 1] }),
-      part(ring(0.212, 0.036), '#f1e7d6', { at: [0, 1.845, -0.008], turn: [Math.PI / 2 - 0.14, 0, 0] }),
+      part(dome(0.24, 22, 8, 0.47), (u) => (cell(u, 22) % 2 ? '#b9382f' : '#cf4a3d'), { at: [0, 1.82, -0.012], turn: [-0.14, 0, 0], size: [1, 1.12, 1] }),
+      part(ring(0.222, 0.036), '#f1e7d6', { at: [0, 1.845, -0.008], turn: [Math.PI / 2 - 0.14, 0, 0] }),
       part(ball(0.066, 10, 8), '#f1e7d6', { at: [0, 2.09, -0.04] }),
     ],
   }),
@@ -430,11 +404,35 @@ function skinParts(skin, girl, face) {
       part(tube(0.075, 0.085, 0.14), skin, { at: [0, 1.62, 0] }),
       ...faceParts(skin, girl, face),
     ],
-    ...Object.fromEntries([[-1, 'armL'], [1, 'armR']].map(([s, k]) => [k, [part(ball(0.066, 10, 8), skin, { at: [s * HAND[0], HAND[1], 0], size: [0.8, 1.15, 0.95] })]])),
+    ...Object.fromEntries([[-1, 'armL'], [1, 'armR']].map(([s, k]) => [k, hand(s, skin)])),
   };
 }
 const fabric = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
 const shiny = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.25, side: THREE.DoubleSide });
+
+// Everything is sewn for a head of one size; here the head and all that is on it become smaller, more and more from the neck up.
+const smallerHead = (g, size) => {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    if (y < 1.52) continue;
+    const t = Math.min(1, (y - 1.52) / 0.16);
+    const k = 1 - (1 - size) * t * t * (3 - 2 * t);
+    p.setXYZ(i, p.getX(i) * k, y < 1.6 ? y : 1.6 + (y - 1.6) * size, p.getZ(i) * k);
+  }
+};
+
+// Hair stays inside a hat: what would come through is pressed to the head.
+const underHat = (g) => {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i) - 1.82, p.getZ(i) + 0.01];
+    if (y < 0) continue;
+    const k = 0.205 / Math.hypot(x, y, z);
+    if (k < 1) p.setXYZ(i, x * k, 1.82 + y * k, z * k - 0.01);
+  }
+  return g;
+};
 
 // The meshes' shapes for one look: for each joint one matt, one shining, and one for each print.
 function sew(skin, look, { girl, face, hair }) {
@@ -447,8 +445,9 @@ function sew(skin, look, { girl, face, hair }) {
   const color = hairColor(hair);
   const pieces = worn.map((key) => PIECES[key](skin, color));
   if (!pieces.some((p) => p.bald)) {
-    const mine = style ? HAIRSTYLES[style](color, has(HEADWEAR)) : firstHair(girl, color);
-    const tuck = pieces.find((p) => p.tuck)?.tuck;
+    const hat = has(HEADWEAR);
+    const mine = style ? HAIRSTYLES[style](color, hat) : firstHair(girl, color, hat);
+    const tuck = pieces.find((p) => p.tuck)?.tuck || (hat && underHat);
     parts.body.push(...(tuck ? mine.map(tuck) : mine));
   }
   for (const p of pieces) {
@@ -462,13 +461,14 @@ function sew(skin, look, { girl, face, hair }) {
       for (const j of ['legL', 'legR']) parts[j].push(trouser(skin, { r: 0.085, hem: 0.066 }));
     }
   }
+  for (const g of parts.body) smallerHead(g, girl ? 0.87 : 0.92);
   const sewn = {};
   for (const j of JOINTS) {
     sewn[j] = [];
     const cloths = new Map();
     for (const g of parts[j]) {
-      const { print, shine } = g.userData;
-      const m = print ? (print.draw ? material(print.name, print.draw) : material(print)) : shine ? shiny : fabric;
+      const { print, shine, hair: strands } = g.userData;
+      const m = strands ? material('strands') : print ? (print.draw ? material(print.name, print.draw) : material(print)) : shine ? shiny : fabric;
       cloths.set(m, [...(cloths.get(m) || []), g]);
     }
     for (const [m, some] of cloths) {
@@ -499,7 +499,7 @@ export function buildPerson(skin, look = [], { girl = false, face = null, hair =
     sewn = [sew(skin, look, colors), ...(keep ? [coarsely(() => sew(skin, look, colors))] : [])];
     if (keep) closet.set(key, sewn);
   }
-  const at = { body: [0, 0, 0], armL: [-0.3, 1.49, 0], armR: [0.3, 1.49, 0], legL: [-0.115, 0.8, 0], legR: [0.115, 0.8, 0] };
+  const at = { body: [0, 0, 0], armL: [-0.28, 1.465, 0], armR: [0.28, 1.465, 0], legL: [-0.115, 0.8, 0], legR: [0.115, 0.8, 0] };
   const group = new THREE.Group();
   const joints = {};
   for (const j of JOINTS) {
@@ -526,7 +526,7 @@ export function buildPerson(skin, look = [], { girl = false, face = null, hair =
   hit.position.y = 1;
   group.add(hit);
   const dispose = () => closet.get(key) !== sewn && sewn.forEach((s) => JOINTS.forEach((j) => s[j].forEach(([g]) => g.dispose())));
-  const stride = look.some((k) => FLOOR.includes(k)) ? 0.2 : look.some((k) => LONG.includes(k)) ? 0.5 : 1; // shorter steps, so the legs stay inside a long dress
+  const stride = look.some((k) => FLOOR.includes(k)) ? 0.2 : look.some((k) => LONG.includes(k)) || (girl && !look.some((k) => WHOLE.includes(k))) ? 0.5 : 1; // shorter steps, so the legs stay inside a long dress
   const reach = look.some((k) => DRAPED.includes(k)) ? 0.1 : 2; // how far the arms go forward: not through long hair or a shawl
   return { group, ...joints, phone, hit, stride, reach, dispose };
 }
