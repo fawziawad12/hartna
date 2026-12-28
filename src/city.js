@@ -76,10 +76,10 @@ export function createMaterials() {
 // outwards, so lot 1 is the best spot; lots 1..100 are the free homes, in join order.
 // market = [{ username, color, type: 'stall' | 'shop' }], oldest first: the shops of people who live in
 // an apartment, and the stalls the stall market (bazaar.js) has no place for. Each takes one place in the souq, the nearest to `marketX` first.
-// flat = { x0, x1, z0, z1 }: ground outside the walls kept free of dunes and palms (the stall market).
+// flat = [{ x0, x1, z0, z1 }]: ground outside the walls kept free of dunes and palms (the stall market, the stadium).
 // reserved = blocks [i, j] kept free of houses (the mall); keep them outside lots 1..100.
 // open(x, z) = true where no shop of the souq may stand (in front of the mosque).
-export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [], market = [], marketX = 0, flat = null, open = null } = {}) {
+export function buildCity(scene, materials, { seed = 7, owners = [], buildings = 100, reserved = [], market = [], marketX = 0, flat = [], open = null } = {}) {
   const mainRng = mulberry32(seed);
   const added = [];
   const sceneAdd = (o) => {
@@ -106,7 +106,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
       const z = pos.getZ(i);
       const d = Math.max(Math.abs(x), Math.abs(z));
       let k = THREE.MathUtils.smoothstep(d, R + 14, R + 90);
-      const away = flat ? THREE.MathUtils.smoothstep(Math.max(flat.x0 - x, x - flat.x1, flat.z0 - z, z - flat.z1), 12, 60) : 1;
+      const away = flat.reduce((a, f) => a * THREE.MathUtils.smoothstep(Math.max(f.x0 - x, x - f.x1, f.z0 - z, z - f.z1), 12, 60), 1);
       k *= away;
       const h = (Math.sin(x * 0.021) * Math.cos(z * 0.017) * 9 + Math.sin(x * 0.05 + z * 0.03) * 3 + 6) * k;
       pos.setY(i, h - 0.05 - 0.25 * away); // level with the pavement where the market stands
@@ -551,7 +551,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
       const a = r() * Math.PI * 2;
       const d = R + 22 + r() * 60;
       const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
-      if (flat && x > flat.x0 - 4 && x < flat.x1 + 4 && z > flat.z0 - 4 && z < flat.z1 + 4) continue;
+      if (flat.some((f) => x > f.x0 - 4 && x < f.x1 + 4 && z > f.z0 - 4 && z < f.z1 + 4)) continue;
       palm(x, z, 6 + r() * 4);
     }
   }

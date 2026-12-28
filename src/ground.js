@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { R } from './city.js';
 import { BAZAAR_AREA } from './bazaar.js';
+import { STADIUM_EDGE, onStadium } from './stadium.js';
 
 // Where a player can stand: a top view of the city in small cells, drawn from the real walls, stalls,
 // trees and fountains, so anything new in the city blocks the way without a list to keep up to date.
@@ -9,8 +10,8 @@ const KNEE = 0.45; // lower things (kerbs, pavements) are stepped on
 const HEAD = 1.7; // higher things (awnings, arches) are walked under
 const BODY = 0.3; // radius of a person
 const X0 = BAZAAR_AREA.x0 - 4;
-const X1 = R + 4;
-const Z1 = R + 4;
+const X1 = STADIUM_EDGE.x;
+const Z1 = Math.max(R + 4, STADIUM_EDGE.z);
 const NX = Math.ceil((X1 - X0) / CELL);
 const NZ = Math.ceil((2 * Z1) / CELL);
 
@@ -100,7 +101,7 @@ export class Ground {
   }
 
   free(x, z) {
-    if (!inCity(x, z) && !inMarket(x, z)) return false;
+    if (!inCity(x, z) && !inMarket(x, z) && !onStadium(x, z)) return false;
     if (this.topAt(x, z)) return false;
     for (let k = 0; k < 8; k++) if (this.topAt(x + Math.cos((k * Math.PI) / 4) * BODY, z + Math.sin((k * Math.PI) / 4) * BODY)) return false;
     return true;

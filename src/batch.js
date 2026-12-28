@@ -46,9 +46,11 @@ export class Batch {
     this.groups.get(key).push(g);
   }
 
-  build(materials, { shadows = [] } = {}) {
+  // pieces: remember where each piece begins, for a building that is put together in front of the camera
+  build(materials, { shadows = [], pieces = false } = {}) {
     const meshes = {};
     for (const [key, geos] of this.groups) {
+      const sizes = pieces && geos.map((g) => g.attributes.position.count);
       const merged = mergeGeometries(geos, false);
       geos.forEach((g) => g.dispose());
       // only a material with a picture on it reads the uvs; without them the city takes a sixth less memory
@@ -60,6 +62,7 @@ export class Batch {
         mesh.castShadow = true;
         mesh.receiveShadow = true;
       }
+      if (pieces) mesh.userData.sizes = sizes;
       meshes[key] = mesh;
     }
     this.groups.clear();
