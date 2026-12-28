@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeLabel } from './labels.js';
 import { mulberry32, hashString, pick } from './rng.js';
 import { buildPerson, mosqueLook, skinOf } from './clothes.js';
+import { JUMP, airborne, heightAt, poseJump, straighten } from './jump.js';
 import { lookOf, workNow } from './economy.js';
 
 const hasHome = (data) => data.assets.some((a) => a.type === 'home' || a.type === 'house' || a.type === 'apartment');
@@ -53,7 +54,8 @@ export class Residents {
   // From now on somebody plays this person: they stand where w.drive says instead of strolling by themselves.
   hold(w) {
     if (w.drive) return w.drive;
-    w.drive = { x: w.pos.x, z: w.pos.z, y: 0, yaw: w.body.group.rotation.y, v: 0 };
+    w.drive = { x: w.pos.x, z: w.pos.z, y: 0, yaw: w.body.group.rotation.y, v: 0, jump: null };
+    w.floor = 0;
     w.pause = 0;
     this._relabel(w);
     return w.drive;
@@ -63,6 +65,7 @@ export class Residents {
   release(w) {
     if (!w.drive) return;
     w.drive = null;
+    straighten(w.body);
     this._relabel(w);
     const { x, z } = w.pos;
     this._toStreet(w, x, z);
@@ -97,6 +100,7 @@ export class Residents {
     w.body.group.rotation.copy(old.group.rotation);
     w.body.hit.userData.resident = w;
     this.hits[this.hits.indexOf(old.hit)] = w.body.hit;
+    straighten(old);
     this.scene.remove(old.group);
     this.scene.add(w.body.group);
     w.body.group.add(w.label);
@@ -138,10 +142,13 @@ export class Residents {
   }
 
   _drive(w, dt) {
+    const d = w.drive;
+    if (d.jump !== null && (d.jump += dt) >= JUMP.end) d.jump = null;
     const { x, z, y, yaw } = w.drive;
     w.pos.set(x, 0, z);
     const g = w.body.group;
-    g.position.set(x, THREE.MathUtils.lerp(g.position.y, y, Math.min(1, dt * 12)), z);
+    w.floor = THREE.MathUtils.lerp(w.floor, y, Math.min(1, dt * 12));
+    g.position.set(x, w.floor + heightAt(d.jump), z);
     this._turn(w, yaw, dt * 12);
     w.dir.set(Math.sin(yaw), 0, Math.cos(yaw));
   }
@@ -191,7 +198,7 @@ export class Residents {
       if (w.asleep) continue;
       if (w.drive || !working || w.off) {
         w.look = Math.max(0, w.look - dt * 3);
-        w.phase += dt * (w.drive ? w.drive.v * 2.6 : w.off ? 5 : 0);
+        w.phase += dt * (w.drive ? w.drive.v * (airborne(w.drive.jump) ? 0.2 : 2.6) : w.off ? 5 : 0);
       } else if (w.pause > 0) {
         w.pause -= dt;
         w.look = Math.min(1, w.look + dt * 3);
@@ -214,11 +221,13 @@ export class Residents {
       else this._place(w, dt);
       const walk = w.drive ? Math.min(1.3, w.drive.v / 3) : w.off ? 0.6 : !working || w.pause > 0 ? 0 : 1;
       const s = Math.sin(w.phase) * 0.55 * walk;
+      if (!w.drive || w.drive.jump === null) straighten(b);
       b.legL.rotation.x = s * b.stride;
       b.legR.rotation.x = -s * b.stride;
       b.armL.rotation.x = Math.max(-b.reach, -s * 0.8);
       // right arm holds the phone; lifts it up to look at it when paused
       b.armR.rotation.x = Math.max(-b.reach, w.inMosque ? s * 0.8 : THREE.MathUtils.lerp(-0.35 + s * 0.2, -1.25, w.look));
+      if (w.drive && w.drive.jump !== null) poseJump(b, w.drive.jump, walk, Math.sin(w.phase));
       if (!w.drive) b.group.position.y = Math.abs(Math.cos(w.phase)) * 0.04 * walk;
       // keep name tags readable from afar
       if (camera) {
@@ -232,6 +241,7 @@ export class Residents {
   }
 
   remove(w) {
+    straighten(w.body);
     this.scene.remove(w.body.group);
     w.label.material.map.dispose();
     this.hits = this.hits.filter((h) => h !== w.body.hit);
@@ -240,8 +250,8 @@ export class Residents {
 
   // rebuild one person (new outfit) keeping where they are walking
   replace(w, data) {
-    const { from, to, t, side, off, drive } = w;
-    const keep = { from, to, t, side, off, drive };
+    const { from, to, t, side, off, drive, floor } = w;
+    const keep = { from, to, t, side, off, drive, floor };
     this.remove(w);
     const n = this.add(data);
     Object.assign(n, keep);
