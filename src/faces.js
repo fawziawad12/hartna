@@ -210,6 +210,6 @@ export function faceParts(skin, girl, key) {
   return [
     part(skull(wide, [few(32), few(24)]), skin),
     drawnFace(key, wide),
-    ...(girl ? [-1, 1].map((s) => part(ball(0.034, 8, 6), skin, { at: [s * 0.198, 1.765, -0.005], size: [0.5, 1, 0.8] })) : [part(ball(0.022, 10, 8), skin, { at: [0, 1.755, 0.193], size: [0.95, 1.05, 0.8] }), ...[-1, 1].map((s) => part(ball(0.042, 8, 6), skin, { at: [s * 0.19, 1.78, 0], size: [0.5, 1, 0.8] }))]),
+    ...(girl ? [] : [part(ball(0.022, 10, 8), skin, { at: [0, 1.755, 0.193], size: [0.95, 1.05, 0.8] }), ...[-1, 1].map((s) => part(ball(0.042, 8, 6), skin, { at: [s * 0.19, 1.78, 0], size: [0.5, 1, 0.8] }))]),
   ];
 }

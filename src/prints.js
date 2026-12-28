@@ -453,7 +453,7 @@ export const PRINTS = {
     }
   }, { repeat: [1, 1], strands: true }],
   // thin cloth: what is behind it shows through
-  sheer: [64, 64, (g, w, h) => plain(g, w, h, 'rgba(250,214,214,.62)'), { sheer: true }],
+  sheer: [64, 64, (g, w, h) => plain(g, w, h, 'rgba(250,222,221,.72)'), { sheer: true }],
 };
 function plainBand(g, w, y, h, color) {
   g.fillStyle = color;
@@ -479,6 +479,7 @@ export function material(name, extra) {
   if (bump) Object.assign(m, { bumpMap: map, bumpScale: bump });
   if (strands) Object.assign(m, { vertexColors: true, roughness: 0.58, bumpMap: map, bumpScale: 1.2 });
   if (cut) m.alphaTest = 0.4;
+  if (sheer) Object.assign(m, { emissive: new THREE.Color('#6b5553'), emissiveMap: map }); // light shines through it
   if (sheer || decal) Object.assign(m, { transparent: true, depthWrite: false });
   if (decal) Object.assign(m, { side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   m.userData.noShadow = !!(sheer || decal);

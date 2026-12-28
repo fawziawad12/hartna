@@ -219,10 +219,11 @@ export const wideAt = (points, y) => {
   return r0 + (r1 - r0) * Math.min(1, Math.max(0, (y - y0) / (y1 - y0)));
 };
 // Cloth around the body from [radius, height] points. The angle a is 0 at the front and grows to +x; from, to: where it starts and ends;
-// depth: how deep it is for its width; fold(a, v): makes it wider or narrower; hem(a), neck(a): moves the lower and the upper edge.
-export const around = (points, { from = -Math.PI, to = Math.PI, depth = 0.86, nu = 48, nv = 16, fold = () => 1, hem = () => 0, neck = () => 0 } = {}) => {
+// crown: more than 1 puts more rows at the top, for cloth over a head; depth: how deep it is for its width; fold(a, v): makes it wider or narrower; hem(a), neck(a): moves the lower and the upper edge.
+export const around = (points, { from = -Math.PI, to = Math.PI, depth = 0.86, nu = 48, nv = 16, fold = () => 1, hem = () => 0, neck = () => 0, crown = 1 } = {}) => {
   const [low, high] = [points[0][1], points.at(-1)[1]];
-  return surface((u, v) => {
+  return surface((u, row) => {
+    const v = 1 - (1 - row) ** crown;
     const [f, t, d] = [from, to, depth].map((x) => (typeof x === 'function' ? x(v) : x));
     const a = f + (t - f) * u;
     const [y0, y1] = [low + hem(a), high + neck(a)];

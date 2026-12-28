@@ -75,8 +75,6 @@ function flowing(color, hat, { end = 1.06, wave = 0.056, turns = 2.4, curl = 0 }
       const fall = [[s * 0.25, 1.62, back], [s * 0.272, 1.46, back - 0.06], ...(end < 1.4 ? [[s * 0.262, 1.3, back - 0.1]] : []), [s * (0.235 - curl), tip(i + 5), back - 0.09 + curl]];
       out.push(lock(under([over(s * 0.004, z), over(s * 0.12, z * 1.1), [s * 0.215, 1.87, z * 0.9 - 0.01], [s * 0.24, 1.76, back * 0.6], ...fall], hat), shades[(i + 1) % 3], { r: 0.056, wave, turns, phase: s * 1.4 + 1.6 + i * 0.4, from: 0.16, steps: 30 }));
     });
-    // a few fine hairs that hang loose
-    out.push(lock(under([...toTemple(s, 0.196), [s * 0.205, 1.64, 0.15], [s * 0.2, 1.5, 0.235], [s * 0.21, end + 0.09, 0.25]], hat), shades[1], { r: 0.012, wave: wave * 1.1, turns, phase: s, from: 0.2, steps: 26 }));
   }
   out.push(...downTheBack(shades, { hat, end, wave, turns, curl }));
   return out;
