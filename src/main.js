@@ -750,7 +750,7 @@ function frame() {
 }
 
 // ---- Walking with your own character, together with whoever else is walking now -----------------------------
-const walker = new Walker({ canvas: renderer.domElement, stick: $('stick'), camera });
+const walker = new Walker({ canvas: renderer.domElement, stick: $('stick'), jump: $('jump'), camera });
 const live = new Live();
 let ground = null; // where people can walk; drawn again after something in the city changed
 const theGround = () => {
@@ -784,9 +784,9 @@ function startWalk() {
   setMode('walk');
   live.start(() => {
     const { x, z, yaw } = residentOf(walkName)?.drive || { x: 0, z: 0, yaw: 0 };
-    return { token, username: walkName, x, z, yaw };
+    return { token, username: walkName, x, z, yaw, jumpedAt: walker.jumpedAt };
   });
-  toast(matchMedia('(hover: hover) and (pointer: fine)').matches ? 'امشي بالأسهم أو WASD، و Shift للركض. عجلة الماوس للزوم، واسحب بالماوس لتلف 👀' : 'حرّك العصا لتمشي، واسحب الشاشة لتلف 👀');
+  toast(matchMedia('(hover: hover) and (pointer: fine)').matches ? 'امشي بالأسهم أو WASD، و Shift للركض، والمسطرة (Space) للنط. عجلة الماوس للزوم، واسحب بالماوس لتلف 👀' : 'حرّك العصا لتمشي، واكبس ⬆️ لتنط، واسحب الشاشة لتلف 👀');
 }
 
 // straight to a place, for whoever doesn't want to walk that far: { x, z, yaw }, looking along yaw
@@ -821,7 +821,7 @@ $('go-home').onclick = () => {
   door ? walkTo(door) : toast('لسا ما عندك بيت');
 };
 
-// shoes off, no running and no music in the mosque; the prayers for going in and out are said once each time
+// shoes off, no running, no jumping and no music in the mosque; the prayers for going in and out are said once each time
 let inMosque = false;
 function mosqueManners() {
   for (const w of residents.list) {
@@ -832,6 +832,7 @@ function mosqueManners() {
   }
   const inside = mode === 'walk' && !!residentOf(walkName)?.inMosque;
   walker.calm = inside;
+  $('jump').hidden = inside;
   audio.hush(inside);
   if (inside === inMosque) return;
   inMosque = inside;
