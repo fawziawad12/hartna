@@ -607,10 +607,21 @@ let trying = null; // { username, outfit }: seen in the city before it is bought
 let showAngle = 0; // the camera goes slowly around them
 const inCity = (username) => residents.list.find((x) => x.data.username === username);
 const PLAYER = PREVIEW ? 'fawzi_fmd' : null; // the preview has no login
+const PERSON = {
+  character: ['set_character', 'p_character', 'تغيّرت شخصيتك ✅'],
+  skin: ['set_skin', 'p_skin', 'تغيّر لون بشرتك ✅'],
+  face: ['set_look', 'p_face', 'تغيّر وجهك ✅'],
+  hair: ['set_look', 'p_hair', 'تغيّر لون شعرك ✅'],
+};
 const wardrobe = new Wardrobe($('wardrobe'), {
-  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit), money: moneyNow(meNow()) },
+  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit, me.character), money: moneyNow(meNow()) },
   save: (look, price) => act('dress', { p_outfit: outfitName(look), p_pay: price }, price ? 'مبروك اللبس الجديد 👕' : 'لبست ✅'),
-  skin: (key) => me && act('set_skin', { p_skin: key }, 'تغيّر لون بشرتك ✅'), // a guest only looks
+  // the person themselves: free, and kept at once; a guest only looks
+  person: (what, key) => {
+    if (!me) return;
+    const [fn, arg, said] = PERSON[what];
+    act(fn, { [arg]: key }, said);
+  },
   login: () => {
     closePanels('acct');
     $('acct').classList.add('show');
@@ -645,7 +656,8 @@ function openClothes() {
     setMode('orbit');
   }
   // a guest dresses somebody without a name
-  wardrobe.open({ skin: SKINS.find((s) => s.key === me?.skin)?.color || (w || residents.list[0])?.skin, look: lookOf(trying?.outfit || me?.outfit || w?.data.outfit), username: w ? username : null, girl: (me || w?.data)?.character === 'girl' });
+  const who = me || w?.data;
+  wardrobe.open({ skin: SKINS.find((s) => s.key === me?.skin)?.color || (w || residents.list[0])?.skin, face: who?.face, hair: who?.hairColor, look: lookOf(trying?.outfit || who?.outfit, who?.character), username: w ? username : null, girl: who?.character === 'girl' });
 }
 $('shop-try').onclick = $('exit-show').onclick = openClothes;
 
@@ -909,7 +921,7 @@ function syncResidents(list) {
     if (me?.workUntil && me.username === r.username && !(Date.parse(r.workUntil) > Date.parse(me.workUntil))) r.workUntil = me.workUntil;
     const w = byName.get(r.username);
     if (!w) residents.add(r);
-    else if (w.data.outfit !== r.outfit || w.data.character !== r.character || w.data.skin !== r.skin) {
+    else if (['outfit', 'character', 'skin', 'face', 'hairColor'].some((k) => w.data[k] !== r[k])) {
       const n = residents.replace(w, r);
       if (followed === w) followed = n;
     } else w.data = r;
