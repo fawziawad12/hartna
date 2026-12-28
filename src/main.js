@@ -1319,6 +1319,7 @@ const NAME_WRONG = {
   spaces: ['اسم المستخدم ما فيه فراغات. هاد يمكن اسمك الظاهر.', 'acct-user'],
   email: ['هاد إيميل. بدنا اسم المستخدم بالإنستغرام.', 'acct-user'],
   busy: ['في ناس كتير عم تدخل هلأ، جرّب كمان شوي.', null],
+  name_first: ['اكتب اسم المستخدم هون أول، وبعدها اضغط «نسيت كلمة السر».', 'acct-user'],
   code: ['هالحساب انفتح قبل بدون كلمة سر. اضغط «نسيت كلمة السر» وبنبعتلك كود.', null],
 };
 // Many people type the name they show (Arabic, or with spaces) instead of their username: point at the right one.
@@ -1439,7 +1440,17 @@ function renderLogin(el) {
   $('acct-user').onkeydown = (e) => void (e.key === 'Enter' && $('acct-pw').focus()); // void: a handler that returns false stops the typing
   $('acct-pw').onkeydown = (e) => void (e.key === 'Enter' && go());
   $('acct-pw-show').onchange = (e) => ($('acct-pw').type = e.target.checked ? 'text' : 'password');
-  $('acct-forgot').onclick = () => openCode('forgot');
+  $('acct-forgot').onclick = () => {
+    const u = findUsername($('acct-user').value);
+    if (!u) return loginError($('acct-user').value.trim() ? nameProblem($('acct-user').value) : 'name_first');
+    // many people come here on their first visit: there is no password to forget yet
+    const w = residents.list.find((r) => r.data.username === u);
+    if (!w || w.data.verified !== false) return openCode('forgot');
+    loginError(null);
+    names.hidden = false;
+    names.innerHTML = `<p class="mine">🔑 <b><bdi>@${esc(u)}</bdi></b> لسا ما إله كلمة سر، ما في شي تتذكره.<br />اختار كلمة سر جديدة، اكتبها تحت واضغط «ادخل».</p>`;
+    $('acct-pw').focus();
+  };
 }
 
 // The first time: their name once more, because a wrong letter would be somebody else, and the password a second time.
