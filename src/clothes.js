@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { figure, reshape } from './figure.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, GOLD, box, ball, dome, tube, ring, wrap, coarsely, hand, rows, cell, FLAT, CHEST, ROBE, grow, chest, robe, front, onChest, onRobe, ARM, HAND, sleeve, sleeves, trouser, trousers, shoe, both, buttons, fur, lock, part } from './tailor.js';
 import { faceParts } from './faces.js';
@@ -461,6 +462,8 @@ function sew(skin, look, { girl, face, hair }) {
       for (const j of ['legL', 'legR']) parts[j].push(trouser(skin, { r: 0.085, hem: 0.066 }));
     }
   }
+  const { shape } = figure(girl);
+  for (const j of JOINTS) for (const g of parts[j]) reshape(g, shape[j]);
   for (const g of parts.body) smallerHead(g, girl ? 0.87 : 0.92);
   const sewn = {};
   for (const j of JOINTS) {
@@ -499,12 +502,14 @@ export function buildPerson(skin, look = [], { girl = false, face = null, hair =
     sewn = [sew(skin, look, colors), ...(keep ? [coarsely(() => sew(skin, look, colors))] : [])];
     if (keep) closet.set(key, sewn);
   }
-  const at = { body: [0, 0, 0], armL: [-0.28, 1.465, 0], armR: [0.28, 1.465, 0], legL: [-0.115, 0.8, 0], legR: [0.115, 0.8, 0] };
+  const { at: { arm: [ax, ay], leg }, size } = figure(girl);
+  const at = { body: [0, 0, 0], armL: [-ax, ay, 0], armR: [ax, ay, 0], legL: [-leg, 0.8, 0], legR: [leg, 0.8, 0] };
   const group = new THREE.Group();
   const joints = {};
   for (const j of JOINTS) {
     const g = (joints[j] = new THREE.Group());
     g.position.set(...at[j]);
+    if (j !== 'body') g.scale.set(...size[j.slice(0, 3)]);
     const [near, far] = sewn.map((s) => {
       const meshes = new THREE.Group();
       for (const [geometry, cloth] of s[j]) {
@@ -526,7 +531,7 @@ export function buildPerson(skin, look = [], { girl = false, face = null, hair =
   hit.position.y = 1;
   group.add(hit);
   const dispose = () => closet.get(key) !== sewn && sewn.forEach((s) => JOINTS.forEach((j) => s[j].forEach(([g]) => g.dispose())));
-  const stride = look.some((k) => FLOOR.includes(k)) ? 0.2 : look.some((k) => LONG.includes(k)) || (girl && !look.some((k) => WHOLE.includes(k))) ? 0.5 : 1; // shorter steps, so the legs stay inside a long dress
+  const stride = look.some((k) => FLOOR.includes(k)) ? 0.2 : look.some((k) => LONG.includes(k)) ? (girl ? 0.5 : 0.35) : girl && !look.some((k) => WHOLE.includes(k)) ? 0.5 : 1; // shorter steps, so the legs stay inside a long dress
   const reach = look.some((k) => DRAPED.includes(k)) ? 0.1 : 2; // how far the arms go forward: not through long hair or a shawl
   return { group, ...joints, phone, hit, stride, reach, dispose };
 }

@@ -71,7 +71,7 @@ export const HAND = [Math.sin(ARM) * 0.62, -Math.cos(ARM) * 0.62];
 export const sleeve = (side, color, { r = 0.082, wrist = 0.068, to = 1, ...o } = {}) => {
   const h = 0.56 * to;
   return [
-    part(tube(r, wrist, h), color, { at: [side * Math.sin(ARM) * (h / 2), (-Math.cos(ARM) * h) / 2, 0], turn: [0, 0, side * ARM], ...o }),
+    part(tube(r, wrist, h, 20), color, { at: [side * Math.sin(ARM) * (h / 2), (-Math.cos(ARM) * h) / 2, 0], turn: [0, 0, side * ARM], ...o }),
     part(ball(r * 1.02, 12, 8), color, { ...o, size: [1, 0.62, 1] }),
     part(ball(r, 12, 8), color, { ...o, at: [-side * 0.055, -0.008, 0], turn: [0, 0, side * -0.3], size: [1.15, 0.66, 0.96] }), // slopes up to the neck
   ];
@@ -86,7 +86,7 @@ export const hand = (side, skin) => {
     part(ball(0.018, 8, 6), skin, { at: [x - side * 0.012, y - 0.004, 0.049], turn: [-0.35, 0, 0], size: [0.95, 1.7, 0.95] }),
   ];
 };
-export const trouser = (color, { r = 0.115, hem = 0.085, to = 1, ...o } = {}) => part(tube(r, hem, 0.74 * to), color, { at: [0, 0.02 - 0.37 * to, 0], ...o });
+export const trouser = (color, { r = 0.115, hem = 0.085, to = 1, ...o } = {}) => part(tube(r, hem, 0.74 * to, 20), color, { at: [0, 0.02 - 0.37 * to, 0], ...o });
 export const trousers = (color, o) => ({ legL: [trouser(color, o)], legR: [trouser(color, o)] });
 export const shoe = (color, sole, { shine = false } = {}) => [
   part(ball(0.1, 14, 8), color, { at: [0, -0.735, 0.05], size: [0.85, 0.62, 1.5], shine }),
