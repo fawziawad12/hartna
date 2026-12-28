@@ -18,7 +18,7 @@ export class Residents {
   add(data) {
     const rng = mulberry32(hashString(data.id + data.username));
     const skin = skinOf(rng, data.skin);
-    const body = buildPerson(skin, lookOf(data.outfit), { girl: data.character === 'girl' });
+    const body = buildPerson(skin, lookOf(data.outfit, data.character), { girl: data.character === 'girl', face: data.face, hair: data.hairColor });
     // Start on a random street segment
     const a = Math.floor(rng() * this.graph.length);
     const b = pick(rng, this.graph[a].n);
@@ -90,9 +90,9 @@ export class Residents {
     if (!!w.inMosque === inside) return;
     w.inMosque = inside;
     const girl = w.data.character === 'girl';
-    const look = lookOf(w.data.outfit);
+    const look = lookOf(w.data.outfit, w.data.character);
     const old = w.body;
-    w.body = buildPerson(w.skin, inside ? mosqueLook(look, girl) : look, { girl, phone: !inside });
+    w.body = buildPerson(w.skin, inside ? mosqueLook(look, girl) : look, { girl, face: w.data.face, hair: w.data.hairColor, phone: !inside });
     w.body.group.position.copy(old.group.position);
     w.body.group.rotation.copy(old.group.rotation);
     w.body.hit.userData.resident = w;

@@ -618,10 +618,21 @@ let trying = null; // { username, outfit }: seen in the city before it is bought
 let showAngle = 0; // the camera goes slowly around them
 const inCity = (username) => residents.list.find((x) => x.data.username === username);
 const PLAYER = PREVIEW ? 'fawzi_fmd' : null; // the preview has no login
+const PERSON = {
+  character: ['set_character', 'p_character', 'تغيّرت شخصيتك ✅'],
+  skin: ['set_skin', 'p_skin', 'تغيّر لون بشرتك ✅'],
+  face: ['set_look', 'p_face', 'تغيّر وجهك ✅'],
+  hair: ['set_look', 'p_hair', 'تغيّر لون شعرك ✅'],
+};
 const wardrobe = new Wardrobe($('wardrobe'), {
-  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit), money: moneyNow(meNow()) },
+  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit, me.character), money: moneyNow(meNow()) },
   save: (look, price) => act('dress', { p_outfit: outfitName(look), p_pay: price }, price ? 'مبروك اللبس الجديد 👕' : 'لبست ✅'),
-  skin: (key) => me && act('set_skin', { p_skin: key }, 'تغيّر لون بشرتك ✅'), // a guest only looks
+  // the person themselves: free, and kept at once; a guest only looks
+  person: (what, key) => {
+    if (!me) return;
+    const [fn, arg, said] = PERSON[what];
+    act(fn, { [arg]: key }, said);
+  },
   login: () => {
     closePanels('acct');
     $('acct').classList.add('show');
@@ -656,7 +667,8 @@ function openClothes() {
     setMode('orbit');
   }
   // a guest dresses somebody without a name
-  wardrobe.open({ skin: SKINS.find((s) => s.key === me?.skin)?.color || (w || residents.list[0])?.skin, look: lookOf(trying?.outfit || me?.outfit || w?.data.outfit), username: w ? username : null, girl: (me || w?.data)?.character === 'girl' });
+  const who = me || w?.data;
+  wardrobe.open({ skin: SKINS.find((s) => s.key === me?.skin)?.color || (w || residents.list[0])?.skin, face: who?.face, hair: who?.hairColor, look: lookOf(trying?.outfit || who?.outfit, who?.character), username: w ? username : null, girl: who?.character === 'girl' });
 }
 $('shop-try').onclick = $('exit-show').onclick = openClothes;
 
@@ -939,7 +951,7 @@ function syncResidents(list) {
     if (me?.workUntil && me.username === r.username && !(Date.parse(r.workUntil) > Date.parse(me.workUntil))) r.workUntil = me.workUntil;
     const w = byName.get(r.username);
     if (!w) residents.add(r);
-    else if (w.data.outfit !== r.outfit || w.data.character !== r.character || w.data.skin !== r.skin) {
+    else if (['outfit', 'character', 'skin', 'face', 'hairColor'].some((k) => w.data[k] !== r[k])) {
       const n = residents.replace(w, r);
       if (followed === w) followed = n;
     } else w.data = r;
@@ -1337,6 +1349,7 @@ const NAME_WRONG = {
   spaces: ['اسم المستخدم ما فيه فراغات. هاد يمكن اسمك الظاهر.', 'acct-user'],
   email: ['هاد إيميل. بدنا اسم المستخدم بالإنستغرام.', 'acct-user'],
   busy: ['في ناس كتير عم تدخل هلأ، جرّب كمان شوي.', null],
+  name_first: ['اكتب اسم المستخدم هون أول، وبعدها اضغط «نسيت كلمة السر».', 'acct-user'],
   code: ['هالحساب انفتح قبل بدون كلمة سر. اضغط «نسيت كلمة السر» وبنبعتلك كود.', null],
 };
 // Many people type the name they show (Arabic, or with spaces) instead of their username: point at the right one.
@@ -1457,7 +1470,17 @@ function renderLogin(el) {
   $('acct-user').onkeydown = (e) => void (e.key === 'Enter' && $('acct-pw').focus()); // void: a handler that returns false stops the typing
   $('acct-pw').onkeydown = (e) => void (e.key === 'Enter' && go());
   $('acct-pw-show').onchange = (e) => ($('acct-pw').type = e.target.checked ? 'text' : 'password');
-  $('acct-forgot').onclick = () => openCode('forgot');
+  $('acct-forgot').onclick = () => {
+    const u = findUsername($('acct-user').value);
+    if (!u) return loginError($('acct-user').value.trim() ? nameProblem($('acct-user').value) : 'name_first');
+    // many people come here on their first visit: there is no password to forget yet
+    const w = residents.list.find((r) => r.data.username === u);
+    if (!w || w.data.verified !== false) return openCode('forgot');
+    loginError(null);
+    names.hidden = false;
+    names.innerHTML = `<p class="mine">🔑 <b><bdi>@${esc(u)}</bdi></b> لسا ما إله كلمة سر، ما في شي تتذكره.<br />اختار كلمة سر جديدة، اكتبها تحت واضغط «ادخل».</p>`;
+    $('acct-pw').focus();
+  };
 }
 
 // The first time: their name once more, because a wrong letter would be somebody else, and the password a second time.

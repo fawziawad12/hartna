@@ -30,6 +30,7 @@ export function normalizeResidents(list) {
       username,
       displayName: raw.name || raw.displayName || username,
       joinedAt: raw.joinedAt || null,
+      verified: raw.verified, // false: they never chose a password; not in the sample list
       money: raw.money || 0,
       spent: raw.spent || 0,
       balance: raw.balance,
@@ -39,6 +40,8 @@ export function normalizeResidents(list) {
       outfit: raw.outfit || 'hartna',
       character: raw.character || 'boy',
       skin: raw.skin || null,
+      face: raw.face || null,
+      hairColor: raw.hairColor || null,
       assets,
     });
   }
@@ -184,50 +187,80 @@ export const fmt = (n) => Math.floor(n).toLocaleString('en-US');
 
 // ---- Clothes ---------------------------------------------------------------
 // Everyone starts in the city's own clothes; every piece here is bought once and mixed with the others,
-// one piece for each place on the body. Keys, places and prices are also in hartna_cloth() (039_white_outfit.sql). How each one looks is PIECES in clothes.js, under the same key.
+// one piece for each place on the body. Keys, places and prices are also in hartna_cloth() (041_new_looks.sql). How each one looks is PIECES in clothes.js, under the same key.
 export const CLOTHES_PLACES = [
+  { key: 'hair', ar: 'شعر', emoji: '💇' },
   { key: 'body', ar: 'لبس', emoji: '👕' },
   { key: 'head', ar: 'راس', emoji: '🧢' },
   { key: 'feet', ar: 'إجرين', emoji: '👟' },
   { key: 'extra', ar: 'إضافات', emoji: '🎒' },
 ];
+// who: only a boy or only a girl wears it
 export const CLOTHES = [
-  { key: 'hoodie', on: 'body', ar: 'هودي وجينز', price: 300 },
-  { key: 'football', on: 'body', ar: 'طقم فوتبول رقم 10', price: 350 },
-  { key: 'thobe', on: 'body', ar: 'ثوب أبيض', price: 400 },
-  { key: 'abaya', on: 'body', ar: 'عباية بخيط ذهبي', price: 400 },
-  { key: 'leather', on: 'body', ar: 'جاكيت جلد', price: 900 },
-  { key: 'tatreez', on: 'body', ar: 'ثوب فلاحي مطرّز', price: 1200 },
-  { key: 'suit', on: 'body', ar: 'بدلة رسمية', price: 1500 },
-  { key: 'gold', on: 'body', ar: 'ثوب ذهبي', price: 20000 },
-  { key: 'furcoat', on: 'body', ar: 'جاكيت فرو وتنورة', price: 600 },
-  { key: 'waves', on: 'hair', ar: 'شعر طويل مموّج', price: 0 },
-  { key: 'beanie', on: 'head', ar: 'طاقية صوف', price: 80 },
-  { key: 'cap', on: 'head', ar: 'كاب', price: 100 },
-  { key: 'hijab', on: 'head', ar: 'حجاب', price: 100 },
-  { key: 'tarboush', on: 'head', ar: 'طربوش', price: 200 },
-  { key: 'shemagh', on: 'head', ar: 'شماغ أحمر وعقال', price: 250 },
-  { key: 'crown', on: 'head', ar: 'تاج ذهب', price: 15000 },
-  { key: 'sandals', on: 'feet', ar: 'صندل جلد', price: 60 },
-  { key: 'sneakers', on: 'feet', ar: 'بوط رياضة', price: 180 },
-  { key: 'boots', on: 'feet', ar: 'جزمة جلد', price: 300 },
-  { key: 'whiteboots', on: 'feet', ar: 'بوت أبيض طويل', price: 250 },
-  { key: 'handbag', on: 'back', ar: 'شنطة إيد بيضا', price: 150 },
-  { key: 'balloons', on: 'back', ar: 'بالونات', price: 120 },
-  { key: 'sunglasses', on: 'face', ar: 'نظارات شمس', price: 150 },
-  { key: 'kufiya', on: 'neck', ar: 'كوفية فلسطينية', price: 200 },
-  { key: 'backpack', on: 'back', ar: 'شنطة ظهر', price: 250 },
-  { key: 'oud', on: 'back', ar: 'عود', price: 800 },
-  { key: 'chain', on: 'neck', ar: 'سلسلة ذهب', price: 2500 },
-  { key: 'bisht', on: 'back', ar: 'بشت', price: 3000 },
+  { key: 'gown', on: 'body', ar: 'فستان أسود بنقش ذهبي', price: 250, who: 'girl' },
+  { key: 'rosedress', on: 'body', ar: 'فستان ورود مطرّز', price: 250, who: 'girl' },
+  { key: 'blushdress', on: 'body', ar: 'فستان زهري مطرّز', price: 250, who: 'girl' },
+  { key: 'jilbab', on: 'body', ar: 'جلباب ساتر', price: 250, who: 'girl' },
+  { key: 'pinstripe', on: 'body', ar: 'قميص وبنطلون مقلّم', price: 250, who: 'boy' },
+  { key: 'cableknit', on: 'body', ar: 'كنزة صوف وقميص', price: 250 },
+  { key: 'thobe', on: 'body', ar: 'ثوب أبيض', price: 250, who: 'boy' },
+  { key: 'furcoat', on: 'body', ar: 'جاكيت فرو وتنورة', price: 250, who: 'girl' },
+  { key: 'hoodie', on: 'body', ar: 'هودي وجينز', price: 250 },
+  { key: 'football', on: 'body', ar: 'طقم فوتبول رقم 10', price: 250 },
+  { key: 'abaya', on: 'body', ar: 'عباية بخيط ذهبي', price: 250, who: 'girl' },
+  { key: 'leather', on: 'body', ar: 'جاكيت جلد', price: 250 },
+  { key: 'tatreez', on: 'body', ar: 'ثوب فلاحي مطرّز', price: 250, who: 'girl' },
+  { key: 'suit', on: 'body', ar: 'بدلة رسمية', price: 250, who: 'boy' },
+  { key: 'gold', on: 'body', ar: 'ثوب ذهبي', price: 250, who: 'boy' },
+  { key: 'waves', on: 'hair', ar: 'طويل مموّج', price: 0, who: 'girl' },
+  { key: 'halfup', on: 'hair', ar: 'نص مرفوع', price: 0, who: 'girl' },
+  { key: 'ponytail', on: 'hair', ar: 'ذيل حصان', price: 0, who: 'girl' },
+  { key: 'bun', on: 'hair', ar: 'كعكة', price: 0, who: 'girl' },
+  { key: 'bob', on: 'hair', ar: 'قصير للدقن', price: 0, who: 'girl' },
+  { key: 'parted', on: 'hair', ar: 'مفروق بالنص', price: 0, who: 'boy' },
+  { key: 'tousled', on: 'hair', ar: 'كثيف بغرّة', price: 0, who: 'boy' },
+  { key: 'curls', on: 'hair', ar: 'كيرلي', price: 0, who: 'boy' },
+  { key: 'combed', on: 'hair', ar: 'مسرّح لورا', price: 0, who: 'boy' },
+  { key: 'tiara', on: 'head', ar: 'تاج ناعم وحلق', price: 50, who: 'girl' },
+  { key: 'shawl', on: 'head', ar: 'شال زهري', price: 100, who: 'girl' },
+  { key: 'blushhijab', on: 'head', ar: 'حجاب زهري بطرحة', price: 100, who: 'girl' },
+  { key: 'khimar', on: 'head', ar: 'خمار', price: 100, who: 'girl' },
+  { key: 'niqab', on: 'head', ar: 'خمار ونقاب', price: 100, who: 'girl' },
+  { key: 'hijab', on: 'head', ar: 'حجاب', price: 50, who: 'girl' },
+  { key: 'shemagh', on: 'head', ar: 'شماغ أحمر وعقال', price: 50, who: 'boy' },
+  { key: 'ghutra', on: 'head', ar: 'غترة بيضا وعقال', price: 50, who: 'boy' },
+  { key: 'beanie', on: 'head', ar: 'طاقية صوف', price: 50 },
+  { key: 'cap', on: 'head', ar: 'كاب', price: 50 },
+  { key: 'tarboush', on: 'head', ar: 'طربوش', price: 50, who: 'boy' },
+  { key: 'crown', on: 'head', ar: 'تاج ذهب', price: 50 },
+  { key: 'heels', on: 'feet', ar: 'كندرة كعب', price: 50, who: 'girl' },
+  { key: 'loafers', on: 'feet', ar: 'كندرة سودا لامعة', price: 100 },
+  { key: 'sandals', on: 'feet', ar: 'صندل جلد', price: 50 },
+  { key: 'sneakers', on: 'feet', ar: 'بوط رياضة', price: 100 },
+  { key: 'boots', on: 'feet', ar: 'جزمة جلد', price: 100 },
+  { key: 'whiteboots', on: 'feet', ar: 'بوت أبيض طويل', price: 100, who: 'girl' },
+  { key: 'goldclutch', on: 'hand', ar: 'شنطة سهرة ذهبية', price: 50, who: 'girl' },
+  { key: 'handbag', on: 'hand', ar: 'شنطة إيد بيضا', price: 50, who: 'girl' },
+  { key: 'misbaha', on: 'hand', ar: 'مسبحة', price: 50 },
+  { key: 'watch', on: 'hand', ar: 'ساعة وإسوارة', price: 50 },
+  { key: 'bisht', on: 'back', ar: 'بشت أسود مذهّب', price: 100, who: 'boy' },
+  { key: 'balloons', on: 'back', ar: 'بالونات', price: 50 },
+  { key: 'backpack', on: 'back', ar: 'شنطة ظهر', price: 50 },
+  { key: 'oud', on: 'back', ar: 'عود', price: 50 },
+  { key: 'sunglasses', on: 'face', ar: 'نظارات شمس', price: 50 },
+  { key: 'kufiya', on: 'neck', ar: 'كوفية فلسطينية', price: 50 },
+  { key: 'chain', on: 'neck', ar: 'سلسلة ذهب', price: 50 },
 ];
-export const clothesIn = (place) => CLOTHES.filter((c) => (place === 'extra' ? ['face', 'neck', 'back'].includes(c.on) : place === 'head' ? ['head', 'hair'].includes(c.on) : c.on === place));
+const EXTRA = ['hand', 'face', 'neck', 'back'];
+export const fits = (c, character = 'boy') => !c.who || c.who === character;
+export const clothesIn = (place, character) => CLOTHES.filter((c) => fits(c, character) && (place === 'extra' ? EXTRA.includes(c.on) : c.on === place));
 const cloth = (key) => CLOTHES.find((c) => c.key === key);
 
 // What somebody wears is kept as "cap,hoodie,sneakers"; "hartna" (the city's own clothes) adds nothing.
-export function lookOf(outfit) {
+// Only what fits this character: whoever changes from boy to girl keeps the other clothes in the closet.
+export function lookOf(outfit, character) {
   const on = new Map();
-  for (const key of String(outfit || '').split(',')) if (cloth(key)) on.set(cloth(key).on, key);
+  for (const key of String(outfit || '').split(',')) if (cloth(key) && fits(cloth(key), character)) on.set(cloth(key).on, key);
   return [...on.values()];
 }
 // put a piece on (in place of what was there), or take it off when it is already on

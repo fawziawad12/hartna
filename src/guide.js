@@ -19,7 +19,7 @@ const CARDS = {
   shop: {
     title: '🛍️ شو تشتري',
     body: () => `<ol>
-      ${line('👕', 'أواعي', `من ${price(Math.min(...CLOTHES.map((c) => c.price)))}`)}
+      ${line('👕', 'أواعي', `من ${price(Math.min(...CLOTHES.filter((c) => c.price).map((c) => c.price)))}`)}
       ${['stall', 'shop'].map((k) => line(item(k).emoji, item(k).ar, `${price(item(k).price)}، وبعدها +${price(item(k).incomePerHour)} بكل ساعة شغل`)).join('')}
     </ol><p>كلهم بزر «المتجر» تحت.</p>`,
   },
