@@ -6,8 +6,9 @@ import { Building, G, SIDES, BAYS, LEN, HALF, GROUND, CURVE, roofOf, apartmentWa
 
 // The apartment complexes: homes only, no shops. Jasmine and Olive stand on both sides of the khan, one
 // street behind it; the taller Palms stands between and behind them, and Lavender, as tall as Palms, to the west of
-// Jasmine, with Lemon, the tallest, on its other side. The south-eastern corner of the city stays free for what comes
-// next (FAWZI: more complexes, a playground). All look over the square, and their blocks are outside lots 1..100.
+// Jasmine, with Lemon, taller still, on its other side. The Gate Tower, the tallest of all, stands just inside the eastern gate, on
+// the way to the stadium. The rest of the south-eastern corner stays free for what comes next (FAWZI: more complexes, a
+// playground). All blocks are outside lots 1..100.
 const LOOKS = {
   // white stone with blue, a pool on the roof
   jasmine: { block: [-1, -2], stone: '#f3ede1', trim: '#2f6aa8', sign: '#1d3f6b', shutters: ['#2f6aa8', '#5b93c7', '#234e7d'] },
@@ -19,6 +20,8 @@ const LOOKS = {
   lavender: { block: [-2, -2], stone: '#ece3e6', trim: '#6d4a9c', sign: '#432a68', shutters: ['#6d4a9c', '#9a7cc2', '#57397f'] },
   // cream stone with lemon yellow and leaf green, and an orchard of lemon trees on the roof
   lemon: { block: [-3, -2], stone: '#f5ecd2', trim: '#dda714', sign: '#75500a', shutters: ['#dda714', '#6f9440', '#f0c93f'] },
+  // sand-coloured stone with petrol blue and copper, golden belts, and a stepped crown with a spire
+  gate: { block: [3, 1], stone: '#f0dcb8', trim: '#1f5566', sign: '#123845', shutters: ['#1f5566', '#b8693a', '#2f7488'], crown: 24 },
 };
 export const COMPLEX_BLOCKS = COMPLEXES.map((c) => LOOKS[c.key].block);
 export const floorsOf = (info) => info.apartments / (SIDES.length * BAYS);
@@ -29,7 +32,7 @@ export class Complex extends Building {
     const look = LOOKS[info.key];
     const pos = { x: look.block[0] * S, z: look.block[1] * S };
     const roof = roofOf(floorsOf(info));
-    super(scene, materials, pos, roof + 5);
+    super(scene, materials, pos, roof + (look.crown || 5));
     this.roof = roof;
     this.info = info;
     this.look = look;
@@ -93,6 +96,7 @@ export class Complex extends Building {
     else if (this.info.key === 'palms') this._oasis(batch, stone, trim);
     else if (this.info.key === 'lavender') this._lavenderField(batch, stone, trim);
     else if (this.info.key === 'lemon') this._orchard(batch, stone, trim);
+    else if (this.info.key === 'gate') this._crown(batch, stone, trim);
     else this._roofGarden(batch, caps);
 
     for (const m of Object.values(batch.build(this.materials, { shadows: ['solid', 'gold'] }))) this.group.add(m);
@@ -257,6 +261,60 @@ export class Complex extends Building {
         for (let k = 0; k < 2; k++) batch.add('solid', G.oct, mat(x, this.roof + 1.4 + k * 0.45, z, 1.3 - k * 0.35, 0.45, 1.3 - k * 0.35, 0, Math.PI / 8), k ? stone : trim);
         box('lantern', mat(x, this.roof + 2.5, z, 0.5, 0.75, 0.5), '#ffbe5c');
         box('solid', mat(x, this.roof + 2.95, z, 0.85, 0.16, 0.85), trim);
+      }
+  }
+
+  // golden belts with lamps around the tower, a terrace with small trees, three square steps with lit windows, and
+  // a spire with a light on top
+  _crown(batch, stone, trim) {
+    const box = (key, M, color) => batch.add(key, G.box, M, color);
+    const ROOF = this.roof;
+    for (let y = roofOf(5); y < ROOF - 1; y += roofOf(5) - GROUND)
+      for (const yaw of SIDES) {
+        const at = (...a) => mat(0, 0, 0, 1, 1, 1, 0, yaw).multiply(mat(0, 0, HALF)).multiply(mat(...a));
+        box('gold', at(0, y + 0.1, 1.26, LEN + 1.6, 0.26, 0.12), GOLD);
+        for (const x of [-HALF, HALF]) box('lantern', at(x, y + 0.75, 1.1, 0.4, 0.6, 0.4), '#ffbe5c');
+      }
+    const y = ROOF + 0.3;
+    box('solid', mat(0, y, 0, LEN - 1.6, 0.2, LEN - 1.6), '#e3c99a');
+    for (const x of [-6.4, 6.4])
+      for (const z of [-6.4, -2.2, 2.2, 6.4])
+        for (const [a, b] of Math.abs(z) > 5 ? [[x, z]] : [[x, z], [z, x]]) {
+          box('solid', mat(a, y + 0.4, b, 1.1, 0.6, 1.1), trim);
+          batch.add('solid', G.cone, mat(a, y + 1.9, b, 0.6, 2.5, 0.6), '#4f7a3a');
+        }
+    // each step: width, height
+    let base = y;
+    for (const [w, h] of [[10.4, 5.2], [7, 4.4], [4, 3.4]]) {
+      box('solid', mat(0, base + h / 2, 0, w, h, w), stone);
+      box('solid', mat(0, base + h, 0, w + 0.5, 0.35, w + 0.5), trim);
+      box('gold', mat(0, base + h + 0.24, 0, w + 0.2, 0.14, w + 0.2), GOLD);
+      const n = Math.round(w / 1.7);
+      for (const yaw of SIDES)
+        for (let k = 0; k < n; k++) {
+          const M = (px, py, pz, ...s) => mat(0, base, 0, 1, 1, 1, 0, yaw).multiply(mat(px, py, w / 2 + pz, ...s));
+          const x = (k - (n - 1) / 2) * 1.6;
+          box('window', M(x, h * 0.45, 0.03, 0.85, h * 0.5, 0.1), '#ffc47a');
+          batch.add('window', G.halfDisc, M(x, h * 0.7, 0.03, 0.425, 0.425, 0.1), '#ffc47a');
+          box('solid', M(x, h * 0.48, 0.1, 0.07, h * 0.6, 0.05), trim);
+        }
+      if (w > 4)
+        for (const a of [-1, 1])
+          for (const b of [-1, 1]) {
+            box('solid', mat((a * w) / 2, base + h + 0.7, (b * w) / 2, 0.6, 1, 0.6), stone);
+            box('lantern', mat((a * w) / 2, base + h + 1.45, (b * w) / 2, 0.42, 0.55, 0.42), '#ffbe5c');
+          }
+      base += h + 0.3;
+    }
+    batch.add('solid', G.cone, mat(0, base + 1.3, 0, 2.3, 2.6, 2.3, 0, Math.PI / 4), trim);
+    batch.add('gold', G.cyl, mat(0, base + 4.4, 0, 0.14, 4.6, 0.14), GOLD);
+    for (const [q, r] of [[2.8, 0.42], [4.2, 0.3]]) batch.add('gold', G.sphere, mat(0, base + q, 0, r, r, r), GOLD);
+    batch.add('lantern', G.sphere, mat(0, base + 6.9, 0, 0.34, 0.34, 0.34), '#ffd27a');
+    for (const x of [-HALF, HALF])
+      for (const z of [-HALF, HALF]) {
+        for (let k = 0; k < 2; k++) batch.add('solid', G.oct, mat(x, ROOF + 1.4 + k * 0.45, z, 1.3 - k * 0.35, 0.45, 1.3 - k * 0.35, 0, Math.PI / 8), k ? stone : trim);
+        box('lantern', mat(x, ROOF + 2.5, z, 0.55, 0.8, 0.55), '#ffbe5c');
+        batch.add('gold', G.cone, mat(x, ROOF + 3.4, z, 0.5, 1, 0.5), GOLD);
       }
   }
 

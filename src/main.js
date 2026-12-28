@@ -494,8 +494,8 @@ function lightApartment(who, n) {
   controls.autoRotate = false; // turning around it would go through the building
   lookNow.set(spot.x, spot.y + (camera.aspect < 1 ? -1.5 : 1), spot.z);
   controls.target.copy(lookNow);
-  // where another complex stands across the street, stay on this side of its wall
-  const across = complexes.some((c) => c.roof > spot.y && Math.hypot(c.pos.x - spot.x - spot.out.x * 17.8, c.pos.z - spot.z - spot.out.z * 17.8) < 9);
+  // where another complex or the mall stands across the street, stay on this side of its wall
+  const across = [{ roof: MALL_TOP, pos: MALL_POS }, ...complexes].some((c) => c.roof > spot.y && Math.hypot(c.pos.x - spot.x - spot.out.x * 17.8, c.pos.z - spot.z - spot.out.z * 17.8) < 9);
   const back = across ? 7.5 : 15;
   camera.position.set(spot.x + spot.out.x * back, spot.y + 5, spot.z + spot.out.z * back);
 }
@@ -1060,6 +1060,7 @@ const MALL_VIEWS = {
 const COMPLEX_VIEW = { cam: [13, 17, 42], at: [2, 12.3, 0], phone: { cam: [11, 18, 56], at: [0, 2.9, 0] } };
 const TALL_VIEW = { cam: [13, 30, 58], at: [2, 19, 0], phone: { cam: [11, 32, 78], at: [0, 6, 0] } }; // a complex with ten floors
 const TOWER_VIEW = { cam: [15, 40, 78], at: [3, 27, 0], phone: { cam: [12, 44, 106], at: [0, 10, 0] } }; // the one with fifteen
+const GATE_VIEW = { cam: [28, 52, 112], at: [6, 41, 0], phone: { cam: [18, 60, 158], at: [0, 14, 0] } }; // the tower by the gate, twenty
 const BAZAAR_VIEWS = {
   bazaar: { cam: [-104, 25, 5], at: [-34, 1, 15], phone: { cam: [-116, 37, 7], at: [-12, -17, 0] } },
   'bazaar-in': { cam: [-47, 3.8, 1], at: [-37, 4, 0.8], phone: { cam: [-47, 4.2, 1], at: [-37, 1.6, 0.8] } },
@@ -1079,7 +1080,7 @@ function lookAtPlace(view) {
   const complex = complexes.find((c) => c.info.key === view);
   controls.autoRotate = false;
   // on a phone the panel covers the lower half, so aim lower
-  const views = BAZAAR_VIEWS[view] || (complex ? (complex.info.apartments > 200 ? TOWER_VIEW : complex.info.apartments > 100 ? TALL_VIEW : COMPLEX_VIEW) : MALL_VIEWS[view]);
+  const views = BAZAAR_VIEWS[view] || (complex ? (complex.info.apartments > 300 ? GATE_VIEW : complex.info.apartments > 200 ? TOWER_VIEW : complex.info.apartments > 100 ? TALL_VIEW : COMPLEX_VIEW) : MALL_VIEWS[view]);
   const v = camera.aspect < 1 ? views.phone : views;
   const pos = BAZAAR_VIEWS[view] ? BAZAAR_POS : complex ? complex.pos : MALL_POS;
   controls.target.set(...v.at);
