@@ -30,6 +30,7 @@ export function normalizeResidents(list) {
       username,
       displayName: raw.name || raw.displayName || username,
       joinedAt: raw.joinedAt || null,
+      verified: raw.verified, // false: they never chose a password; not in the sample list
       money: raw.money || 0,
       spent: raw.spent || 0,
       balance: raw.balance,
