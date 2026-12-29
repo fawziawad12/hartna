@@ -5,26 +5,26 @@ import { fringe } from './hair.js';
 // Clothes after FAWZI's pictures of 2026-12-28, with printed cloth (prints.js). Each one is a piece as in PIECES in clothes.js.
 
 // ---- What several of them share --------------------------------------------------------------------------
-const DEEP = 0.8;
-const BUST = [[0.232, 1.0], [0.262, 1.16], [0.285, 1.32], [0.276, 1.45], [0.205, 1.57], [0.1, 1.63]]; // a narrow waist
+export const DEEP = 0.8;
+export const BUST = [[0.232, 1.0], [0.262, 1.16], [0.285, 1.32], [0.276, 1.45], [0.205, 1.57], [0.1, 1.63]]; // a narrow waist
 const deeper = (v) => 0.92 - 0.12 * v; // a skirt is round at the bottom
 // the top of a dress with a round neck; low: how far down the neck comes at the front
-const bodice = (print, { points = BUST, low = 0.13, nu = 48 } = {}) => printed(around(points, { depth: DEEP, nu, nv: 14, neck: (a) => -0.03 - low * Math.exp(-((a / 0.62) ** 2)) }), print);
-const breast = (skin, points = BUST) => part(around(grow(points, -0.007), { depth: DEEP, nu: 28, nv: 8 }), skin);
-const skirt = (points, print, { folds = 14, deep = 0.03, nu = 112, nv = 14, ...o } = {}) => printed(around(points, { depth: deeper, nu, nv, fold: (a, v) => 1 + Math.sin(a * folds) * deep * (1 - v * 0.75) + Math.sin(a * 5 + 1) * deep * 0.5 * (1 - v), ...o }), print);
+export const bodice = (print, { points = BUST, low = 0.13, nu = 48 } = {}) => printed(around(points, { depth: DEEP, nu, nv: 14, neck: (a) => -0.03 - low * Math.exp(-((a / 0.62) ** 2)) }), print);
+export const breast = (skin, points = BUST) => part(around(grow(points, -0.007), { depth: DEEP, nu: 28, nv: 8 }), skin);
+export const skirt = (points, print, { folds = 14, deep = 0.03, nu = 112, nv = 14, ...o } = {}) => printed(around(points, { depth: deeper, nu, nv, fold: (a, v) => 1 + Math.sin(a * folds) * deep * (1 - v * 0.75) + Math.sin(a * 5 + 1) * deep * 0.5 * (1 - v), ...o }), print);
 // a sleeve from [radius, how far down (0 the shoulder, 1 the wrist)] points, or from the elbow
-const arm = (points, print, o) => (side) => {
+export const arm = (points, print, o) => (side) => {
   const g = around(points.map(([r, t]) => [r, -0.56 * t]).reverse(), { depth: 1, nu: 18, nv: 12, ...o });
   return [printed(g, print, { turn: [0, 0, side * ARM] }), printed(dome(points[0][0] * 1.01, 14, 6), print, { turn: [0, 0, side * ARM], size: [1, 0.72, 1] })];
 };
-const arms = (make) => ({ armL: make(-1), armR: make(1) });
-const wrist = (s, t, r, h, color, o = {}) => part(tube(r, r, h, 18), color, { at: [s * Math.sin(ARM) * 0.56 * t, -Math.cos(ARM) * 0.56 * t, 0], turn: [0, 0, s * ARM], ...o });
-const foreArm = (s, skin) => part(tube(0.06, 0.05, 0.3), skin, { at: [s * Math.sin(ARM) * 0.45, -Math.cos(ARM) * 0.45, 0], turn: [0, 0, s * ARM] });
-const mix = (a, b) => (s) => [...a(s), ...b(s)];
-const bangles = (s) => [0.88, 0.93, 0.98].map((t, i) => part(new THREE.TorusGeometry(0.066 - i * 0.002, 0.011, 7, 20), i % 2 ? '#f6d684' : GOLD, { at: [s * Math.sin(ARM) * 0.56 * t, -Math.cos(ARM) * 0.56 * t, 0], turn: [Math.PI / 2, s * ARM, 0], shine: true }));
+export const arms = (make) => ({ armL: make(-1), armR: make(1) });
+export const wrist = (s, t, r, h, color, o = {}) => part(tube(r, r, h, 18), color, { at: [s * Math.sin(ARM) * 0.56 * t, -Math.cos(ARM) * 0.56 * t, 0], turn: [0, 0, s * ARM], ...o });
+export const foreArm = (s, skin) => part(tube(0.06, 0.05, 0.3), skin, { at: [s * Math.sin(ARM) * 0.45, -Math.cos(ARM) * 0.45, 0], turn: [0, 0, s * ARM] });
+export const mix = (a, b) => (s) => [...a(s), ...b(s)];
+export const bangles = (s) => [0.88, 0.93, 0.98].map((t, i) => part(new THREE.TorusGeometry(0.066 - i * 0.002, 0.011, 7, 20), i % 2 ? '#f6d684' : GOLD, { at: [s * Math.sin(ARM) * 0.56 * t, -Math.cos(ARM) * 0.56 * t, 0], turn: [Math.PI / 2, s * ARM, 0], shine: true }));
 
 // small gold coins along a line; out: the middle of the body, they face away from it
-const coins = (points, n, r, { from = 0, to = 1, chain = 0.004 } = {}) => {
+export const coins = (points, n, r, { from = 0, to = 1, chain = 0.004 } = {}) => {
   const curve = line3(points);
   return [
     ...(chain ? [part(new THREE.TubeGeometry(curve, n, chain, 4), GOLD, { shine: true })] : []),
@@ -35,21 +35,21 @@ const coins = (points, n, r, { from = 0, to = 1, chain = 0.004 } = {}) => {
   ];
 };
 // an arc on the front of a top: half: how far to each side, up: height at the ends, low: in the middle
-const onFront = (points, depth, by) => (x, y) => {
+export const onFront = (points, depth, by) => (x, y) => {
   const r = wideAt(points, y) + by;
   return [x, y, Math.sqrt(Math.max(0.0004, r * r - x * x)) * depth];
 };
-const garland = (half, up, low, { points = BUST, depth = DEEP, by = 0.012 } = {}) => Array.from({ length: 11 }, (_, i) => {
+export const garland = (half, up, low, { points = BUST, depth = DEEP, by = 0.012 } = {}) => Array.from({ length: 11 }, (_, i) => {
   const t = (i / 10) * 2 - 1;
   return onFront(points, depth, by)(t * half, low + (up - low) * t * t);
 });
 
 // a rounder line through [radius, height] points
-const round = (points, n = 40) => new THREE.SplineCurve(points.map((p) => new THREE.Vector2(...p))).getPoints(n).map((p) => [p.x, p.y]);
+export const round = (points, n = 40) => new THREE.SplineCurve(points.map((p) => new THREE.Vector2(...p))).getPoints(n).map((p) => [p.x, p.y]);
 
 // A scarf around the head that leaves the face free: an oval opening of [wide, high] around `at`.
 // It is a little higher than the head and lies in folds that run from the forehead to the back; thick: the roll at its edge.
-const hood = (cover, { wide = 0.142, high = 0.172, at = 1.784, r = 0.232, tall = 1.1, folds = 0.006, thick = 0.011, edge = cover } = {}) => {
+export const hood = (cover, { wide = 0.142, high = 0.172, at = 1.784, r = 0.232, tall = 1.1, folds = 0.006, thick = 0.011, edge = cover } = {}) => {
   const shape = (d, b) => {
     const up = Math.max(0, Math.cos(d));
     const k = 1 + (folds / r) * Math.sin(b * 9 + d * 2) * Math.sin(b);
@@ -69,7 +69,7 @@ const CAPE = [[0.54, 0.9], [0.525, 1.0], [0.485, 1.2], [0.43, 1.38], [0.385, 1.4
 const cape = () => printed(around(CAPE, { depth: (v) => 0.78 + 0.14 * v, nu: 88, nv: 22, hem: (a) => 0.1 * Math.cos(a) + 0.012 * Math.sin(a * 13), neck: (a) => -0.065 * Math.max(0, Math.cos(a)), fold: (a, v) => 1 + Math.sin(a * 13 + 0.6 + v * 2) * 0.03 * (1 - v) ** 0.8 }), 'night');
 
 // the white and the red scarf with a thick cord on top; hair shows on the forehead
-const scarf = (top, drape, color) => {
+export const scarf = (top, drape, color) => {
   const lay = (g) => (top.startsWith('#') ? part(g, top) : printed(g, top));
   // how far it is open for the face: the whole way around under the cord, then back over the shoulders
   const side = (v) => (v > 0.9 ? 0 : 0.98 + 0.62 * (1 - v) ** 1.6 - 0.2 * Math.max(0, v - 0.72) / 0.18);
@@ -89,7 +89,7 @@ const scarf = (top, drape, color) => {
   };
 };
 
-const collarFlaps = (color, { y = 1.585, open = 0.3, z = 0.1 } = {}) =>
+export const collarFlaps = (color, { y = 1.585, open = 0.3, z = 0.1 } = {}) =>
   [-1, 1].map((s) => part(surface((u, v) => {
     // from the back of the neck to the front, standing up at the neck and folded down outside
     const a = s * (Math.PI - (Math.PI - open) * u);

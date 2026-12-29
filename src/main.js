@@ -631,8 +631,9 @@ const PERSON = {
   hair: ['set_look', 'p_hair', 'تغيّر لون شعرك ✅'],
 };
 const wardrobe = new Wardrobe($('wardrobe'), {
-  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit, me.character), money: moneyNow(meNow()) },
+  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit, me.character), money: moneyNow(meNow()), freeLook: !!me.freeLook },
   save: (look, price) => act('dress', { p_outfit: outfitName(look), p_pay: price }, price ? 'مبروك اللبس الجديد 👕' : 'لبست ✅'),
+  gift: (look) => act('take_free_look', { p_outfit: outfitName(look) }, 'مبروك هديتك 🎁'),
   // the person themselves: free, and kept at once; a guest only looks
   person: (what, key) => {
     if (!me) return;
