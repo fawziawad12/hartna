@@ -346,6 +346,26 @@ export const change = (look, key) => (look.includes(key) ? look.filter((k) => k 
 export const outfitName = (look) => look.join(',') || 'hartna';
 export const priceOf = (look) => look.reduce((n, k) => n + cloth(k).price, 0);
 
+// ---- Furniture ---------------------------------------------------------------
+// For one's own home, bought once each. Keys and prices are also in hartna_furniture() (046_furniture.sql); how each looks
+// is in home.js. girl: her name for a piece that is something else in her room.
+export const FURNITURE = [
+  { key: 'plant', emoji: '🪴', ar: 'نبتة', price: 25 },
+  { key: 'rug', emoji: '🧶', ar: 'سجادة', price: 40 },
+  { key: 'curtains', emoji: '🪟', ar: 'برادي', price: 40 },
+  { key: 'lamps', emoji: '💡', ar: 'لمبتين وكومودينا', price: 40 },
+  { key: 'tray', emoji: '🫖', ar: 'صينية شاي', price: 60 },
+  { key: 'wall', emoji: '🏆', ar: 'رف كاسات', price: 60, girl: { emoji: '🦋', ar: 'فراشات عالحيط' } },
+  { key: 'hobby', emoji: '⚽', ar: 'فوتبول وأثقال', price: 60, girl: { emoji: '✨', ar: 'لمبات زينة وبوف' } },
+  { key: 'wardrobe', emoji: '🗄️', ar: 'خزانة', price: 120 },
+  { key: 'desk', emoji: '🖥️', ar: 'مكتب وكمبيوتر', price: 150, girl: { emoji: '💻', ar: 'مكتب ولابتوب وورد' } },
+  { key: 'bed', emoji: '🛏️', ar: 'تخت خشب', price: 200, girl: { emoji: '🛏️', ar: 'تخت بستارة ودبدوب' } },
+  { key: 'majlis', emoji: '🛋️', ar: 'قعدة عربية', price: 250 },
+  { key: 'kitchen', emoji: '🍳', ar: 'مطبخ كامل', price: 250 },
+  { key: 'corner', emoji: '📺', ar: 'تلفزيون ولعبة فوتبول', price: 300, girl: { emoji: '🪞', ar: 'تسريحة بمراية ولمبات' } },
+];
+export const furnitureFor = (character) => FURNITURE.map((f) => ({ ...f, ...(character === 'girl' && f.girl) }));
+
 // ---- The leaderboard ---------------------------------------------------------
 // Same rules as hartna_wealth() and hartna_close_week() in supabase/migrations/011_mall.sql:
 // wealth = live money + the price of everything bought (gifts count as 0), the city's own accounts left out.
@@ -355,6 +375,7 @@ const NOT_RANKED = [INSTAGRAM, 'fawzi_1_1']; // keep in sync with settings.board
 const pricePaid = (a, apartmentPrice) => {
   if (a.type === 'mallshop') return MALL.shopPrice;
   if (a.type === 'apartment') return apartmentPrice;
+  if (a.type === 'furniture') return FURNITURE.find((f) => f.key === a.ref)?.price || 0;
   if (a.type === 'outfit') return a.gift ? 0 : cloth(a.ref)?.price || 0;
   return SHOP.find((i) => i.key === a.type)?.price || 0;
 };

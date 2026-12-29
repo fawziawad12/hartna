@@ -32,7 +32,7 @@ import { Stadium, STADIUM_GROUNDS, STADIUM_POS, nearStadium } from './stadium.js
 import { ltr } from './signs.js';
 import { LIGHT, restartIfLost } from './quality.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
-import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, nextShift, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
+import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, furnitureFor, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, nextShift, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -126,7 +126,7 @@ let mode = 'orbit';
 let followed = null;
 const lookNow = new THREE.Vector3(0, 10, 0);
 
-const closePanels = (except) => ['shop', 'acct', 'mall', 'rich'].forEach((id) => id !== except && $(id).classList.remove('show'));
+const closePanels = (except) => ['shop', 'acct', 'mall', 'rich', 'furnish'].forEach((id) => id !== except && $(id).classList.remove('show'));
 
 function setMode(m) {
   if (m === 'follow' && followed?.asleep) return goHome(followed); // nobody to follow: they are in bed
@@ -704,6 +704,7 @@ function frame() {
   residents.update(dt, camera);
   if (home) {
     // the city waits outside
+    roomOverPanel();
     home.update(camera);
     composer.render();
     return requestAnimationFrame(frame);
@@ -869,7 +870,7 @@ function enterHome() {
   outside = { x, z, yaw: yaw + Math.PI };
   live.stop();
   const name = ltr('@' + walkName);
-  home = new Home({ girl: w.data.character === 'girl', sign: which === 'flat' ? `شقة ${flatOf(w)} · ${name}` : `بيت ${name}`, night });
+  home = new Home({ girl: w.data.character === 'girl', owned: myFurniture(), sign: which === 'flat' ? `شقة ${flatOf(w)} · ${name}` : `بيت ${name}`, night });
   renderPass.scene = home.scene;
   bloom.strength = HOME_BLOOM;
   Object.assign(w.drive, INSIDE);
@@ -879,10 +880,13 @@ function enterHome() {
   document.body.classList.add('at-home');
   $('enter').hidden = true;
   blink();
-  toast('أهلاً فيك ببيتك 🏠');
+  toast('أهلاً فيك ببيتك 🏠 اضغط «افرش بيتك» لتزيد عليه');
 }
 function leaveHome() {
   if (!home) return;
+  closePanels();
+  tried = null;
+  roomOverPanel(true);
   home.dispose();
   home = null;
   renderPass.scene = scene;
@@ -897,6 +901,87 @@ function leaveHome() {
   walker.start(w.drive, theGround());
   live.told = walker.jumpedAt; // nobody needs to hear of the jumps in there
 }
+// ---- Furniture: bought piece by piece, and tried in my own room before paying
+let tried = null; // the key of the piece that stands there only to look at
+const pockets = new Map(); // the preview has no account: play money for each of its two people
+const myData = () => (PREVIEW ? residentOf(walkName)?.data : me);
+const myFurniture = () => (myData()?.assets || []).filter((a) => a.type === 'furniture').map((a) => a.ref);
+const myPocket = () => (PREVIEW ? (pockets.get(walkName) ?? 700) : me ? moneyNow(meNow()) : 0);
+function refurnish() {
+  renderFurniture();
+  if (!home) return;
+  home.furnish([...myFurniture(), ...(tried ? [tried] : [])]);
+  const w = residentOf(walkName);
+  if (w?.drive) Object.assign(w.drive, home.ground.nearest(w.drive.x, w.drive.z)); // not inside the new piece
+}
+function furnitureRows(room) {
+  const owned = myFurniture();
+  return furnitureFor(myData()?.character)
+    .map((f) => {
+      const have = owned.includes(f.key);
+      const act = have ? '<span class="own">عندك ✅</span>' : `${room ? `<button class="ghost" data-try="${f.key}" aria-pressed="${tried === f.key}">${tried === f.key ? 'شيلها' : 'جرّبها'}</button>` : ''}${myData() ? `<button class="gold sm" data-furnish="${f.key}">اشتري</button>` : ''}`;
+      return `<div class="item"><div class="ic">${f.emoji}</div><div class="tx"><b>${f.ar}</b><span class="pr">${fmt(f.price)} ${CURRENCY.emoji}</span></div>${act}</div>`;
+    })
+    .join('');
+}
+function renderFurniture() {
+  $('shop-furniture').innerHTML = furnitureRows(false);
+  $('furnish-money').textContent = `معك ${fmt(myPocket())} ${CURRENCY.emoji}`;
+  $('furnish-items').innerHTML = furnitureRows(true);
+}
+// the list covers the lower part of a phone, or the right side of a computer: the room moves away from it
+function roomOverPanel(leaving) {
+  const open = !leaving && $('furnish').classList.contains('show');
+  if (open === !!camera.view?.enabled) return;
+  const [w, h] = [stage.clientWidth, stage.clientHeight];
+  const phone = innerWidth <= 640;
+  open ? camera.setViewOffset(w, h, phone ? 0 : w * 0.13, phone ? h * 0.13 : 0, w, h) : camera.clearViewOffset();
+}
+let buyingPiece = false;
+async function buyPiece(key) {
+  if (buyingPiece) return;
+  const f = furnitureFor(myData()?.character).find((x) => x.key === key);
+  const said = `مبروك! ${f.ar} ببيتك هلأ ${f.emoji}`;
+  const bought = () => {
+    if (tried === key) tried = null;
+    refurnish();
+  };
+  if (PREVIEW) {
+    if (myPocket() < f.price) return toast('ما معك مصاري كفاية 🪙', true);
+    pockets.set(walkName, myPocket() - f.price);
+    myData().assets.push({ type: 'furniture', ref: key });
+    bought();
+    return toast(said);
+  }
+  buyingPiece = true;
+  await act('buy', { p_type: 'furniture', p_ref: key }, said, bought);
+  buyingPiece = false;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-furnish], [data-try]');
+  if (!b) return;
+  if (b.dataset.furnish) return buyPiece(b.dataset.furnish);
+  tried = tried === b.dataset.try ? null : b.dataset.try;
+  refurnish();
+});
+$('furnish-open').onclick = () => {
+  renderFurniture();
+  $('furnish').classList.toggle('show');
+};
+$('furnish-close').onclick = () => closePanels();
+// from the shop straight into my home
+$('shop-home').onclick = () => {
+  if (home) return closePanels();
+  if (mode !== 'walk') startWalk();
+  if (mode !== 'walk') return; // not logged in
+  const door = myDoor();
+  if (!door) return toast('لسا ما عندك بيت');
+  closePanels();
+  walkTo(door);
+  enterHome();
+  if (home) $('furnish-open').click();
+};
+
 $('enter').onclick = enterHome;
 $('leave').onclick = () => {
   leaveHome();
@@ -1427,6 +1512,10 @@ const SHOP_LABEL = (type, ref) => {
   if (type === 'home') return '🏠 بيت هدية';
   if (type === 'apartment') return `🔑 شقة ${ref} ب${complexOf(ref)?.ar || 'المجمع'}`;
   if (type === 'mallshop') return `🏬 محل ${ref} بالمجمع`;
+  if (type === 'furniture') {
+    const f = furnitureFor(me?.character).find((x) => x.key === ref);
+    return f ? `${f.emoji} ${f.ar}` : ref;
+  }
   if (type === 'outfit') return `👕 ${CLOTHES.find((c) => c.key === ref)?.ar || ref}`;
   const i = SHOP.find((x) => x.key === type);
   return i ? `${i.emoji} ${i.ar}` : type;
@@ -2025,6 +2114,7 @@ function renderShopButtons() {
     b.textContent = owned ? 'عندك ✅' : 'اشتري';
   });
   $('shop-login').hidden = !online || !!me;
+  renderFurniture();
   renderMall();
 }
 
