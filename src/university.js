@@ -20,15 +20,16 @@ export const UNIVERSITY = { name: 'جامعة الشام', by: 'ha_alhusein' };
 const HX = 98; // half of its land
 const HZ = 85;
 const OUT = R + 2.2; // the outer face of the city wall
-export const UNIVERSITY_POS = { x: NORTH_GATE, z: -OUT - 14 - HZ };
+const GAP = 60; // open ground between the city wall and the fence
+export const UNIVERSITY_POS = { x: NORTH_GATE, z: -OUT - GAP - HZ };
 // ground kept free of dunes and palms
 export const UNIVERSITY_GROUNDS = [{ x0: UNIVERSITY_POS.x - HX - 4, x1: UNIVERSITY_POS.x + HX + 4, z0: UNIVERSITY_POS.z - HZ - 4, z1: -R }];
 export const UNIVERSITY_EDGE = UNIVERSITY_POS.z - HZ - 2;
 export const nearUniversity = (z) => z < -R - 14;
-// where people can walk: through the gate in the wall, along the road, and up to the fence
+// where people can walk: through the gate in the wall, over the open ground, and on the land itself
 export const onUniversity = (x, z) => {
   const [dx, dz] = [Math.abs(x - UNIVERSITY_POS.x), z - UNIVERSITY_POS.z];
-  return (dx < HX && Math.abs(dz) < HZ) || (dx < 7.5 && dz > 0 && z < -R + 0.5);
+  return (dx < HX && dz > -HZ && z < -OUT - 1) || (dx < 7.5 && dz > 0 && z < -R + 0.5);
 };
 
 // ---- Measures ----------------------------------------------------------------------------------------------------
@@ -610,9 +611,9 @@ export class University extends Landmark {
     flat(-HX, HX, -HZ, HZ, 0.06, '#e6dac0');
     // the road from the city: two lanes, to a ring around the fountain
     const ROAD = '#7d766c';
-    flat(-7, 7, 24, HZ + 16, 0.09, ROAD);
-    for (const s of [-1, 1]) this.box(s * 7.2, 0.12, 62, 0.4, 0.24, 76, MARBLE);
-    for (let z = 30; z < HZ + 14; z += 4.4) this.box(0, 0.1, z, 0.24, 0.01, 2.2, '#fff8e6');
+    flat(-7, 7, 24, HZ + GAP + 2, 0.09, ROAD);
+    for (const s of [-1, 1]) this.box(s * 7.2, 0.12, (24 + HZ + GAP) / 2, 0.4, 0.24, HZ + GAP - 24, MARBLE);
+    for (let z = 30; z < HZ + GAP; z += 4.4) this.box(0, 0.1, z, 0.24, 0.01, 2.2, '#fff8e6');
     const ring = (r0, r1, y, c) => this.add('solid', new THREE.RingGeometry(r0, r1, 56).rotateX(-Math.PI / 2), mat(0, y, 12), c);
     ring(0, 20, 0.085, ROAD);
     ring(19.7, 20.2, 0.13, MARBLE);
@@ -644,6 +645,13 @@ export class University extends Landmark {
       }
       for (const z of [11.8, -18]) for (const x of [28, 40, 52]) this._bench(s * x, z === -18 ? -28 : 16, 0);
       for (const [x, z] of [[21.5, -28], [40, -28], [55, -28], [22, 17], [57.2, 17], [57.2, 7], [57.2, -8], [57.2, 32], [57.2, 47]]) this._lamp(s * x, z);
+      // the road between the city and the gate: palms and lamps, and a green strip behind them
+      flat(...side(8.6, 15), HZ + 9, HZ + GAP - 7, 0.16, GRASS);
+      for (let k = 0; k < 5; k++) {
+        const z = HZ + 12 + k * 9.2;
+        this._palm(s * 11.8, z, 8);
+        if (k < 4) this._lamp(s * 8.4, z + 4.6);
+      }
       // parking on both sides of the gate
       const [a, b] = side(15, 92);
       flat(a, b, 54, 80, 0.09, ROAD);

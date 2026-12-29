@@ -7,7 +7,7 @@ declare
   ms bigint := extract(epoch from clock_timestamp()) * 1000;
   -- the size of the map (src/ground.js); NaN counts as the largest number, so it is cut off too
   px real := greatest(-215, least(330, coalesce(p_x, 0)));
-  pz real := greatest(-290, least(140, coalesce(p_z, 0)));
+  pz real := greatest(-335, least(140, coalesce(p_z, 0)));
   step jsonb := jsonb_build_array(ms, round(px::numeric, 2), round(pz::numeric, 2), round(greatest(-7, least(7, coalesce(p_yaw, 0)))::numeric, 2));
   n int; near real;
 begin

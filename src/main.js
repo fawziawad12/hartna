@@ -2234,7 +2234,7 @@ if (isAdmin && online) {
   if (params.get('mode')) setMode(params.get('mode'));
   if (PREVIEW) {
     // the preview is about the university: start in front of its gate, and the button leads to the present in the square
-    const gate = { x: UNIVERSITY_POS.x, z: UNIVERSITY_POS.z + 100, yaw: Math.PI };
+    const gate = { x: UNIVERSITY_POS.x, z: UNIVERSITY_POS.z + 128, yaw: Math.PI };
     const present = { x: 12, z: -22, yaw: Math.atan2(-6, 22) };
     let there = false;
     const go = (present_) => {
