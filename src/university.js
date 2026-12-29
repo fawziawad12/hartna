@@ -1,32 +1,45 @@
 import * as THREE from 'three';
-import { mat, S } from './city.js';
+import { mat, NORTH_GATE, R } from './city.js';
 import { G, shade } from './mall.js';
-import { Landmark, MARBLE, WOOD, archFrame, archTop, extrude, floorPlane, khatam, paint, pane, signMesh, tiled } from './landmark.js';
+import { Landmark, MARBLE, WOOD, archFrame, archPath, archTop, extrude, floorPlane, khatam, paint, pane, signMesh, tiled, wallWith } from './landmark.js';
 import { GOLD, ltr } from './signs.js';
 import { makeLabel } from './labels.js';
+import { LIGHT } from './quality.js';
 
 // The university (جامعة الشام): the idea that got the most likes under the reel of 2026-12-28.
 //
-// - It fills three blocks along the southern wall and has its garden across the street, on a block of its own.
-// - Everything here is seen from the middle of the building with the front towards +z; the whole group is turned, so
-//   that the front looks at the city (north).
+// - It stands on land of its own behind the northern wall, with a gate and a wide road from the city: a main building
+//   with a clock tower, four faculties around a green, parking for the cars that may come later.
+// - Everything here is seen from the middle of the land, with +z towards the city. The main building is drawn
+//   smaller, around its own middle, and then enlarged (MAIN_AT).
 // - Striped stone, as in the old houses of Damascus: basalt, cream and rose.
-// - Its doors are still closed: FAWZI opens it later, and then everybody studies. Only the garden can be walked now.
+// - People walk everywhere on its land; the doors of the buildings are still closed: FAWZI opens them later, and then
+//   everybody studies.
 // - The clock on the tower shows the time of the city (Riyadh).
 export const UNIVERSITY = { name: 'جامعة الشام', by: 'ha_alhusein' };
-export const UNIVERSITY_BLOCKS = [[0, 3], [1, 3], [2, 3], [1, 2]];
-export const UNIVERSITY_POS = { x: S, z: 3 * S };
-// the building's own land (the garden stands between streets that stay open)
-export const onUniversity = (x, z) => Math.abs(x - UNIVERSITY_POS.x) < 36.5 && Math.abs(z - UNIVERSITY_POS.z) < 10.5;
+const HX = 98; // half of its land
+const HZ = 85;
+const OUT = R + 2.2; // the outer face of the city wall
+export const UNIVERSITY_POS = { x: NORTH_GATE, z: -OUT - 14 - HZ };
+// ground kept free of dunes and palms
+export const UNIVERSITY_GROUNDS = [{ x0: UNIVERSITY_POS.x - HX - 4, x1: UNIVERSITY_POS.x + HX + 4, z0: UNIVERSITY_POS.z - HZ - 4, z1: -R }];
+export const UNIVERSITY_EDGE = UNIVERSITY_POS.z - HZ - 2;
+export const nearUniversity = (z) => z < -R - 14;
+// where people can walk: through the gate in the wall, along the road, and up to the fence
+export const onUniversity = (x, z) => {
+  const [dx, dz] = [Math.abs(x - UNIVERSITY_POS.x), z - UNIVERSITY_POS.z];
+  return (dx < HX && Math.abs(dz) < HZ) || (dx < 7.5 && dz > 0 && z < -R + 0.5);
+};
 
 // ---- Measures ----------------------------------------------------------------------------------------------------
-const FLOOR = 0.42; // three low steps
+const FLOOR = 0.28; // three low steps
 const MAIN = { x: 22, z0: -10, z1: -1.6, h: 12.4 }; // the long middle part
 const WING = { x0: 22, x1: 36, z0: -10, z1: 9.4, h: 14 }; // a pavilion at each end that comes forward to the street
 const FLOORS = [[1.2, 1.55], [5.5, 1.35], [9.1, 1.35]]; // [sill, height to the curve] of the windows on each floor
 const PORTAL = { x: 6.6, z: 2.6, h: 18.2 };
 const TOWER = { r: 3.7, z: -5.6, h: 29.6 };
-const GARDEN = { x: 10, z0: 16, z1: 36 };
+const MAIN_AT = { z: -54, k: 1.5 };
+const FACULTY = { x: 24, z0: -9, z1: 9, h: 12.6 };
 
 const CREAM = '#f6ecd8';
 const ROSE = '#d99a78';
@@ -74,7 +87,6 @@ const PAINT = {
     for (const [x, y] of [[0, 0], [w, 0], [0, w], [w, w]]) khatam(c, x, y, w * 0.13, '#5d5b60');
   }),
 };
-const cylX = G.cyl.clone().rotateZ(Math.PI / 2);
 const cylZ = G.cyl.clone().rotateX(Math.PI / 2);
 // a box with the courses of stone in their true size on every side
 function stoneBox(w, h, d) {
@@ -90,10 +102,8 @@ export class University extends Landmark {
     super(materials);
     this.group = new THREE.Group();
     this.group.position.set(UNIVERSITY_POS.x, 0, UNIVERSITY_POS.z);
-    this.group.rotation.y = Math.PI;
     scene.add(this.group);
 
-    // the front never gets the sun, so its stone shines a little by itself
     const surface = (name, glow, o = {}) => {
       const map = PAINT[name]();
       return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#fff1dc', emissiveIntensity: glow, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, ...o });
@@ -114,9 +124,9 @@ export class University extends Landmark {
       ...materials,
       solid: plain('solid'),
       gold: plain('gold'),
-      stone: surface('stone', 0.34),
-      marble: surface('marble', 0.34),
-      tile: surface('tile', 0.3, { roughness: 0.4 }),
+      stone: surface('stone', 0.16),
+      marble: surface('marble', 0.16),
+      tile: surface('tile', 0.16, { roughness: 0.4 }),
       paving: surface('paving', 0.12, { roughness: 0.6 }),
       glass: this.glass,
       dial: new THREE.MeshBasicMaterial({ vertexColors: true }),
@@ -124,6 +134,7 @@ export class University extends Landmark {
     this.surfaces = ['stone', 'marble', 'tile', 'paving'].map((k) => [this.materials[k], this.materials[k].emissiveIntensity]);
     this.lamps = [];
 
+    this.turn = mat(0, 0, MAIN_AT.z, MAIN_AT.k, MAIN_AT.k, MAIN_AT.k);
     this._ground();
     this._main();
     for (const s of [-1, 1]) this._wing(s);
@@ -131,20 +142,27 @@ export class University extends Landmark {
     this._tower();
     this._observatory();
     this._greenhouse();
-    this._garden();
-    this._add(this.group);
     this._clock();
+    // two faculties on each side of the green, looking at it
+    [['كلية الطب', -1, 22, 'heart'], ['كلية الهندسة', -1, -30, 'gear'], ['كلية العلوم', 1, 22, 'atom'], ['كلية الآداب', 1, -30, 'book']].forEach(([name, s, z, top]) => {
+      this.turn = mat(s * 78, 0, z, 1, 1, 1, 0, (-s * Math.PI) / 2);
+      this._faculty(name, top);
+    });
+    this.turn = null;
+    this._land();
+    this._gate();
+    this._add(this.group);
 
     this.label = makeLabel(`🎓 ${UNIVERSITY.name}`, { height: 1.9, size: 60 });
-    this.label.position.set(0, TOWER.h + 12, TOWER.z);
+    this.label.position.set(0, (TOWER.h + 14) * MAIN_AT.k, MAIN_AT.z);
     this.group.add(this.label);
-    this.hit = new THREE.Mesh(new THREE.BoxGeometry(72, 15, 20).translate(0, 7.5, 0), new THREE.MeshBasicMaterial({ visible: false }));
+    this.hit = new THREE.Mesh(new THREE.BoxGeometry(HX * 2, 18, HZ * 2).translate(0, 9, 0), new THREE.MeshBasicMaterial({ visible: false }));
     this.group.add(this.hit);
     this.setNight(0);
   }
 
   toWorld(x, y, z) {
-    return new THREE.Vector3(UNIVERSITY_POS.x - x, y, UNIVERSITY_POS.z - z);
+    return new THREE.Vector3(UNIVERSITY_POS.x + x, y, UNIVERSITY_POS.z + z);
   }
   // nobody can be inside yet
   zone() {
@@ -155,24 +173,26 @@ export class University extends Landmark {
   }
   // where the camera stands after a tap
   get view() {
-    return { look: [0, 9, 2], from: [-15, 13, 46], back: 26 };
+    return { look: [0, 12, -14], from: [-46, 46, 118], back: 70 };
   }
-  // between the garden and the gate, looking at the gate
+  // on the avenue behind the gate, looking at the main building
   get door() {
-    const p = this.toWorld(0, 0, 13.4); // on the street: the fountain would stand in front of the camera
-    return { x: p.x, z: p.z, yaw: 0 };
+    const p = this.toWorld(0, 0, 68);
+    return { x: p.x, z: p.z, yaw: Math.PI };
   }
 
   setNight(t) {
     this.glass.color.set('#dceaf0').lerp(new THREE.Color(2.5, 1.2, 0.48), t);
     this.materials.dial.color.setScalar(THREE.MathUtils.lerp(0.95, 0.74, t));
-    this.shine.value = 0.3 * (1 - t * 0.62);
-    for (const [m, glow] of this.surfaces) m.emissiveIntensity = glow * (1 - t * 0.62);
+    this.shine.value = 0.07 + 0.05 * t;
+    for (const [m, glow] of this.surfaces) m.emissiveIntensity = glow * (1 + t * 0.2);
   }
   tick(camera) {
+    // on a phone it is not drawn while somebody walks in the streets on the other side of the city
+    this.group.visible = !LIGHT || camera.position.y > 14 || camera.position.z < -30;
     const far = Math.hypot(camera.position.x - UNIVERSITY_POS.x, camera.position.z - UNIVERSITY_POS.z);
-    this.label.visible = far > 44;
-    const k = THREE.MathUtils.clamp(far / 90, 1, 2.6);
+    this.label.visible = far > 120;
+    const k = THREE.MathUtils.clamp(far / 90, 1, 4);
     this.label.scale.set(this.label.userData.baseScale.x * k, this.label.userData.baseScale.y * k, 1);
     const minute = Math.floor(Date.now() / 6e4);
     if (minute === this.minute) return;
@@ -195,7 +215,12 @@ export class University extends Landmark {
     const m = signMesh(text, w, h, { bg: NAVY, ...o });
     m.position.set(x, y, z);
     m.rotation.y = yaw;
-    this.group.add(m);
+    this.place(m);
+  }
+  // a thing of its own, put where the building of the moment stands
+  place(o) {
+    if (this.turn) o.applyMatrix4(this.turn);
+    this.group.add(o);
   }
   // a band of inlaid stars on a wall; it looks towards `yaw`
   frieze(x, y, z, w, h, yaw = 0) {
@@ -205,13 +230,13 @@ export class University extends Landmark {
   _window(x, y, z, yaw, r, h, k = 0) {
     const F = mat(x, y, z, 1, 1, 1, 0, yaw);
     const on = (...a) => F.clone().multiply(mat(...a));
-    this.add('glass', pane(r, h), on(0, 0, 0.03), noise(k * 3.7 + y) > 0.25 ? '#86b7c6' : '#6b8ea0');
-    this.add('solid', archFrame(r, h, 0.2, 0.26), on(0, 0, 0.06), k % 2 ? CREAM : ROSE);
-    this.add('solid', G.box, on(0, (h + r) / 2, 0.05, 0.07, h + r, 0.06), WOOD);
-    this.add('solid', G.box, on(0, h * 0.62, 0.05, r * 2, 0.07, 0.06), WOOD);
+    this.add('glass', paneOf(r, h), on(0, 0, 0.03), noise(k * 3.7 + y) > 0.25 ? '#86b7c6' : '#6b8ea0');
+    this.add('solid', ringOf(r, h), on(0, 0, 0.06), k % 2 ? CREAM : ROSE);
+    this.add('solid', G.box, on(0, (h + r) / 2, 0.04, 0.07, h + r, 0.02), WOOD);
+    this.add('solid', G.box, on(0, h * 0.62, 0.04, r * 2, 0.07, 0.02), WOOD);
     this.add('solid', G.box, on(0, -0.09, 0.14, r * 2 + 0.6, 0.18, 0.4), MARBLE);
   }
-  // a door that is still closed, with the name of its faculty
+  // a door that is still closed, with its name
   _door(x, z, yaw, text, [y, out] = [4.28, 0.2]) {
     const F = mat(x, FLOOR, z, 1, 1, 1, 0, yaw);
     const on = (...a) => F.clone().multiply(mat(...a));
@@ -246,7 +271,7 @@ export class University extends Landmark {
 
   // ---- The ground: a terrace with three steps, and the paving in front -----------------------------------------------
   _ground() {
-    for (let k = 0; k < 3; k++) this.box(0, 0.07 + k * 0.14, -0.3 - k * 0.2, 73.4 - k * 0.8, 0.14, 20.6 - k * 0.8, shade('#e8dcc4', 1 - k * 0.03));
+    for (let k = 0; k < 3; k++) this.box(0, (k + 1) * FLOOR / 6, -0.3 - k * 0.2, 73.4 - k * 0.8, ((k + 1) * FLOOR) / 3, 20.6 - k * 0.8, shade('#e8dcc4', 1 - k * 0.03));
     this.add('paving', tiled(floorPlane, 29, 7), mat(0, FLOOR + 0.012, 4.2, 43.6, 1, 10.4));
     // lawns with roses, and trees that do not hide the front
     for (const s of [-1, 1]) {
@@ -286,7 +311,7 @@ export class University extends Landmark {
       for (let k = 0; k < bays; k++) {
         const q = s * (6.6 + w * (k + 0.5));
         this.add('marble', tiled(extrude(archTop(w, 1.95, w / 2 - 0.2, 0.95), 0.5), 0.25, 0.25), mat(q, 2.75, 1.1));
-        if (k === 2) this._door(q, z1, 0, s > 0 ? 'كلية العلوم' : 'كلية الآداب', [4.78, 2.95]); // in front of the arcade
+        if (k === 2) this._door(q, z1, 0, s > 0 ? 'القبول والتسجيل' : 'شؤون الطلاب', [4.78, 2.95]); // in front of the arcade
         else this._window(q, FLOORS[0][0], z1, 0, 0.72, FLOORS[0][1], k);
         this.box(q, 3.6, 0.5, 0.3, 0.42, 0.3, '#ffbe5c', 'lantern');
         this.cyl(q, 4.2, 0.5, 0.02, 0.8, '#3a2e25');
@@ -320,7 +345,7 @@ export class University extends Landmark {
       this.frieze(s * (x0 - 0.03), y, 4.6, 8.6, 0.66, (-s * Math.PI) / 2);
     }
     // the front: a door, and over it one tall window through two floors
-    this._door(mid, z1, 0, s > 0 ? 'كلية الهندسة' : 'كلية الطب');
+    this._door(mid, z1, 0, s > 0 ? 'قاعة المحاضرات' : 'المكتبة');
     for (const q of [-4.4, 4.4]) for (const [k, [y, up]] of FLOORS.entries()) this._window(mid + q, y, z1, 0, 0.95, up, k + (q > 0 ? 1 : 0));
     this.add('glass', pane(1.75, 4.6), mat(mid, 5.6, z1 + 0.04), '#86b7c6');
     this.add('solid', archFrame(1.75, 4.6, 0.32, 0.34), mat(mid, 5.6, z1 + 0.08), BASALT);
@@ -469,7 +494,7 @@ export class University extends Landmark {
         face.add(hand);
         this.hands.push([hand, turn]);
       }
-      this.group.add(face);
+      this.place(face);
     }
   }
 
@@ -503,54 +528,219 @@ export class University extends Landmark {
     for (const a of [0.35, 0.9, Math.PI / 2, Math.PI - 0.9, Math.PI - 0.35]) this.box(x + Math.cos(a) * 4.1, y + 0.7 + Math.sin(a) * 4.1, z, 0.09, 0.09, 12.6, '#ffffff');
   }
 
-  // ---- The garden across the street ----------------------------------------------------------------------------------------
-  _garden() {
-    const { x, z0, z1 } = GARDEN;
-    const mid = (z0 + z1) / 2;
-    this.box(0, 0.05, mid, x * 2, 0.1, z1 - z0, '#e4dcc9');
-    this.add('paving', tiled(floorPlane, 4, 13), mat(0, 0.112, mid, 6, 1, z1 - z0));
-    this.add('paving', tiled(floorPlane, 13, 4), mat(0, 0.108, mid, x * 2, 1, 6));
-    for (const s of [-1, 1]) for (const q of [-1, 1]) {
-      const [cx, cz] = [s * 6.4, mid + q * 6.4];
-      this.box(cx, 0.17, cz, 6, 0.16, 6, GRASS);
-      for (const e of [-1, 1]) {
-        this.box(cx, 0.34, cz + e * 3, 6.3, 0.5, 0.34, GREEN);
-        this.box(cx + e * 3, 0.34, cz, 0.34, 0.5, 6.3, GREEN);
-      }
-      // an orange tree in the middle and jasmine around it
-      this.cyl(cx, 1.3, cz, 0.17, 2.4, '#6b4a2f');
-      this.ball(cx, 3.1, cz, 1.45, GREEN);
-      this.ball(cx + 0.7, 2.7, cz + 0.4, 0.95, '#5d8c42');
-      for (let k = 0; k < 11; k++) this.ball(cx + Math.cos(k * 2.4) * 1.32, 2.6 + (k % 4) * 0.35, cz + Math.sin(k * 2.4) * 1.32, 0.15, '#f08a24');
-      for (let k = 0; k < 18; k++) this.ball(cx + Math.cos(k * 2.4) * (1.6 + (k % 3) * 0.35), 0.36, cz + Math.sin(k * 2.4) * (1.6 + (k % 3) * 0.35), 0.17, k % 4 ? '#fffdf4' : '#f4d35e');
-      this._lamp(s * 3.6, mid + q * 8.6);
-      // benches along the way
-      this.box(s * 3.75, 0.52, mid + q * 5.6, 0.7, 0.13, 2.2, WOOD);
-      for (const e of [-0.8, 0.8]) this.box(s * 3.75, 0.28, mid + q * 5.6 + e, 0.55, 0.4, 0.2, MARBLE);
-    }
-    // the fountain, with the rings the old astronomers read the sky with
-    const basin = (r, h, y, c, key = 'solid') => this.add(key, new THREE.CylinderGeometry(r, r, h, 8).rotateY(Math.PI / 8), mat(0, y, mid), c);
-    basin(2.5, 0.7, 0.4, MARBLE);
-    basin(2.56, 0.16, 0.42, BASALT);
-    basin(2.2, 0.04, 0.76, '#4fb3c4', 'water');
-    this.cyl(0, 1.2, mid, 0.32, 1.4, MARBLE);
-    this.box(0, 1.95, mid, 0.9, 0.16, 0.9, BASALT);
-    for (const [r, a, b] of [[1.25, 0, 0], [1.2, Math.PI / 2, 0], [1.15, 0.45, Math.PI / 2], [1.1, Math.PI / 2 - 0.4, 0.5]]) this.add('gold', new THREE.TorusGeometry(r, 0.06, 6, 36), mat(0, 3.3, mid, 1, 1, 1, a, b), GOLD);
-    this.ball(0, 3.3, mid, 0.36, '#2f7fb0');
-    this.add('gold', G.cyl, mat(0, 3.3, mid, 0.04, 3, 0.04, 0.4), GOLD);
-    // the arch where one comes in from the city
+  // ---- A faculty: 48 m long, its front towards +z ------------------------------------------------------------------------
+  _faculty(name, top) {
+    const { x, z0, z1, h } = FACULTY;
+    this.box(0, 0.12, 0.6, x * 2 + 2.4, 0.24, z1 - z0 + 3.6, '#e8dcc4');
+    this.wall(-x, x, 0, 4.8, z0, z1, 'marble');
+    this.wall(-x, x, 4.8, h, z0, z1);
+    this.box(0, h + 0.05, 0, x * 2, 0.1, z1 - z0, '#dccba8');
+    this._edge(-x, x, z0, z1, h, 'fblr');
     for (const s of [-1, 1]) {
-      this.wall(Math.min(s * 2.6, s * 4), Math.max(s * 2.6, s * 4), 0, 3.6, z1 - 1.4, z1 - 0.2, 'marble');
-      this.ball(s * 3.5, 6.95, z1 - 0.8, 0.32, GOLD, 'gold');
-      this.box(s * 7.1, 0.75, z1 - 0.8, 5.6, 1.3, 0.5, CREAM);
-      this.box(s * 7.1, 1.45, z1 - 0.8, 5.8, 0.16, 0.7, MARBLE);
+      this.frieze(s * 14.6, 4.8, z1 + 0.03, 17.6, 0.7);
+      for (let k = 0; k < 6; k++) for (const [y, up] of FLOORS) this._window(s * (7.6 + k * 2.9), y, z1, 0, 0.88, up, k + (s > 0 ? 0 : 5));
+      for (let k = 0; k < 5; k++) for (const [y, up] of FLOORS) this._window(s * x, y, -6.8 + k * 3.4, (s * Math.PI) / 2, 0.88, up, k);
+      for (const z of [z0, z1]) {
+        this.add('solid', G.oct, mat(s * x, h / 2 + 0.9, z, 0.62, h + 1.8, 0.62, 0, Math.PI / 8), CREAM);
+        for (const y of [4.8, h]) this.add('solid', G.oct, mat(s * x, y, z, 0.72, 0.3, 0.72, 0, Math.PI / 8), BASALT);
+        this.add('solid', G.cone, mat(s * x, h + 2.7, z, 0.85, 1.7, 0.85), PETROL);
+      }
     }
-    this.add('marble', tiled(extrude(archTop(8, 2.8, 2.6, 0.45), 1.2), 0.25, 0.25), mat(0, 3.6, z1 - 0.8));
-    this.box(0, 6.5, z1 - 0.8, 8.6, 0.3, 1.7, MARBLE);
-    this.sign(UNIVERSITY.name, 4.6, 0.92, 0, 5.82, z1 - 0.18);
-    this.sign(UNIVERSITY.name, 4.6, 0.92, 0, 5.82, z1 - 1.42, Math.PI);
+    for (let k = 0; k < 14; k++) for (const [y, up] of FLOORS) this._window(-20.8 + k * 3.2, y, z0, Math.PI, 0.88, up, k);
+    // the entrance, higher than the rest
+    const zp = z1 + 1.6;
+    this.wall(-5.2, 5.2, 0, 16, z1 - 1, zp, 'marble');
+    this.box(0, 16.2, z1 + 0.3, 11.2, 0.4, 3.4, MARBLE);
+    this._door(0, zp, 0, 'قريباً');
+    this.add('glass', pane(2, 3.6), mat(0, 5.7, zp + 0.04), '#86b7c6');
+    this.add('solid', archFrame(2, 3.6, 0.34, 0.34), mat(0, 5.7, zp + 0.08), BASALT);
+    this.add('gold', archFrame(2.34, 3.6, 0.1, 0.3), mat(0, 5.7, zp + 0.08), GOLD);
+    for (const q of [-0.7, 0.7]) this.box(q, 8, zp + 0.08, 0.08, 4.6, 0.08, WOOD);
+    for (const y of [7, 8.6]) this.box(0, y, zp + 0.08, 4, 0.08, 0.08, WOOD);
+    this.sign(name, 9.4, 2.2, 0, 13.95, zp + 0.12, 0, { font: 'Cairo, sans-serif' });
+    this.box(0, 13.95, zp + 0.04, 9.8, 2.6, 0.12, GOLD, 'gold');
+    for (const s of [-1, 1]) {
+      this.cyl(s * 5.2, 8, zp, 0.36, 16, MARBLE);
+      this.ball(s * 5.2, 16.8, zp, 0.42, GOLD, 'gold');
+      this.box(s * 3.6, 3.9, zp + 0.25, 0.36, 0.62, 0.36, '#ffbe5c', 'lantern');
+    }
+    this._sign3d(top, 18.9, z1 + 0.3);
+  }
+  // what the faculty teaches, large on its entrance
+  _sign3d(what, y, z) {
+    const at = (key, g, m, c) => this.add(key, g, mat(0, y, z).multiply(m), c);
+    if (what === 'heart') {
+      const s = new THREE.Shape().moveTo(0, -1);
+      s.bezierCurveTo(-1.5, -0.1, -1, 1, 0, 0.35);
+      s.bezierCurveTo(1, 1, 1.5, -0.1, 0, -1);
+      at('solid', extrude(s, 0.35), mat(0, 0, 0, 2.3, 2.3, 2), '#d3404c');
+      const line = [[-1.35, 0], [-0.5, 0], [-0.3, 0.32], [-0.02, -0.5], [0.26, 0.42], [0.45, 0], [1.35, 0]];
+      for (let k = 1; k < line.length; k++) {
+        const [[ax, ay], [bx, by]] = [line[k - 1], line[k]].map(([a, b]) => [a * 1.6, b * 2.2]);
+        for (const f of [-1, 1]) at('solid', G.box, mat((ax + bx) / 2, (ay + by) / 2, f * 0.38, Math.hypot(bx - ax, by - ay) + 0.1, 0.2, 0.08, 0, 0, Math.atan2(by - ay, bx - ax)), '#ffffff');
+      }
+    } else if (what === 'gear') {
+      at('gold', new THREE.TorusGeometry(1.5, 0.42, 8, 32), mat(0, 0, 0), GOLD);
+      at('solid', cylZ, mat(0, 0, 0, 0.55, 0.55, 0.7), PETROL);
+      for (let k = 0; k < 10; k++) at('gold', G.box, mat(Math.cos(k * 0.628) * 2.05, Math.sin(k * 0.628) * 2.05, 0, 0.7, 0.56, 0.6, 0, 0, k * 0.628), GOLD);
+      for (let k = 0; k < 5; k++) at('solid', G.box, mat(Math.cos(k * 1.257) * 0.85, Math.sin(k * 1.257) * 0.85, 0, 1.1, 0.24, 0.4, 0, 0, k * 1.257), PETROL);
+    } else if (what === 'atom') {
+      for (let k = 0; k < 3; k++) {
+        const M = mat(0, 0, 0, 1, 1, 1, 0, 0, k * 1.047);
+        at('gold', new THREE.TorusGeometry(2.3, 0.1, 6, 40), M.clone().multiply(mat(0, 0, 0, 1, 0.38, 1)), GOLD);
+        at('solid', G.sphere, M.clone().multiply(mat(2.3, 0, 0, 0.27, 0.27, 0.27)), ['#d3404c', '#2f7fb0', '#5fae57'][k]);
+      }
+      at('solid', G.sphere, mat(0, 0, 0, 0.62, 0.62, 0.62), PETROL);
+    } else {
+      for (const s of [-1, 1]) {
+        const M = mat(0, -1.4, 0, 1, 1, 1, 0.9).multiply(mat(0, 0, 0, 1, 1, 1, 0, 0, s * 0.2));
+        at('solid', G.box, M.clone().multiply(mat(s * 1.5, 0, 0, 3, 0.18, 3.2)), '#a5372f');
+        at('solid', G.box, M.clone().multiply(mat(s * 1.42, 0.22, 0, 2.8, 0.3, 2.95)), '#fff9ea');
+        for (let k = 0; k < 6; k++) at('solid', G.box, M.clone().multiply(mat(s * 1.45, 0.39, -1.1 + k * 0.42, 2, 0.02, 0.1)), '#8d8a80');
+      }
+      at('solid', G.sphere, mat(1.5, 1.1, 0.5, 0.2, 1.5, 0.5, 0, 0, -0.5), '#fffdf6'); // a feather to write with
+      at('gold', G.cone, mat(0.76, -0.28, 0.5, 0.1, 0.5, 0.1, 0, 0, Math.PI - 0.5), GOLD);
+    }
+  }
+
+  // ---- The land: roads wide enough for cars, lawns, trees, the fountain --------------------------------------------------
+  _land() {
+    const flat = (x0, x1, z0, z1, y, color) => this.box((x0 + x1) / 2, y / 2, (z0 + z1) / 2, x1 - x0, y, z1 - z0, color);
+    const paved = (x0, x1, z0, z1, y) => this.add('paving', tiled(floorPlane, (x1 - x0) / 2.6, (z1 - z0) / 2.6), mat((x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, 1, z1 - z0));
+    flat(-HX, HX, -HZ, HZ, 0.06, '#e6dac0');
+    // the road from the city: two lanes, to a ring around the fountain
+    const ROAD = '#7d766c';
+    flat(-7, 7, 24, HZ + 16, 0.09, ROAD);
+    for (const s of [-1, 1]) this.box(s * 7.2, 0.12, 62, 0.4, 0.24, 76, MARBLE);
+    for (let z = 30; z < HZ + 14; z += 4.4) this.box(0, 0.1, z, 0.24, 0.01, 2.2, '#fff8e6');
+    const ring = (r0, r1, y, c) => this.add('solid', new THREE.RingGeometry(r0, r1, 56).rotateX(-Math.PI / 2), mat(0, y, 12), c);
+    ring(0, 20, 0.085, ROAD);
+    ring(19.7, 20.2, 0.13, MARBLE);
+    this.cyl(0, 0.13, 12, 11, 0.26, MARBLE);
+    this.cyl(0, 0.16, 12, 10.6, 0.26, GRASS);
+    for (let k = 0; k < 60; k++) this.ball(Math.cos(k * 0.10472) * 9.6, 0.42, 12 + Math.sin(k * 0.10472) * 9.6, 0.3, ['#c63d5a', '#fff4ec', '#f4d35e'][k % 3]);
+    this._fountain(12);
+    paved(-7, 7, -36.5, -8, 0.1); // on foot from the ring to the main building
+    paved(-54, 54, -38, -30, 0.095);
+    // lawns
+    const lawn = (x0, x1, z0, z1, trees) => {
+      flat(x0, x1, z0, z1, 0.2, GRASS);
+      for (const z of [z0, z1]) this.box((x0 + x1) / 2, 0.34, z, x1 - x0 + 0.4, 0.6, 0.45, GREEN);
+      for (const x of [x0, x1]) this.box(x, 0.34, (z0 + z1) / 2, 0.45, 0.6, z1 - z0, GREEN);
+      for (const [x, z, kind] of trees) this[kind](x, z, kind === '_palm' ? 7.5 : 5.4);
+      for (let k = 0; k < 30; k++) this.ball(x0 + 1.5 + noise(k * 5.1 + x0) * (x1 - x0 - 3), 0.3, z0 + 1.5 + noise(k * 9.7 + z0) * (z1 - z0 - 3), 0.2, ['#c63d5a', '#f4b6c2', '#fff4ec', '#f4d35e'][k % 4]);
+    };
+    for (const s of [-1, 1]) {
+      const side = (a, b) => (s > 0 ? [a, b] : [-b, -a]);
+      lawn(...side(24, 56), 18, 48, [[s * 30, 24, '_shade'], [s * 50, 24, '_shade'], [s * 40, 33, '_shade'], [s * 30, 42, '_shade'], [s * 50, 42, '_shade']]);
+      lawn(...side(24, 56), -26, 6, [[s * 30, 0, '_shade'], [s * 50, 0, '_shade'], [s * 40, -10, '_shade'], [s * 30, -20, '_shade'], [s * 50, -20, '_shade']]);
+      paved(...side(20, 58), 7.4, 16.6, 0.09);
+      lawn(...side(10, 20), -26, -10, [[s * 15, -14, '_cypress'], [s * 15, -22, '_cypress']]);
+      // the avenue: palms, lamps and benches
+      for (let k = 0; k < 6; k++) {
+        const z = 36 + k * 8.4;
+        this._palm(s * 10.4, z, 7.6);
+        this._lamp(s * 8.4, z + 4.2);
+      }
+      for (const z of [11.8, -18]) for (const x of [28, 40, 52]) this._bench(s * x, z === -18 ? -28 : 16, 0);
+      for (const [x, z] of [[21.5, -28], [40, -28], [55, -28], [22, 17], [57.2, 17], [57.2, 7], [57.2, -8], [57.2, 32], [57.2, 47]]) this._lamp(s * x, z);
+      // parking on both sides of the gate
+      const [a, b] = side(15, 92);
+      flat(a, b, 54, 80, 0.09, ROAD);
+      for (const [z0, z1] of [[54.6, 60], [74, 79.4]]) for (let k = 0; k <= 20; k++) this.box(s * (24 + k * 3.3), 0.1, (z0 + z1) / 2, 0.14, 0.01, z1 - z0, '#fff8e6');
+      flat(...side(7, 15), 63, 71, 0.095, ROAD); // the way in from the avenue
+      for (const x of [34, 54, 74]) this._lamp(s * x, 67);
+      // behind the faculties and the main building
+      for (let k = 0; k < 11; k++) this._cypress(s * 93, -78 + k * 12, 6);
+      for (let k = 0; k < 6; k++) this._cypress(s * (8 + k * 14), -80, 6);
+      for (const z of [-4, 48]) this._shade(s * 76, z);
+    }
+    this._fence();
+  }
+  // a broad tree to sit under
+  _shade(x, z) {
+    this.cyl(x, 1.7, z, 0.28, 3.4, '#6b4a2f');
+    for (const [dx, dy, dz, r, c] of [[0, 5, 0, 2.5, GREEN], [1.5, 4.3, 0.7, 1.7, '#5d8c42'], [-1.4, 4.4, -0.8, 1.8, '#47722f'], [-0.3, 4.2, 1.5, 1.6, '#5d8c42']]) this.ball(x + dx, dy, z + dz, r, c);
+  }
+  _bench(x, z, yaw) {
+    this.box(x, 0.52, z, 2.4, 0.13, 0.7, WOOD, 'solid', yaw);
+    for (const e of [-0.9, 0.9]) this.box(x + e, 0.28, z, 0.2, 0.4, 0.55, MARBLE);
+  }
+  // the fountain, with the rings the old astronomers read the sky with
+  _fountain(z) {
+    const was = this.turn;
+    this.turn = mat(0, 0.2, z, 2.3, 2.3, 2.3);
+    const basin = (r, h, y, c, key = 'solid') => this.add(key, new THREE.CylinderGeometry(r, r, h, 8).rotateY(Math.PI / 8), mat(0, y, 0), c);
+    basin(2.9, 0.5, 0.25, MARBLE);
+    basin(2.96, 0.14, 0.26, BASALT);
+    basin(2.6, 0.04, 0.5, '#4fb3c4', 'water');
+    this.cyl(0, 1, 0, 0.36, 1.6, MARBLE);
+    this.box(0, 1.85, 0, 0.95, 0.16, 0.95, BASALT);
+    for (const [r, a, b] of [[1.25, 0, 0], [1.2, Math.PI / 2, 0], [1.15, 0.45, Math.PI / 2], [1.1, Math.PI / 2 - 0.4, 0.5]]) this.add('gold', new THREE.TorusGeometry(r, 0.06, 6, 36), mat(0, 3.2, 0, 1, 1, 1, a, b), GOLD);
+    this.ball(0, 3.2, 0, 0.4, '#2f7fb0');
+    this.add('gold', G.cyl, mat(0, 3.2, 0, 0.04, 3, 0.04, 0.4), GOLD);
+    this.turn = was;
+  }
+  // a low wall with iron rails, all around
+  _fence() {
+    const run = (x0, z0, x1, z1) => {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const yaw = Math.abs(z1 - z0) > 1 ? Math.PI / 2 : 0;
+      const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+      this.add('marble', stoneBox(len, 1, 0.5), mat(cx, 0.5, cz, 1, 1, 1, 0, yaw));
+      for (const y of [1.35, 2.5]) this.box(cx, y, cz, len, 0.09, 0.09, '#2f3a35', 'solid', yaw);
+      const n = Math.round(len / 7);
+      for (let k = 0; k <= n; k++) {
+        const [x, z] = [x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n];
+        this.box(x, 1.5, z, 0.9, 3, 0.9, CREAM);
+        this.box(x, 3.1, z, 1.15, 0.22, 1.15, ROSE);
+        this.ball(x, 3.5, z, 0.3, GOLD, 'gold');
+      }
+      const bars = Math.round(len / 1.4);
+      for (let k = 0; k < bars; k++) this.box(x0 + ((x1 - x0) * (k + 0.5)) / bars, 1.8, z0 + ((z1 - z0) * (k + 0.5)) / bars, 0.08, 1.8, 0.08, '#2f3a35');
+    };
+    const [x, z] = [HX - 0.8, HZ - 1];
+    run(-x, -z, x, -z);
+    for (const s of [-1, 1]) {
+      run(s * x, -z, s * x, z);
+      run(s * 13, z, s * x, z);
+    }
+  }
+  // the gate of the land: a high arch for cars and a small one on each side for people
+  _gate() {
+    const z = HZ - 1.4;
+    this.add('marble', tiled(wallWith(27, 16.5, [[0, 0, 6.6, 3.6], [-10.4, 0, 1.5, 2.6], [10.4, 0, 1.5, 2.6]], 2.4), 0.25, 0.25), mat(0, 0, z));
+    for (const f of [-1, 1]) {
+      const on = (...a) => mat(0, 0, z, 1, 1, 1, 0, f > 0 ? 0 : Math.PI).multiply(mat(...a));
+      this.add('solid', archFrame(6.6, 3.6, 0.5, 0.3), on(0, 0, 1.2), BASALT);
+      this.add('gold', archFrame(7.1, 3.6, 0.16, 0.34), on(0, 0, 1.2), GOLD);
+      for (const s of [-1, 1]) {
+        this.add('solid', archFrame(1.5, 2.6, 0.3, 0.3), on(s * 10.4, 0, 1.2), BASALT);
+        this.add('tile', new THREE.PlaneGeometry(2.6, 2.6), on(s * 10.4, 7.6, 1.24));
+      }
+      this.sign(UNIVERSITY.name, 15, 3, 0, 14.4, z + f * 1.42, f > 0 ? 0 : Math.PI, f > 0 ? { small: `فكرة ${ltr('@' + UNIVERSITY.by)}` } : {});
+      this.box(0, 14.4, z + f * 1.3, 15.5, 3.5, 0.14, GOLD, 'gold');
+      this.sign('الافتتاح قريباً', 9, 1.7, 0, 8.2, z + f * 1.46, f > 0 ? 0 : Math.PI, { bg: '#e9d7ae', ink: '#7a2f22' });
+    }
+    this.box(0, 16.8, z, 28, 0.5, 3.4, MARBLE);
+    for (let k = -9; k <= 9; k++) this.box(k * 1.45, 17.5, z, 0.85, 0.9, 0.6, k % 2 ? CREAM : ROSE);
+    for (const s of [-1, 1]) {
+      this.add('solid', G.oct, mat(s * 13.5, 9.4, z, 1.5, 18.8, 1.5, 0, Math.PI / 8), CREAM);
+      for (const y of [1, 9, 16.8]) this.add('solid', G.oct, mat(s * 13.5, y, z, 1.7, 0.4, 1.7, 0, Math.PI / 8), BASALT);
+      this.add('solid', G.cone, mat(s * 13.5, 20.6, z, 1.9, 3.8, 1.9), PETROL);
+      this.ball(s * 13.5, 22.7, z, 0.3, GOLD, 'gold');
+      for (const f of [-1, 1]) this.box(s * 8.1, 6.2, z + f * 1.6, 0.6, 1, 0.6, '#ffbe5c', 'lantern');
+    }
   }
 }
+// flat frames and panes for the many windows: few triangles
+const smooth = (shape) => new THREE.ShapeGeometry(shape, 4);
+const paneOf = (r, h) => smooth(archPath(new THREE.Shape(), 0, 0, r, h));
+const ringOf = (r, h) => {
+  const s = archPath(new THREE.Shape(), 0, -0.02, r + 0.22, h);
+  s.holes.push(archPath(new THREE.Path(), 0, 0, r, h));
+  return smooth(s);
+};
 // the bands between the rows of niches
 const k0 = (row) => (row % 2 ? PETROL : GOLD);
 // the eight-pointed star as a flat shape, 1 = its radius

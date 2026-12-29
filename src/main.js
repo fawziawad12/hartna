@@ -27,7 +27,8 @@ import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOAR
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Mosque, MOSQUE_BLOCKS, closedStreet } from './mosque.js';
 import { Hospital, HOSPITAL, HOSPITAL_BLOCKS, onHospital } from './hospital.js';
-import { University, UNIVERSITY_BLOCKS, onUniversity } from './university.js';
+import { University, UNIVERSITY_GROUNDS, UNIVERSITY_POS, nearUniversity } from './university.js';
+import { Worksite } from './worksite.js';
 import { Stadium, STADIUM_GROUNDS, STADIUM_POS, nearStadium } from './stadium.js';
 import { ltr } from './signs.js';
 import { LIGHT, restartIfLost } from './quality.js';
@@ -85,11 +86,12 @@ scene.add(sun, sun.target);
 
 const materials = createMaterials();
 let city;
-const graph = buildStreetGraph(BAZAAR_LANES, (x, z) => closedStreet(x, z) || onHospital(x, z) || onUniversity(x, z));
+const graph = buildStreetGraph(BAZAAR_LANES, (x, z) => closedStreet(x, z) || onHospital(x, z));
 const minaret = new Minaret(scene, materials);
 const mosque = new Mosque(scene, materials);
 const hospital = new Hospital(scene, materials);
 const university = new University(scene, materials);
+const worksite = new Worksite(scene, materials);
 const stadium = new Stadium(scene, renderer, sky, { stages: isAdmin && params.has('stages') });
 // the buildings that the winning ideas became: people can walk into them
 const landmarks = [mosque, hospital, university];
@@ -191,7 +193,7 @@ let nightTarget = night;
 setInterval(() => {
   if (manualTime === null) nightTarget = cityNight();
 }, 60000);
-let clear = 0; // 1 while we look at the stadium
+let clear = 0; // 1 while we look at the stadium or the university
 const C = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 const sunOffset = new THREE.Vector3();
 function applyTime(t) {
@@ -214,8 +216,8 @@ function applyTime(t) {
   sky.uniforms.sunColor.value.copy(C('#fff0c0', '#cfd8ff', t)).multiplyScalar(THREE.MathUtils.lerp(1, 0.35, t));
   sky.uniforms.stars.value = THREE.MathUtils.smoothstep(t, 0.4, 1) * 0.9;
   scene.fog.color.copy(C('#eab88a', '#1c1828', t)).lerp(new THREE.Color('#c3d4e0'), day * 0.9);
-  scene.fog.near = 160 + 240 * clear;
-  scene.fog.far = 620 + 1100 * clear;
+  scene.fog.near = 230 + 170 * clear; // far enough to see the university from over the city
+  scene.fog.far = 900 + 820 * clear;
   materials.lantern.color.setScalar(THREE.MathUtils.lerp(1.6, 4.5, t));
   materials.window.color.setScalar(THREE.MathUtils.lerp(0.13, 1.8, t));
   for (const l of landmarks) l.setNight(t);
@@ -710,8 +712,10 @@ function frame() {
   for (const l of landmarks) l.tick(camera);
   moveLamps();
   // the shadows cover the city; they move over when we look at the market or the stadium outside the gates
-  const far = nearStadium(lookNow.x);
-  sun.target.position.x = far ? STADIUM_POS.x : lookNow.x < -R ? BAZAAR_POS.x + 20 : 0;
+  const north = nearUniversity(lookNow.z);
+  const far = north || nearStadium(lookNow.x);
+  sun.target.position.x = north ? UNIVERSITY_POS.x : far ? STADIUM_POS.x : lookNow.x < -R ? BAZAAR_POS.x + 20 : 0;
+  sun.target.position.z = north ? UNIVERSITY_POS.z : 0;
   shadowSize(far ? 150 : R + 20);
   if (clear !== Number(far || !!(manualFrames && window.hartna?.clear))) {
     clear = manualFrames ? Number(far || !!window.hartna?.clear) : THREE.MathUtils.clamp(clear + (far ? dt : -dt), 0, 1);
@@ -720,6 +724,7 @@ function frame() {
   // on a phone it is not drawn while somebody walks in the streets on the other side of the city
   stadium.group.visible = !LIGHT || camera.position.y > 14 || camera.position.x > 30;
   stadium.tick();
+  worksite.tick(clock.elapsedTime);
   sun.position.copy(sun.target.position).add(sunOffset);
   updateHighlight(clock.elapsedTime);
   if (mode === 'orbit') {
@@ -757,7 +762,7 @@ const live = new Live();
 let ground = null; // where people can walk; drawn again after something in the city changed
 const theGround = () => {
   if (ground) return ground;
-  const buildings = [minaret, ...landmarks, { group: hospital.posts }, { group: stadium.solid, rooms: stadium.rooms }, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean);
+  const buildings = [minaret, { group: worksite.solid }, ...landmarks, { group: hospital.posts }, { group: stadium.solid, rooms: stadium.rooms }, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean);
   // a building people can go into lists its `rooms`, see Ground
   return (ground = new Ground([...Object.values(city.meshes), ...buildings.map((b) => b.group)], buildings.flatMap((b) => b.rooms || [])));
 };
@@ -860,6 +865,7 @@ function stopWalk() {
   if (!w) return;
   const out = nearStadium(w.pos.x - 16);
   if (out) w.pos.set(R - 4, 0, SOUQ_Z); // back in through the city gate
+  if (nearUniversity(w.pos.z + 16)) w.pos.set(UNIVERSITY_POS.x, 0, -R + 4);
   const inside = landmarkAt(w.pos.x, w.pos.z);
   if (inside) {
     // they stroll on from its door, not through its walls
@@ -930,7 +936,7 @@ function buildTheCity(list, hasMall) {
   if (city) city.dispose();
   ownersSig = sig;
   ground = null;
-  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: [...MOSQUE_BLOCKS, ...HOSPITAL_BLOCKS, ...UNIVERSITY_BLOCKS, ...(hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [])], open: closedStreet, market, marketX: MALL_POS.x, flat: [BAZAAR_AREA, ...STADIUM_GROUNDS] });
+  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: [...MOSQUE_BLOCKS, ...HOSPITAL_BLOCKS, ...(hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [])], open: closedStreet, market, marketX: MALL_POS.x, flat: [BAZAAR_AREA, ...STADIUM_GROUNDS, ...UNIVERSITY_GROUNDS] });
   if (firstBuild) {
     // A few real lights around the square for the night.
     city.lights
@@ -2005,7 +2011,7 @@ if (isAdmin && online) {
   if (params.get('mode')) setMode(params.get('mode'));
   if (PREVIEW) live.ready.then(startWalk); // the preview is about walking: start there
   $('loading').classList.add('done');
-  window.hartna = { stadium, mosque, hospital, university, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { stadium, mosque, hospital, university, worksite, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away

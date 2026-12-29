@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { R } from './city.js';
 import { BAZAAR_AREA } from './bazaar.js';
 import { STADIUM_EDGE, onStadium } from './stadium.js';
+import { UNIVERSITY_EDGE, onUniversity } from './university.js';
 
 // Where a player can stand: a top view of the city in small cells, drawn from the real walls, stalls,
 // trees and fountains, so anything new in the city blocks the way without a list to keep up to date.
@@ -13,7 +14,8 @@ const X0 = BAZAAR_AREA.x0 - 4;
 const X1 = STADIUM_EDGE.x;
 const Z1 = Math.max(R + 4, STADIUM_EDGE.z);
 const NX = Math.ceil((X1 - X0) / CELL);
-const NZ = Math.ceil((2 * Z1) / CELL);
+const Z0 = Math.min(-Z1, UNIVERSITY_EDGE);
+const NZ = Math.ceil((Z1 - Z0) / CELL);
 
 const inCity = (x, z) => Math.abs(x) < R + 2.2 && Math.abs(z) < R;
 const inMarket = (x, z) => x > BAZAAR_AREA.x0 - 1.5 && x < -R + 2 && z > BAZAAR_AREA.z0 && z < BAZAAR_AREA.z1;
@@ -66,7 +68,7 @@ export class Ground {
       const c = cz * NX + cx;
       if (grid[c] < value) grid[c] = value;
     };
-    const p = poly.map((a) => [(a.x - X0) / CELL, (a.z + Z1) / CELL]);
+    const p = poly.map((a) => [(a.x - X0) / CELL, (a.z - Z0) / CELL]);
     let area = 0;
     p.forEach(([ax, az], k) => {
       const [bx, bz] = p[(k + 1) % p.length];
@@ -92,16 +94,16 @@ export class Ground {
 
   topAt(x, z) {
     const cx = Math.floor((x - X0) / CELL);
-    const cz = Math.floor((z + Z1) / CELL);
+    const cz = Math.floor((z - Z0) / CELL);
     return cx < 0 || cz < 0 || cx >= NX || cz >= NZ ? 0 : this.top[cz * NX + cx] / 10;
   }
 
   heightAt(x, z) {
-    return (this.step[Math.floor((z + Z1) / CELL) * NX + Math.floor((x - X0) / CELL)] || 0) / 100;
+    return (this.step[Math.floor((z - Z0) / CELL) * NX + Math.floor((x - X0) / CELL)] || 0) / 100;
   }
 
   free(x, z) {
-    if (!inCity(x, z) && !inMarket(x, z) && !onStadium(x, z)) return false;
+    if (!inCity(x, z) && !inMarket(x, z) && !onStadium(x, z) && !onUniversity(x, z)) return false;
     if (this.topAt(x, z)) return false;
     for (let k = 0; k < 8; k++) if (this.topAt(x + Math.cos((k * Math.PI) / 4) * BODY, z + Math.sin((k * Math.PI) / 4) * BODY)) return false;
     return true;
