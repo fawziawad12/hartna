@@ -6,10 +6,11 @@ import { Ground } from './ground.js';
 import { Signs } from './signs.js';
 import { G, shade } from './mall.js';
 import { LIGHT } from './quality.js';
+import { drawStyled, ROOMS } from './home-styles.js';
 
 // A home from the inside: one room, a scene of its own that is drawn instead of the city. Every home is the same,
 // house or apartment. It starts with a few simple things; the furniture is bought piece by piece (FURNITURE in economy.js),
-// and each piece looks different for boys and for girls.
+// and each piece looks different for boys and for girls. This file has the plain design; the others are in home-styles.js.
 // There is no ceiling, and a wall between the camera and the room is not drawn, like in a doll's house.
 // The room lies around (0, 0): x from -W to W, z from -D to D, the door in the front wall (+z).
 const W = 5.2;
@@ -41,7 +42,7 @@ const disc = new THREE.CylinderGeometry(1, 1, 1, 48);
 const torus = new THREE.TorusGeometry(1, 0.09, 8, 28);
 
 export class Home {
-  // girl: whose furniture; owned: the keys of the pieces they have; sign: what hangs on the wall; night: 0..1
+  // girl: whose furniture; owned: the pieces that stand in it, see furnish(); sign: what hangs on the wall; night: 0..1
   constructor({ girl, owned, sign, night }) {
     this.set = SETS[girl ? 'girl' : 'boy'];
     Object.assign(this, { girl, sign, night });
@@ -56,10 +57,11 @@ export class Home {
     this.furnish(owned);
   }
 
-  // build the room with these pieces, also in place of how it was
-  furnish(owned) {
+  // Build the room with these pieces, also in place of how it was. pieces: at most one of each kind, in the plain design
+  // ('bed') or in another one ('bed:royal').
+  furnish(pieces) {
     this._clear();
-    this.has = new Set(owned);
+    this.has = new Map(pieces.map((ref) => [...ref.split(':'), 'plain'].slice(0, 2)));
     this.room = new THREE.Group();
     // things on or against a wall go away together with it
     this.parts = { floor: new Batch(), back: new Batch(), left: new Batch(), right: new Batch(), front: new Batch() };
@@ -70,6 +72,7 @@ export class Home {
     this._shared(this.sign);
     if (this.girl) this._girl();
     else this._boy();
+    for (const [key, style] of this.has) if (style !== 'plain') drawStyled(this, key, style);
 
     this.walls = {};
     for (const [name, batch] of Object.entries(this.parts)) {
@@ -88,6 +91,10 @@ export class Home {
 
     this.ground = new Ground([this.room]);
     this.ground.sight = (head, dir, far) => far; // nothing hides the room from the camera
+  }
+
+  plain(key) {
+    return this.has.get(key) === 'plain';
   }
 
   _clear() {
@@ -158,9 +165,10 @@ export class Home {
 
   // ---- floor, walls, door and window
   _shell(night) {
-    const s = this.set;
+    const s = { ...this.set, ...ROOMS[this.has.get('walls')]?.[this.girl ? 'girl' : 'boy'] };
     this._box('floor', 0, -0.16, 0, 2 * W + 0.4, 0.3, 2 * D + 0.4, shade(s.trim, 0.7));
-    const rows = 17;
+    if (s.tiles) this._tiles(s.tiles);
+    const rows = s.tiles ? 0 : 17;
     for (let k = 0; k < rows; k++) {
       const z = -D + ((k + 0.5) * 2 * D) / rows;
       let x = -W;
@@ -183,6 +191,7 @@ export class Home {
           y0 = 1;
         }
         put(x, (y0 + y1) / 2, -0.1, w, y1 - y0, 0.2, s.wall);
+        if (s.bands) for (let y = 1.25; y < H - 0.2; y += 0.56) if (y > y0) put(x, y + 0.14, -0.095, w, 0.28, 0.2, s.bands);
       };
       if (gap) {
         const side = (along - gap) / 2;
@@ -190,6 +199,7 @@ export class Home {
         piece(0, gap, 2.55, H);
       } else piece(0, along, 0, H);
       put(0, H - 0.08, 0.03, along, 0.16, 0.1, s.trim);
+      if (s.glow) this.parts[where].add('glow', G.box, at.clone().multiply(mat(0, H - 0.2, 0.03, along, 0.04, 0.05)), s.glow);
       put(0, H + 0.03, -0.1, along + 0.4, 0.07, 0.26, shade(s.trim, 0.9));
     };
     wall('back', 2 * W, mat(0, 0, -D));
@@ -199,7 +209,7 @@ export class Home {
 
     // the door and its frame
     const f = 'front';
-    const wood = s.trim === '#6b4226' ? '#5a3820' : '#c98fa0';
+    const wood = this.girl ? '#c98fa0' : '#5a3820';
     this._box(f, 0, 1.25, D + 0.08, DOOR, 2.5, 0.08, wood);
     for (const y of [0.65, 1.75]) for (const x of [-0.34, 0.34]) this._box(f, x, y, D + 0.03, 0.5, 0.85, 0.04, shade(wood, 1.3));
     for (const x of [-1, 1]) this._box(f, x * (DOOR / 2 + 0.06), 1.3, D - 0.02, 0.14, 2.6, 0.14, s.trim);
@@ -215,10 +225,22 @@ export class Home {
     for (const q of [-1, 1]) this._box('back', x, y + (q * h) / 2, -D + 0.05, w + 0.1, 0.1, 0.1, s.trim);
     this._box('back', x, y, -D + 0.05, w, 0.05, 0.08, s.trim);
     this._box('back', x, y - h / 2 - 0.08, -D + 0.12, w + 0.4, 0.07, 0.26, s.trim);
-    if (!this.has.has('curtains')) return;
+    if (!this.plain('curtains')) return;
     this._shape('back', G.cyl, x, y + h / 2 + 0.22, -D + 0.16, 0.035, w + 1.2, 0.035, '#d4a94a', 'metal', 0, 0, Math.PI / 2);
     for (const q of [-1, 1])
       for (let k = 0; k < 5; k++) this._shape('back', G.cyl, x + q * (w / 2 - 0.02 + k * 0.1), y - 0.05, -D + 0.15 + (k % 2) * 0.035, 0.065, h + 0.5, 0.065, k % 2 ? s.curtain : shade(s.curtain, 0.92));
+  }
+
+  // stone tiles instead of planks: [stone, the other stone, the small squares between them]
+  _tiles([one, other, small]) {
+    const [nx, nz] = [13, 10];
+    const [w, d] = [(2 * W) / nx, (2 * D) / nz];
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < nz; j++) {
+        const [x, z] = [-W + (i + 0.5) * w, -D + (j + 0.5) * d];
+        this._box('floor', x, -0.005, z, w - 0.012, 0.02, d - 0.012, shade((i + j) % 2 ? other : one, 0.96 + ((i * 5 + j * 3) % 4) * 0.025));
+        if (i && j) this._box('floor', x - w / 2, -0.004, z - d / 2, 0.17, 0.022, 0.17, small, 'solid', 0, Math.PI / 4);
+      }
   }
 
   // ---- what everybody has from the first day, until something better takes its place
@@ -252,7 +274,7 @@ export class Home {
   // ---- what both sets have, in their own colours
   _shared(sign) {
     const s = this.set;
-    if (this.has.has('majlis')) {
+    if (this.plain('majlis')) {
       // the sitting corner: low cushions along two walls, with a tray of tea
       const seat = (x, z, w, d) => {
         this._soft('floor', x, 0.14, z, w, 0.28, d, shade(s.light, 0.9), 0.04);
@@ -267,7 +289,7 @@ export class Home {
         this._soft('floor', W - 0.24, 0.78, -2.45 + k * 1.0, 0.24, 0.58, 0.88, [s.soft, s.accent, s.second][k], 0.1, 0, 0, 0.16 * -1);
       }
     }
-    if (this.has.has('tray')) {
+    if (this.plain('tray')) {
       this._shape('floor', G.cyl, 3, 0.19, -1.75, 0.34, 0.34, 0.34, s.wood);
       this._shape('floor', G.cyl, 3, 0.38, -1.75, 0.62, 0.05, 0.62, '#d9ac4c', 'metal');
       this._shape('floor', torus, 3, 0.41, -1.75, 0.6, 0.6, 0.3, '#c7963a', 'metal', Math.PI / 2);
@@ -279,16 +301,16 @@ export class Home {
         this._shape('floor', G.cyl, x, 0.42, z, 0.085, 0.015, 0.085, '#fffaf0');
       }
     }
-    if (this.has.has('lamps')) {
+    if (this.plain('lamps')) {
       // a tall lamp in the corner behind it
       this._shape('floor', G.cyl, W - 0.3, 1, -D + 0.3, 0.03, 2, 0.03, '#d4a94a', 'metal');
       this._shape('floor', lampshade, W - 0.3, 2.1, -D + 0.3, 1.1, 1.1, 1.1, '#e8b878', 'glow');
     }
     // whose home it is
-    this.signs.add(sign, mat(3.0, 2.35, -D + 0.09), 2.7, 0.68, s.trim === '#6b4226' ? '#23405f' : '#8d4f6b', '#ffe9bd');
+    this.signs.add(sign, mat(3.0, 2.35, -D + 0.09), 2.7, 0.68, this.girl ? '#8d4f6b' : '#23405f', '#ffe9bd');
     this._box('back', 3.0, 2.35, -D + 0.04, 2.84, 0.82, 0.08, '#d4a94a', 'metal');
 
-    if (this.has.has('lamps')) {
+    if (this.plain('lamps')) {
       // bedside table with a lamp
       this._soft('floor', -1.95, 0.34, -D + 0.42, 0.62, 0.66, 0.56, s.light, 0.04);
       this._box('floor', -1.95, 0.42, -D + 0.71, 0.5, 0.03, 0.02, shade(s.light, 0.7));
@@ -296,7 +318,7 @@ export class Home {
       this._shape('floor', G.cyl, -1.95, 0.82, -D + 0.4, 0.05, 0.3, 0.05, '#d4a94a', 'metal');
       this._shape('floor', lampshade, -1.95, 1.08, -D + 0.4, 1, 1, 1, '#e8b878', 'glow');
     }
-    if (this.has.has('kitchen')) {
+    if (this.plain('kitchen')) {
       // the kitchen along the left wall: fridge, counter with a sink and a stove, a shelf with plates
       const kx = -W + 0.42;
       this._soft('left', kx, 1.05, 0.72, 0.8, 2.1, 0.86, shade(s.soft, 0.96), 0.07);
@@ -326,7 +348,7 @@ export class Home {
         }
       }
     }
-    if (this.has.has('wardrobe')) {
+    if (this.plain('wardrobe')) {
       // the wardrobe between the bed and the kitchen
       this._soft('left', -W + 0.36, 1.25, -0.62, 0.7, 2.5, 1.5, s.light, 0.04);
       for (const q of [-1, 1]) {
@@ -336,7 +358,7 @@ export class Home {
       }
     }
     // a plant by the door
-    if (this.has.has('plant')) this._plant(W - 0.6, D - 0.6, 1);
+    if (this.plain('plant')) this._plant(W - 0.6, D - 0.6, 1);
   }
 
   _plant(x, z, k) {
@@ -353,8 +375,8 @@ export class Home {
   _boy() {
     const s = this.set;
     const [x, tz] = [-3.75, 1.75]; // the middle of the bed, and of the television
-    if (this.has.has('rug')) this._kilim(-0.4, 0.75, 3.4, 2.3);
-    if (this.has.has('bed')) {
+    if (this.plain('rug')) this._kilim(-0.4, 0.75, 3.4, 2.3);
+    if (this.plain('bed')) {
       // bed
       this._box('floor', x, 0.24, -2.85, 2.0, 0.26, 2.6, s.wood);
       for (const dx of [-0.9, 0.9]) for (const z of [-4.05, -1.65]) this._box('floor', x + dx, 0.1, z, 0.14, 0.2, 0.14, shade(s.wood, 0.7));
@@ -365,7 +387,7 @@ export class Home {
       for (const z of [-2.75, -2.2, -1.9]) this._soft('floor', x, 0.6, z, 2.0, 0.265, z < -2.5 ? 0.34 : 0.1, z < -2.5 ? s.soft : s.accent, 0.08);
       for (const q of [-1, 1]) this._soft('floor', x + q * 0.44, 0.75, -3.7, 0.78, 0.2, 0.5, q < 0 ? '#ffffff' : s.second, 0.1, 0.3);
     }
-    if (this.has.has('desk')) {
+    if (this.plain('desk')) {
       // desk, screen, chair
       this._box('floor', 0.15, 0.86, -D + 0.42, 2.0, 0.07, 0.8, s.light);
       for (const q of [-1, 1]) this._box('floor', 0.15 + q * 0.92, 0.42, -D + 0.42, 0.08, 0.84, 0.72, '#33302f');
@@ -378,7 +400,7 @@ export class Home {
       this._chair(0.15, -D + 1.3, '#33302f', s.accent);
       for (let k = 0; k < 5; k++) this._box('floor', -0.72 + k * 0.075, 1.04 + (k % 2) * 0.02, -D + 0.25, 0.06, 0.3 + (k % 2) * 0.04, 0.22, [s.accent, s.cloth, s.second, '#5f8a5a', '#8a3b3b'][k]);
     }
-    if (this.has.has('corner')) {
+    if (this.plain('corner')) {
       // television with a game, on the right
       this._box('floor', W - 0.3, 0.3, tz, 0.5, 0.5, 2.2, s.wood);
       for (const q of [-1, 0, 1]) this._box('floor', W - 0.56, 0.3, tz + q * 0.71, 0.03, 0.38, 0.64, shade(s.wood, 1.35));
@@ -390,7 +412,7 @@ export class Home {
       this._shape('floor', G.sphere, 2.7, 0.3, tz, 0.56, 0.36, 0.56, s.accent);
       this._shape('floor', G.sphere, 2.42, 0.56, tz, 0.3, 0.42, 0.46, shade(s.accent, 0.92));
     }
-    if (this.has.has('hobby')) {
+    if (this.plain('hobby')) {
       // a football, weights and a skateboard
       this._ball(-1.6, 0.19, 2.9);
       for (const z of [-0.18, 0.18]) this._shape('floor', G.cyl, -2.6, 0.13, 3.75 + z, 0.13, 0.12, 0.13, '#33353b', 'solid', Math.PI / 2);
@@ -398,7 +420,7 @@ export class Home {
       this._soft('front', 1.75, 0.68, D - 0.17, 0.32, 1.25, 0.05, s.second, 0.02, 0.12);
       for (const y of [0.3, 1.02]) for (const q of [-1, 1]) this._shape('front', G.cyl, 1.75 + q * 0.12, y, D - 0.25 + (y - 0.68) * 0.12, 0.05, 0.05, 0.05, '#f4efe4', 'solid', 0, 0, Math.PI / 2);
     }
-    if (this.has.has('wall')) {
+    if (this.plain('wall')) {
       // cups on a shelf over the bed, and a scarf on the wall
       this._box('back', x, 1.98, -D + 0.18, 1.7, 0.06, 0.34, s.wood);
       for (const [dx, k] of [[-0.55, 0.8], [0, 1.1], [0.55, 0.8]]) {
@@ -415,7 +437,7 @@ export class Home {
   _girl() {
     const s = this.set;
     const [x, tz] = [-3.75, 1.75]; // the middle of the bed, and of the dressing table
-    if (this.has.has('rug')) {
+    if (this.plain('rug')) {
       // a round rug with a flower
       this._shape('floor', disc, -0.4, 0.012, 0.8, 1.65, 0.024, 1.65, s.soft);
       this._shape('floor', disc, -0.4, 0.018, 0.8, 1.45, 0.028, 1.45, s.cloth);
@@ -423,7 +445,7 @@ export class Home {
       for (let k = 0; k < 8; k++) this._shape('floor', G.cyl, -0.4 + Math.sin((k * Math.PI) / 4) * 0.62, 0.026, 0.8 + Math.cos((k * Math.PI) / 4) * 0.62, 0.3, 0.03, 0.3, k % 2 ? '#c9b2e2' : '#f1b5c4');
       this._shape('floor', G.cyl, -0.4, 0.03, 0.8, 0.34, 0.03, 0.34, s.second);
     }
-    if (this.has.has('bed')) {
+    if (this.plain('bed')) {
       // bed, with a canopy of cloth on four posts
       this._soft('floor', x, 0.24, -2.85, 2.0, 0.3, 2.6, s.wood, 0.06);
       this._soft('floor', x, 0.85, -D + 0.13, 2.0, 1.2, 0.18, s.cloth, 0.09);
@@ -451,7 +473,7 @@ export class Home {
       }
       this._bear(x + 0.1, 0.77, -2.35);
     }
-    if (this.has.has('desk')) {
+    if (this.plain('desk')) {
       // a white desk with flowers and books, and a pink chair
       this._soft('floor', 0.15, 0.86, -D + 0.42, 2.0, 0.08, 0.8, s.wood, 0.035);
       for (const q of [-1, 1]) for (const z of [0.12, 0.72]) this._shape('floor', G.cyl, 0.15 + q * 0.9, 0.42, -D + z, 0.04, 0.84, 0.04, s.second, 'metal');
@@ -464,7 +486,7 @@ export class Home {
       for (let k = 0; k < 4; k++) this._box('floor', -0.6, 0.93 + k * 0.055, -D + 0.42, 0.34 - k * 0.02, 0.05, 0.26, [s.cloth, s.accent, s.second, '#9cc7b4'][k], 'solid', 0, k * 0.12);
       this._chair(0.15, -D + 1.3, s.second, s.cloth, 'metal');
     }
-    if (this.has.has('corner')) {
+    if (this.plain('corner')) {
       // the dressing table on the right, a round mirror with little lamps around it
       this._soft('floor', W - 0.36, 0.8, tz, 0.62, 0.14, 1.7, s.wood, 0.05);
       for (const q of [-1, 1]) {
@@ -483,7 +505,7 @@ export class Home {
       this._shape('floor', G.cyl, 3.85, 0.03, tz, 0.24, 0.04, 0.24, s.second, 'metal');
       this._shape('floor', new THREE.CylinderGeometry(0.33, 0.31, 0.2, 22), 3.85, 0.5, tz, 1, 1, 1, s.cloth);
     }
-    if (this.has.has('wall')) {
+    if (this.plain('wall')) {
       // butterflies over the bed
       for (const [dx, y, k] of [[-0.6, 2.2, 1], [-0.1, 2.5, 0.8], [0.45, 2.25, 1.1]])
         for (const q of [-1, 1]) {
@@ -491,7 +513,7 @@ export class Home {
           this._shape('back', G.sphere, x + dx + q * 0.07 * k, y - 0.08 * k, -D + 0.05, 0.07 * k, 0.08 * k, 0.02, s.cloth, 'solid', 0, q * 0.5, 0);
         }
     }
-    if (this.has.has('hobby')) {
+    if (this.plain('hobby')) {
       // fairy lights along the wall and a pouf
       for (let k = 0; k <= 34; k++) {
         const t = k / 34;
@@ -499,7 +521,7 @@ export class Home {
       }
       this._soft('floor', -2.4, 0.22, 3.55, 0.75, 0.42, 0.75, s.accent, 0.18); // a pouf
     }
-    if (this.has.has('kitchen')) this._flowers(-W + 0.4, 0.97, 3.35);
+    if (this.plain('kitchen')) this._flowers(-W + 0.4, 0.97, 3.35);
   }
 
   // ---- single things

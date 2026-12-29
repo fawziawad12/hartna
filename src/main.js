@@ -32,7 +32,7 @@ import { Stadium, STADIUM_GROUNDS, STADIUM_POS, nearStadium } from './stadium.js
 import { ltr } from './signs.js';
 import { LIGHT, restartIfLost } from './quality.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
-import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, furnitureFor, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, nextShift, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
+import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, furnitureFor, pieceOf, STYLES, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, nextShift, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -870,7 +870,7 @@ function enterHome() {
   outside = { x, z, yaw: yaw + Math.PI };
   live.stop();
   const name = ltr('@' + walkName);
-  home = new Home({ girl: w.data.character === 'girl', owned: myFurniture(), sign: which === 'flat' ? `شقة ${flatOf(w)} · ${name}` : `بيت ${name}`, night });
+  home = new Home({ girl: w.data.character === 'girl', owned: standing(), sign: which === 'flat' ? `شقة ${flatOf(w)} · ${name}` : `بيت ${name}`, night });
   renderPass.scene = home.scene;
   bloom.strength = HOME_BLOOM;
   Object.assign(w.drive, INSIDE);
@@ -885,7 +885,7 @@ function enterHome() {
 function leaveHome() {
   if (!home) return;
   closePanels();
-  tried = null;
+  tried.clear();
   roomOverPanel(true);
   home.dispose();
   home = null;
@@ -902,27 +902,49 @@ function leaveHome() {
   live.told = walker.jumpedAt; // nobody needs to hear of the jumps in there
 }
 // ---- Furniture: bought piece by piece, and tried in my own room before paying
-let tried = null; // the key of the piece that stands there only to look at
+const tried = new Map(); // piece => which one stands there only to look at: { bed: 'bed:royal' }
+let style = 'plain'; // the design that the list shows
 const pockets = new Map(); // the preview has no account: play money for each of its two people
 const myData = () => (PREVIEW ? residentOf(walkName)?.data : me);
 const myFurniture = () => (myData()?.assets || []).filter((a) => a.type === 'furniture').map((a) => a.ref);
-const myPocket = () => (PREVIEW ? (pockets.get(walkName) ?? 700) : me ? moneyNow(meNow()) : 0);
+const myPocket = () => (PREVIEW ? (pockets.get(walkName) ?? 3000) : me ? moneyNow(meNow()) : 0);
+// Somebody can have the same piece in two designs. Which one stands in the room is remembered in this browser only,
+// since nobody else sees it; otherwise it is the most expensive one.
+const chosen = () => JSON.parse(store.get(`home:${walkName}`) || '{}');
+const choose = (ref) => store.set(`home:${walkName}`, JSON.stringify({ ...chosen(), [ref.split(':')[0]]: ref }));
+function myRoom() {
+  const mine = [...myFurniture(), 'walls'];
+  const pick = chosen();
+  const room = {};
+  for (const ref of mine.sort((a, b) => (pieceOf(a)?.price || 0) - (pieceOf(b)?.price || 0))) if (pieceOf(ref)) room[ref.split(':')[0]] = ref;
+  for (const [key, ref] of Object.entries(pick)) if (mine.includes(ref)) room[key] = ref;
+  return room;
+}
+const standing = () => Object.values({ ...myRoom(), ...Object.fromEntries(tried) });
 function refurnish() {
   renderFurniture();
   if (!home) return;
-  home.furnish([...myFurniture(), ...(tried ? [tried] : [])]);
+  home.furnish(standing());
   const w = residentOf(walkName);
   if (w?.drive) Object.assign(w.drive, home.ground.nearest(w.drive.x, w.drive.z)); // not inside the new piece
 }
+const tryingAll = () => furnitureFor(myData()?.character, style).every((f) => tried.get(f.key) === f.ref || myRoom()[f.key] === f.ref);
 function furnitureRows(room) {
   const owned = myFurniture();
-  return furnitureFor(myData()?.character)
-    .map((f) => {
-      const have = owned.includes(f.key);
-      const act = have ? '<span class="own">عندك ✅</span>' : `${room ? `<button class="ghost" data-try="${f.key}" aria-pressed="${tried === f.key}">${tried === f.key ? 'شيلها' : 'جرّبها'}</button>` : ''}${myData() ? `<button class="gold sm" data-furnish="${f.key}">اشتري</button>` : ''}`;
-      return `<div class="item"><div class="ic">${f.emoji}</div><div class="tx"><b>${f.ar}</b><span class="pr">${fmt(f.price)} ${CURRENCY.emoji}</span></div>${act}</div>`;
-    })
-    .join('');
+  const stands = myRoom();
+  const list = furnitureFor(myData()?.character, style);
+  const tabs = `<div class="styles">${STYLES.map((s) => `<button data-style="${s.key}" aria-pressed="${s.key === style}">${s.emoji} ${s.ar}</button>`).join('')}</div>`;
+  const whole = room && tried.size + list.some((f) => stands[f.key] !== f.ref) ? `<button class="ghost whole" data-whole aria-pressed="${!!tried.size && tryingAll()}">${tried.size && tryingAll() ? 'رجّع غرفتي' : `👀 شوف الغرفة كلها ${STYLES.find((s) => s.key === style).ar}`}</button>` : '';
+  const rows = list.map((f) => {
+    const have = !f.price || owned.includes(f.ref);
+    if (!room && !f.price) return '';
+    const on = tried.get(f.key) === f.ref;
+    const act = have
+      ? !room || (stands[f.key] === f.ref && !tried.has(f.key)) ? `<span class="own">${room ? 'محطوطة' : 'عندك'} ✅</span>` : `<button class="ghost" data-put="${f.ref}">حطّها</button>`
+      : `${room ? `<button class="ghost" data-try="${f.ref}" aria-pressed="${on}">${on ? 'شيلها' : 'جرّبها'}</button>` : ''}${myData() ? `<button class="gold sm" data-furnish="${f.ref}">اشتري</button>` : ''}`;
+    return `<div class="item"><div class="ic">${f.emoji}</div><div class="tx"><b>${f.ar}</b><span class="pr">${f.price ? `${fmt(f.price)} ${CURRENCY.emoji}` : 'ببلاش'}</span></div>${act}</div>`;
+  });
+  return tabs + whole + rows.join('');
 }
 function renderFurniture() {
   $('shop-furniture').innerHTML = furnitureRows(false);
@@ -938,30 +960,46 @@ function roomOverPanel(leaving) {
   open ? camera.setViewOffset(w, h, phone ? 0 : w * 0.13, phone ? h * 0.13 : 0, w, h) : camera.clearViewOffset();
 }
 let buyingPiece = false;
-async function buyPiece(key) {
+async function buyPiece(ref) {
   if (buyingPiece) return;
-  const f = furnitureFor(myData()?.character).find((x) => x.key === key);
+  const f = pieceOf(ref, myData()?.character);
   const said = `مبروك! ${f.ar} ببيتك هلأ ${f.emoji}`;
   const bought = () => {
-    if (tried === key) tried = null;
+    choose(ref);
+    tried.delete(f.key);
     refurnish();
   };
   if (PREVIEW) {
     if (myPocket() < f.price) return toast('ما معك مصاري كفاية 🪙', true);
     pockets.set(walkName, myPocket() - f.price);
-    myData().assets.push({ type: 'furniture', ref: key });
+    myData().assets.push({ type: 'furniture', ref });
     bought();
     return toast(said);
   }
   buyingPiece = true;
-  await act('buy', { p_type: 'furniture', p_ref: key }, said, bought);
+  await act('buy', { p_type: 'furniture', p_ref: ref }, said, bought);
   buyingPiece = false;
 }
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-furnish], [data-try]');
+  const b = e.target.closest('[data-furnish], [data-try], [data-put], [data-style], [data-whole]');
   if (!b) return;
-  if (b.dataset.furnish) return buyPiece(b.dataset.furnish);
-  tried = tried === b.dataset.try ? null : b.dataset.try;
+  const d = b.dataset;
+  if (d.furnish) return buyPiece(d.furnish);
+  if (d.style) {
+    style = d.style;
+    return renderFurniture();
+  }
+  if (d.put) {
+    choose(d.put);
+    tried.delete(d.put.split(':')[0]);
+  } else if (d.try) {
+    const key = d.try.split(':')[0];
+    tried.get(key) === d.try ? tried.delete(key) : tried.set(key, d.try);
+  } else {
+    const stop = tried.size && tryingAll();
+    tried.clear();
+    if (!stop) for (const f of furnitureFor(myData()?.character, style)) if (myRoom()[f.key] !== f.ref) tried.set(f.key, f.ref);
+  }
   refurnish();
 });
 $('furnish-open').onclick = () => {
@@ -1513,7 +1551,7 @@ const SHOP_LABEL = (type, ref) => {
   if (type === 'apartment') return `🔑 شقة ${ref} ب${complexOf(ref)?.ar || 'المجمع'}`;
   if (type === 'mallshop') return `🏬 محل ${ref} بالمجمع`;
   if (type === 'furniture') {
-    const f = furnitureFor(me?.character).find((x) => x.key === ref);
+    const f = pieceOf(ref, me?.character);
     return f ? `${f.emoji} ${f.ar}` : ref;
   }
   if (type === 'outfit') return `👕 ${CLOTHES.find((c) => c.key === ref)?.ar || ref}`;
@@ -2201,7 +2239,7 @@ if (isAdmin && online) {
     live.ready.catch(() => {}).then(() => play('fawzi_fmd'));
   }
   $('loading').classList.add('done');
-  window.hartna = { stadium, mosque, hospital, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { get home() { return home; }, stadium, mosque, hospital, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away

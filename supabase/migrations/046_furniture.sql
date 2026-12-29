@@ -1,13 +1,14 @@
 -- Furniture for one's own home, bought piece by piece (FAWZI, 2026-12-29). Safe to run again. Run it before the site update.
 begin;
 
--- the same keys and prices as FURNITURE in src/economy.js
+-- the same keys and prices as FURNITURE and STYLES in src/economy.js: 'bed' is the plain bed, 'bed:royal' the royal one
 create or replace function hartna_furniture(p_ref text) returns int
 language sql immutable set search_path = public as $$
-  select f.price from (values
-    ('plant', 25), ('rug', 40), ('curtains', 40), ('lamps', 40), ('tray', 60), ('wall', 60), ('hobby', 60), ('wardrobe', 120),
+  select f.price * s.times from (values
+    ('plant', 25), ('rug', 40), ('curtains', 40), ('lamps', 40), ('tray', 60), ('wall', 60), ('hobby', 60), ('walls', 100), ('wardrobe', 120),
     ('desk', 150), ('bed', 200), ('majlis', 250), ('kitchen', 250), ('corner', 300)
-  ) f(key, price) where f.key = p_ref
+  ) f(key, price), (values ('', 1), (':modern', 2), (':heritage', 3), (':royal', 5)) s(style, times)
+  where f.key || s.style = p_ref and p_ref <> 'walls' -- the plain walls are everybody's
 $$;
 
 create unique index if not exists items_furniture_once on items (owner, ref) where type = 'furniture';

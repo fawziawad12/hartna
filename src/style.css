@@ -186,7 +186,10 @@ body.at-home #furnish.show { display: block; }
 #furnish p { margin: 2px 0 6px; }
 #furnish-close { position: absolute; top: 4px; left: 4px; width: 44px; height: 44px; background: none; border: 0; color: var(--ink); font-size: 16px; cursor: pointer; }
 #furnish .item button, #shop-furniture button { min-height: 40px; margin: 0; white-space: nowrap; }
-#furnish .item [aria-pressed=true] { border-color: var(--gold); background: rgba(255,197,110,.25); }
+.styles { display: flex; gap: 6px; margin: 6px 0; }
+.styles button { flex: 1; min-height: 44px; margin: 0; padding: 4px 2px; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+#furnish .whole { width: 100%; min-height: 44px; margin: 0 0 4px; }
+:is(#furnish .item, .styles, #furnish) [aria-pressed=true] { border-color: var(--gold); background: rgba(255,197,110,.25); }
 .item .own { flex: none; color: #9be29b; font-size: 13px; }
 #shop summary { cursor: pointer; padding: 10px 0; font-size: 14px; }
 @media (max-width: 640px) { #furnish { left: 10px; right: 10px; width: auto; top: auto; bottom: 10px; height: 42%; } body.at-home:has(#furnish.show) :is(#walk-exit, #leave, #furnish-open, #swap) { display: none; } }
