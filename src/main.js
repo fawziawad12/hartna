@@ -27,6 +27,7 @@ import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOAR
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Mosque, MOSQUE_BLOCKS, closedStreet } from './mosque.js';
 import { Hospital, HOSPITAL, HOSPITAL_BLOCKS, onHospital } from './hospital.js';
+import { University, UNIVERSITY_BLOCKS, onUniversity } from './university.js';
 import { Stadium, STADIUM_GROUNDS, STADIUM_POS, nearStadium } from './stadium.js';
 import { ltr } from './signs.js';
 import { LIGHT, restartIfLost } from './quality.js';
@@ -84,13 +85,14 @@ scene.add(sun, sun.target);
 
 const materials = createMaterials();
 let city;
-const graph = buildStreetGraph(BAZAAR_LANES, (x, z) => closedStreet(x, z) || onHospital(x, z));
+const graph = buildStreetGraph(BAZAAR_LANES, (x, z) => closedStreet(x, z) || onHospital(x, z) || onUniversity(x, z));
 const minaret = new Minaret(scene, materials);
 const mosque = new Mosque(scene, materials);
 const hospital = new Hospital(scene, materials);
+const university = new University(scene, materials);
 const stadium = new Stadium(scene, renderer, sky, { stages: isAdmin && params.has('stages') });
 // the buildings that the winning ideas became: people can walk into them
-const landmarks = [mosque, hospital];
+const landmarks = [mosque, hospital, university];
 const landmarkAt = (x, z) => landmarks.find((l) => l.zone(x, z));
 let mall = null; // appears when the city data has a mall
 let complexes = []; // the apartment complexes, together with the mall
@@ -815,6 +817,7 @@ function myDoor() {
 }
 $('go-mosque').onclick = () => walkTo(mosque.door);
 $('go-hospital').onclick = () => walkTo(hospital.door);
+$('go-university').onclick = () => walkTo(university.door);
 $('go-stadium').onclick = () => walkTo(stadium.door);
 $('go-home').onclick = () => {
   const door = myDoor();
@@ -927,7 +930,7 @@ function buildTheCity(list, hasMall) {
   if (city) city.dispose();
   ownersSig = sig;
   ground = null;
-  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: [...MOSQUE_BLOCKS, ...HOSPITAL_BLOCKS, ...(hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [])], open: closedStreet, market, marketX: MALL_POS.x, flat: [BAZAAR_AREA, ...STADIUM_GROUNDS] });
+  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: [...MOSQUE_BLOCKS, ...HOSPITAL_BLOCKS, ...UNIVERSITY_BLOCKS, ...(hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [])], open: closedStreet, market, marketX: MALL_POS.x, flat: [BAZAAR_AREA, ...STADIUM_GROUNDS] });
   if (firstBuild) {
     // A few real lights around the square for the night.
     city.lights
@@ -1020,7 +1023,7 @@ function visitLandmark(l) {
   setMode('orbit');
   showHome(null);
   controls.autoRotate = false;
-  const { look, from, back } = l === mosque ? { look: [0, 9, -12], from: [-9, 15, -48], back: -8 } : { look: [0, 9, 4], from: [-10, 14, 40], back: 12 };
+  const { look, from, back } = l.view || (l === mosque ? { look: [0, 9, -12], from: [-9, 15, -48], back: -8 } : { look: [0, 9, 4], from: [-10, 14, 40], back: 12 });
   controls.target.copy(lookNow.copy(l.toWorld(...look)));
   camera.position.copy(l.toWorld(from[0], from[1], from[2] + (camera.aspect < 1 ? back : 0)));
 }
@@ -2002,7 +2005,7 @@ if (isAdmin && online) {
   if (params.get('mode')) setMode(params.get('mode'));
   if (PREVIEW) live.ready.then(startWalk); // the preview is about walking: start there
   $('loading').classList.add('done');
-  window.hartna = { stadium, mosque, hospital, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { stadium, mosque, hospital, university, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away

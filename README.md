@@ -86,6 +86,10 @@ The minaret in the square grows with the follower count (`src/minaret.js`): abou
 
 The writer's home gets a decoration of its own: `HONOURS` in `src/economy.js`, drawn by `honourHome` in `src/mall.js`.
 
+## The university
+
+`src/university.js`: جامعة الشام, the idea with the most likes on the stadium reel, by @ha_alhusein. It fills three blocks along the southern wall, with a garden across the street. The clock on its tower shows Riyadh time. Its doors are closed («الافتتاح قريباً») until studying is built; only the garden can be walked.
+
 ## Files
 
 - `src/city.js`: alleys, houses, domes, mashrabiyas, lanterns, shops, arches, khan, walls, oasis

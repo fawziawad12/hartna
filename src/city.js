@@ -603,7 +603,9 @@ export function buildStreetGraph(lanes = null, closed = null) {
     const number = new Map();
     nodes.forEach((o, k) => shut[k] || number.set(k, number.size));
     const left = nodes.filter((o, k) => !shut[k]);
-    for (const o of left) o.n = o.n.filter((k) => !shut[k]).map((k) => number.get(k));
+    // a street between two crossings can be built on too (the university)
+    const open = (o, k) => !shut[k] && !closed((o.p.x + nodes[k].p.x) / 2, (o.p.y + nodes[k].p.y) / 2);
+    for (const o of left) o.n = o.n.filter((k) => open(o, k)).map((k) => number.get(k));
     nodes.splice(0, nodes.length, ...left);
   }
   const street = new Map(nodes.map((o, k) => [`${o.p.x},${o.p.y}`, k]));
