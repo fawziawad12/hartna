@@ -346,6 +346,56 @@ export const change = (look, key) => (look.includes(key) ? look.filter((k) => k 
 export const outfitName = (look) => look.join(',') || 'hartna';
 export const priceOf = (look) => look.reduce((n, k) => n + cloth(k).price, 0);
 
+// ---- Furniture ---------------------------------------------------------------
+// For one's own home, bought once each. A piece is written as 'bed' in the plain design and as 'bed:royal' in another one.
+// Keys, prices and `times` are also in hartna_furniture() (046_furniture.sql). The plain design is drawn in home.js, the
+// others in home-styles.js. girl: her name for a piece that is something else in her room; names: what it is in a design.
+export const STYLES = [
+  { key: 'plain', ar: 'عادي', emoji: '🪵', times: 1 },
+  { key: 'modern', ar: 'مودرن', emoji: '💠', times: 2 },
+  { key: 'heritage', ar: 'تراثي', emoji: '🪔', times: 3 },
+  { key: 'royal', ar: 'ملكي', emoji: '👑', times: 5 },
+];
+export const FURNITURE = [
+  { key: 'plant', emoji: '🪴', ar: 'نبتة', price: 25, names: { modern: 'نبتة بورق عريض', heritage: 'شجرة ليمون بجرّة', royal: 'ورد بمزهرية ذهب' } },
+  { key: 'rug', emoji: '🧶', ar: 'سجادة', price: 40, names: { modern: 'سجادة دواير', heritage: 'سجادة بنجوم', royal: 'سجادة القصر' } },
+  { key: 'curtains', emoji: '🪟', ar: 'برادي', price: 40, names: { modern: 'برادي بإضاءة', heritage: 'برادي مربوطة', royal: 'برادي مخمل بتاج' } },
+  { key: 'lamps', emoji: '💡', ar: 'لمبتين وكومودينا', price: 40, names: { modern: 'إضاءة وكومودينا', heritage: 'فوانيس نحاس وكومودينا', royal: 'شمعدانات ذهب وكومودينا' } },
+  { key: 'tray', emoji: '🫖', ar: 'صينية شاي', price: 60, names: { modern: 'طاولة شاي مدوّرة', heritage: 'طاولة شاي صدف', royal: 'طاولة شاي رخام وذهب' } },
+  {
+    key: 'wall', emoji: '🏆', ar: 'رف كاسات', price: 60, names: { modern: 'خلايا ضو عالحيط', heritage: 'صحون نحاس ونجمة', royal: 'لوحة المدينة بإطار ذهب' },
+    girl: { emoji: '🦋', ar: 'فراشات عالحيط', names: { modern: 'قلب ضو عالحيط', heritage: 'صحون نحاس ونجمة', royal: 'لوحة المدينة بإطار ذهب' } },
+  },
+  {
+    key: 'hobby', emoji: '⚽', ar: 'فوتبول وأثقال', price: 60, names: { modern: 'سلة وأثقال', heritage: 'عود وطاولة زهر', royal: 'شطرنج ذهب' }, icons: { modern: '🏀', heritage: '🎲', royal: '♟️' },
+    girl: { emoji: '✨', ar: 'لمبات زينة وبوف', names: { modern: 'بيانو', heritage: 'عود وطاولة زهر', royal: 'قيثارة ذهب' }, icons: { modern: '🎹', heritage: '🎲', royal: '🎼' } },
+  },
+  { key: 'walls', emoji: '🧱', ar: 'الحيطان والأرض', price: 100, names: { modern: 'حيطان وأرض بإضاءة', heritage: 'حيطان حجر وبلاط', royal: 'أرض رخام وحيطان قصر' } },
+  { key: 'wardrobe', emoji: '🗄️', ar: 'خزانة', price: 120, names: { modern: 'خزانة بمراية', heritage: 'خزانة صدف', royal: 'خزانة قصر' } },
+  {
+    key: 'desk', emoji: '🖥️', ar: 'مكتب وكمبيوتر', price: 150, names: { modern: 'مكتب ألعاب بشاشتين', heritage: 'مكتب صدف', royal: 'مكتب رخام وذهب' }, icons: { heritage: '🖋️', royal: '🖋️' },
+    girl: { emoji: '💻', ar: 'مكتب ولابتوب وورد' },
+  },
+  { key: 'bed', emoji: '🛏️', ar: 'تخت خشب', price: 200, names: { modern: 'تخت بإضاءة', heritage: 'تخت صدف', royal: 'تخت ملكي بتاج' }, girl: { ar: 'تخت بستارة ودبدوب' } },
+  { key: 'majlis', emoji: '🛋️', ar: 'قعدة عربية', price: 250, names: { modern: 'كنب بإضاءة', heritage: 'مجلس خشب وصدف', royal: 'مجلس مخمل وذهب' } },
+  { key: 'kitchen', emoji: '🍳', ar: 'مطبخ كامل', price: 250, names: { modern: 'مطبخ مودرن', heritage: 'مطبخ خشب ونحاس', royal: 'مطبخ رخام وذهب' } },
+  {
+    key: 'corner', emoji: '📺', ar: 'تلفزيون ولعبة فوتبول', price: 300, names: { modern: 'شاشة كبيرة وكرسي ألعاب', heritage: 'تلفزيون بإطار صدف', royal: 'شاشة ذهب وعرش' },
+    girl: { emoji: '🪞', ar: 'تسريحة بمراية ولمبات', names: { modern: 'تسريحة بمراية ضو', heritage: 'تسريحة صدف', royal: 'تسريحة الأميرة' } },
+  },
+];
+// everything in one design: { ref, key, emoji, ar, price }. The plain walls and floor are everybody's from the start.
+export function furnitureFor(character, style = 'plain') {
+  const { times } = STYLES.find((s) => s.key === style);
+  return FURNITURE.map((f) => {
+    const own = { ...f, ...(character === 'girl' && f.girl) };
+    return style === 'plain'
+      ? { ref: f.key, key: f.key, emoji: own.emoji, ar: own.ar, price: f.key === 'walls' ? 0 : f.price }
+      : { ref: `${f.key}:${style}`, key: f.key, emoji: own.icons?.[style] || own.emoji, ar: own.names[style], price: f.price * times };
+  });
+}
+export const pieceOf = (ref, character) => furnitureFor(character, STYLES.find((s) => s.key === ref?.split(':')[1])?.key).find((f) => f.ref === ref);
+
 // ---- The leaderboard ---------------------------------------------------------
 // Same rules as hartna_wealth() and hartna_close_week() in supabase/migrations/011_mall.sql:
 // wealth = live money + the price of everything bought (gifts count as 0), the city's own accounts left out.
@@ -355,6 +405,7 @@ const NOT_RANKED = [INSTAGRAM, 'fawzi_1_1']; // keep in sync with settings.board
 const pricePaid = (a, apartmentPrice) => {
   if (a.type === 'mallshop') return MALL.shopPrice;
   if (a.type === 'apartment') return apartmentPrice;
+  if (a.type === 'furniture') return pieceOf(a.ref)?.price || 0;
   if (a.type === 'outfit') return a.gift ? 0 : cloth(a.ref)?.price || 0;
   return SHOP.find((i) => i.key === a.type)?.price || 0;
 };

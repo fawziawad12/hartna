@@ -73,6 +73,9 @@
       <div id="shop-spend"></div>
       <h3>شو بتقدر تشتري؟</h3>
       <div id="shop-items"></div>
+      <h3>🛋️ متجر الفرش</h3>
+      <div class="item"><div class="ic">🏠</div><div class="tx"><b>افرش بيتك</b><span>فوت بيتك وجرّب كل قطعة بمكانها قبل ما تشتريها</span></div><button class="gold sm" id="shop-home">فوت</button></div>
+      <details><summary>كل القطع وأسعارها</summary><div id="shop-furniture"></div></details>
       <h3>👕 متجر الأواعي</h3>
       <div class="item"><div class="ic">🧥</div><div class="tx"><b>شخصيتك وأواعيك</b><span>اختار وجهك وشعرك وجرّب اللبس من كل الجهات</span></div><button class="gold sm" id="shop-try">جرّب</button></div>
       <button class="gold" id="shop-login" hidden>👤 سجّل دخول لتشتري</button>
@@ -94,6 +97,12 @@
       <div id="acct-body"></div>
       <div id="admin-tools" hidden></div>
     </section>
+    <section id="furnish">
+      <button id="furnish-close" aria-label="سكّر">✕</button>
+      <h2>🛋️ افرش بيتك</h2>
+      <p id="furnish-money" class="money"></p>
+      <div id="furnish-items"></div>
+    </section>
     <aside id="note" hidden>
       <button id="note-close" aria-label="سكّر">✕</button>
       <b id="note-title"></b>
@@ -108,9 +117,14 @@
     <button id="walk-exit">↩️ رجوع للمدينة</button>
     <div id="walk-live"></div>
     <div id="walk-go"><button id="go-mosque">🕌 المسجد</button><button id="go-hospital">🏥 المستشفى</button><button id="go-stadium">🏟️ الملعب</button><button id="go-home">🏠 بيتي</button></div>
+    <button id="furnish-open">🛋️ افرش بيتك</button>
+    <button id="leave">🚪 اطلع من البيت</button>
+    <button id="enter" hidden></button>
+    <button id="swap" hidden></button>
     <div id="stick" aria-label="عصا المشي"><i></i></div>
     <button id="jump" aria-label="نط">⬆️<span>نط</span></button>
   </div>
+  <div id="blink"></div>
   <section id="wardrobe" aria-label="غرفة القياس" hidden></section>
   <button id="exit-clean" class="back-btn" title="Esc">↩️ رجوع</button>
   <button id="exit-reels" class="back-btn admin-only">↩️ رجوع من الريلز</button>

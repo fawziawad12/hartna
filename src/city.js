@@ -140,8 +140,9 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
   function facade(F, L, floors, stone, opts = {}) {
     const darker = shade(stone, 0.82);
     const wood = pick(rng, WOOD);
-    let doorX = (r() - 0.5) * Math.max(0, L - 3.2);
-    if (!opts.noDoor && L >= 3) {
+    const doorX = (r() - 0.5) * Math.max(0, L - 3.2);
+    const hasDoor = !opts.noDoor && L >= 3;
+    if (hasDoor) {
       box('solid', inF(F, doorX, 1.35, 0.03, 1.7, 2.7, 0.08), shade(stone, 1.08));
       box('solid', inF(F, doorX, 1.05, 0.06, 1.15, 2.1, 0.1), wood);
       batch.add('solid', G.halfDisc, inF(F, doorX, 2.1, 0.06, 0.575, 0.575, 0.1), wood);
@@ -173,7 +174,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
         }
       }
     }
-    return doorX;
+    return hasDoor ? doorX : null;
   }
 
   function house(bx, bz, rc, id, owner) {
@@ -234,7 +235,11 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
     if (Math.abs(rc.z0 + B / 2) < 0.01) faces.push({ x: cx, z: bz + rc.z0, yaw: Math.PI, L: w });
     if (Math.abs(rc.x1 - B / 2) < 0.01) faces.push({ x: bx + rc.x1, z: cz, yaw: Math.PI / 2, L: d });
     if (Math.abs(rc.x0 + B / 2) < 0.01) faces.push({ x: bx + rc.x0, z: cz, yaw: -Math.PI / 2, L: d });
-    faces.forEach((f, i) => facade(frame(f.x, f.z, f.yaw), f.L, floors, stone, { noDoor: i > 0 && r() < 0.5 }));
+    const doors = []; // { x, z, yaw }: in the wall, looking out to the street
+    faces.forEach((f, i) => {
+      const along = facade(frame(f.x, f.z, f.yaw), f.L, floors, stone, { noDoor: i > 0 && r() < 0.5 });
+      if (along !== null) doors.push({ x: f.x + Math.cos(f.yaw) * along, z: f.z - Math.sin(f.yaw) * along, yaw: f.yaw });
+    });
     let top = h + 1;
     if (owner) {
       // flag in the owner's colour on the roof
@@ -259,7 +264,7 @@ export function buildCity(scene, materials, { seed = 7, owners = [], buildings =
       if (owner.shop) extras.shop = shopAnnex(faces[1] ? frame(faces[1].x, faces[1].z, faces[1].yaw) : F, faces[1] ? 0 : -f.L / 2 + 1.3, owner.color);
       if (owner.stall) extras.stall = cart(F, faces[1] || !owner.shop ? 0 : 1.3);
     }
-    plots.push({ id, type: owner ? 'building' : 'house', x: cx, z: cz, w, d, h, top, labelY: h + 1.4, ...extras, owner: owner ? owner.username : null });
+    plots.push({ id, type: owner ? 'building' : 'house', x: cx, z: cz, w, d, h, top, labelY: h + 1.4, doors, ...extras, owner: owner ? owner.username : null });
     rng = mainRng;
   }
 
