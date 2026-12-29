@@ -15,6 +15,7 @@ import { Cinematic } from './cinematic.js';
 import { makeLabel } from './labels.js';
 import { Ground } from './ground.js';
 import { Walker } from './walk.js';
+import { Home, INSIDE } from './home.js';
 import { Pan } from './pan.js';
 import { Live } from './live.js';
 import { CityAudio } from './audio.js';
@@ -23,7 +24,7 @@ import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW } from './config.js';
 import { SKINS } from './clothes.js';
 import { keepInstalledCopyFresh, inApp, openInBrowser } from './browser.js';
-import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
+import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y, HALF } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Mosque, MOSQUE_BLOCKS, closedStreet } from './mosque.js';
 import { Hospital, HOSPITAL, HOSPITAL_BLOCKS, onHospital } from './hospital.js';
@@ -104,7 +105,8 @@ const pointLights = [];
 
 // ---- Post processing ------------------------------------------------------------
 const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.5, 0.82);
 if (LIGHT < 2) composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -521,11 +523,15 @@ function goHome(w) {
   return true;
 }
 const flatOf = (w) => Number(w.data.assets.find((a) => a.type === 'apartment')?.ref) || null;
+// the middle of the building an apartment is in; null before it stands
+function buildingOf(n) {
+  const complex = complexOf(n);
+  return complex ? complexes.find((c) => c.info === complex)?.pos : mall && MALL_POS;
+}
 // the window of an apartment; null before its building stands
 function windowOf(n) {
-  const complex = complexOf(n);
-  const pos = complex ? complexes.find((c) => c.info === complex)?.pos : mall && MALL_POS;
-  return pos ? apartmentSpot(n - (complex?.first || 1), pos) : null;
+  const pos = buildingOf(n);
+  return pos ? apartmentSpot(n - (complexOf(n)?.first || 1), pos) : null;
 }
 function openAccount() {
   closePanels('acct');
@@ -691,9 +697,16 @@ function frame() {
   if (Math.abs(night - nightTarget) > 0.001) {
     night += Math.sign(nightTarget - night) * Math.min(Math.abs(nightTarget - night), dt * 0.5);
     applyTime(night);
+    if (home) bloom.strength = HOME_BLOOM;
   }
   updatePlayers(dt);
   residents.update(dt, camera);
+  if (home) {
+    // the city waits outside
+    home.update(camera);
+    composer.render();
+    return requestAnimationFrame(frame);
+  }
   animals.update(dt, residents.list);
   mosqueManners();
   hospitalWelcome();
@@ -763,7 +776,8 @@ let walkName = null; // the resident I am playing
 const residentOf = (username) => residents.list.find((w) => w.data.username === username);
 
 // The preview has no login: its pages play FAWZI's own accounts, a different one on each device.
-const previewName = () => ['fawzi_fmd', 'whatif_dream', ...residents.list.map((w) => w.data.username)].find((n) => residentOf(n) && !live.people.has(n));
+let previewPick = null; // chosen with the button that only the preview has
+const previewName = () => previewPick || ['fawzi_fmd', 'whatif_dream', ...residents.list.map((w) => w.data.username)].find((n) => residentOf(n) && !live.people.has(n));
 
 function startWalk() {
   const name = PREVIEW ? previewName() : me?.username;
@@ -782,11 +796,15 @@ function startWalk() {
   drive.yaw = drive.x > 0 ? -Math.PI / 2 : Math.PI / 2; // looking at the others
   walker.start(drive, theGround());
   setMode('walk');
+  goLive();
+  toast(matchMedia('(hover: hover) and (pointer: fine)').matches ? 'امشي بالأسهم أو WASD، و Shift للركض، والمسطرة (Space) للنط. عجلة الماوس للزوم، واسحب بالماوس لتلف 👀' : 'حرّك العصا لتمشي، واكبس ⬆️ لتنط، واسحب الشاشة لتلف 👀');
+}
+
+function goLive() {
   live.start(() => {
     const { x, z, yaw } = residentOf(walkName)?.drive || { x: 0, z: 0, yaw: 0 };
     return { token, username: walkName, x, z, yaw, jumpedAt: walker.jumpedAt };
   });
-  toast(matchMedia('(hover: hover) and (pointer: fine)').matches ? 'امشي بالأسهم أو WASD، و Shift للركض، والمسطرة (Space) للنط. عجلة الماوس للزوم، واسحب بالماوس لتلف 👀' : 'حرّك العصا لتمشي، واكبس ⬆️ لتنط، واسحب الشاشة لتلف 👀');
 }
 
 // straight to a place, for whoever doesn't want to walk that far: { x, z, yaw }, looking along yaw
@@ -796,7 +814,7 @@ function walkTo(place) {
   Object.assign(w.drive, place);
   walker.start(w.drive, theGround());
 }
-// in front of my house, or on the street under my apartment's window
+// in front of the door of my house, or of the building my apartment is in
 function myDoor() {
   const w = residentOf(walkName);
   const flat = w && flatOf(w);
@@ -805,14 +823,84 @@ function myDoor() {
     const h = w.home;
     const sides = [0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => ({ x: h.x + Math.sin(a) * (h.w / 2 + 3), z: h.z + Math.cos(a) * (h.d / 2 + 3), yaw: a + Math.PI }));
     const free = (p, k) => theGround().free(p.x + Math.sin(p.yaw) * k, p.z + Math.cos(p.yaw) * k);
+    const door = h.doors.map((d) => ({ x: d.x + Math.sin(d.yaw) * 2, z: d.z + Math.cos(d.yaw) * 2, yaw: d.yaw + Math.PI })).find((p) => [0, 0.8].every((k) => free(p, k)));
+    if (door) return door;
     // with nothing between me and the house, such as a stall
     return sides.find((p) => [0, 1, 2].every((k) => free(p, k))) || sides.find((p) => free(p, 0)) || sides[0];
   }
   if (!flat) return null;
-  const spot = windowOf(flat);
-  if (!spot) return null;
-  return { x: spot.x + spot.out.x * 5, z: spot.z + spot.out.z * 5, yaw: Math.atan2(-spot.out.x, -spot.out.z) };
+  const at = buildingOf(flat);
+  return at && { x: at.x, z: at.z + HALF + 4.2, yaw: Math.PI };
 }
+
+// ---- Going into my own home ------------------------------------------------------------------------------------
+// It is a room of its own (home.js), drawn instead of the city. Nobody else is in there: for the other players I am
+// not walking until I come out again.
+let home = null;
+const HOME_BLOOM = 0.2; // its lamps are near the camera
+let outside = null; // where I come out: { x, z, yaw }
+// which of my homes I stand in front of: 'house', 'flat' or null
+function atMyDoor() {
+  const w = mode === 'walk' && !home && residentOf(walkName);
+  if (!w?.drive) return null;
+  const { x, z } = w.drive;
+  const h = w.home;
+  if (h && Math.hypot(Math.max(0, Math.abs(x - h.x) - h.w / 2), Math.max(0, Math.abs(z - h.z) - h.d / 2)) < 3.4) return 'house';
+  const at = flatOf(w) && buildingOf(flatOf(w));
+  return at && Math.hypot(x - at.x, z - at.z - HALF - 2.5) < 4.5 ? 'flat' : null;
+}
+function showDoorButton() {
+  const at = atMyDoor();
+  const text = { house: '🚪 فوت', flat: '🔑 فوت شقتي' }[at] || '';
+  $('enter').hidden = !at;
+  if (at && $('enter').textContent !== text) $('enter').textContent = text;
+}
+const blink = () => {
+  $('blink').classList.remove('on');
+  void $('blink').offsetWidth; // starts the animation again
+  $('blink').classList.add('on');
+};
+function enterHome() {
+  const which = atMyDoor();
+  if (!which) return;
+  const w = residentOf(walkName);
+  const { x, z, yaw } = w.drive;
+  outside = { x, z, yaw: yaw + Math.PI };
+  live.stop();
+  const name = ltr('@' + walkName);
+  home = new Home({ girl: w.data.character === 'girl', sign: which === 'flat' ? `شقة ${flatOf(w)} · ${name}` : `بيت ${name}`, night });
+  renderPass.scene = home.scene;
+  bloom.strength = HOME_BLOOM;
+  Object.assign(w.drive, INSIDE);
+  walker.start(w.drive, home.ground);
+  walker.tilt = 0.5;
+  walker.dist = camera.aspect < 1 ? 10.5 : 7.5;
+  document.body.classList.add('at-home');
+  $('enter').hidden = true;
+  blink();
+  toast('أهلاً فيك ببيتك 🏠');
+}
+function leaveHome() {
+  if (!home) return;
+  home.dispose();
+  home = null;
+  renderPass.scene = scene;
+  applyTime(night);
+  document.body.classList.remove('at-home');
+  blink();
+  const w = residentOf(walkName);
+  if (!w?.drive) return;
+  scene.add(w.body.group);
+  Object.assign(w.drive, outside);
+  w.pos.set(outside.x, 0, outside.z);
+  walker.start(w.drive, theGround());
+  live.told = walker.jumpedAt; // nobody needs to hear of the jumps in there
+}
+$('enter').onclick = enterHome;
+$('leave').onclick = () => {
+  leaveHome();
+  goLive();
+};
 $('go-mosque').onclick = () => walkTo(mosque.door);
 $('go-hospital').onclick = () => walkTo(hospital.door);
 $('go-stadium').onclick = () => walkTo(stadium.door);
@@ -850,6 +938,8 @@ function hospitalWelcome() {
 }
 
 function stopWalk() {
+  leaveHome();
+  $('enter').hidden = true;
   const w = residentOf(walkName);
   live.stop();
   walker.stop();
@@ -884,7 +974,12 @@ function updatePlayers(dt) {
   if (mode !== 'walk') return;
   const w = residentOf(walkName);
   if (!w) return setMode('orbit');
-  walker.update(dt, w.drive, theGround());
+  if (home) {
+    home.hold(w.body.group);
+    w.nameless = true; // the name hangs on the wall
+  }
+  walker.update(dt, w.drive, home ? home.ground : theGround());
+  showDoorButton();
   lookNow.copy(walker.look);
 }
 $('btn-walk').onclick = startWalk;
@@ -2000,7 +2095,20 @@ if (isAdmin && online) {
     console.error(e);
   }
   if (params.get('mode')) setMode(params.get('mode'));
-  if (PREVIEW) live.ready.then(startWalk); // the preview is about walking: start there
+  if (PREVIEW) {
+    // the preview is about going into one's home: start at the door, as a boy with a house or a girl with an apartment
+    const play = (name) => {
+      if (mode === 'walk') setMode('orbit');
+      previewPick = name;
+      $('swap').textContent = name === 'whatif_dream' ? '👦 جرّب الولد وبيته' : '👧 جرّب البنت وشقتها';
+      startWalk();
+      const door = myDoor();
+      if (door) walkTo(door);
+    };
+    $('swap').hidden = false;
+    $('swap').onclick = () => play(walkName === 'whatif_dream' ? 'fawzi_fmd' : 'whatif_dream');
+    live.ready.then(() => play('fawzi_fmd'));
+  }
   $('loading').classList.add('done');
   window.hartna = { stadium, mosque, hospital, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
