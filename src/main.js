@@ -2107,7 +2107,7 @@ if (isAdmin && online) {
     };
     $('swap').hidden = false;
     $('swap').onclick = () => play(walkName === 'whatif_dream' ? 'fawzi_fmd' : 'whatif_dream');
-    live.ready.then(() => play('fawzi_fmd'));
+    live.ready.catch(() => {}).then(() => play('fawzi_fmd'));
   }
   $('loading').classList.add('done');
   window.hartna = { stadium, mosque, hospital, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
