@@ -28,6 +28,8 @@ import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOAR
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Mosque, MOSQUE_BLOCKS, closedStreet } from './mosque.js';
 import { Hospital, HOSPITAL, HOSPITAL_BLOCKS, onHospital } from './hospital.js';
+import { University, UNIVERSITY_GROUNDS, UNIVERSITY_POS, nearUniversity } from './university.js';
+import { Worksite } from './worksite.js';
 import { Stadium, STADIUM_GROUNDS, STADIUM_POS, nearStadium } from './stadium.js';
 import { ltr } from './signs.js';
 import { LIGHT, restartIfLost } from './quality.js';
@@ -89,9 +91,11 @@ const graph = buildStreetGraph(BAZAAR_LANES, (x, z) => closedStreet(x, z) || onH
 const minaret = new Minaret(scene, materials);
 const mosque = new Mosque(scene, materials);
 const hospital = new Hospital(scene, materials);
+const university = new University(scene, materials);
+const worksite = new Worksite(scene, materials);
 const stadium = new Stadium(scene, renderer, sky, { stages: isAdmin && params.has('stages') });
 // the buildings that the winning ideas became: people can walk into them
-const landmarks = [mosque, hospital];
+const landmarks = [mosque, hospital, university];
 const landmarkAt = (x, z) => landmarks.find((l) => l.zone(x, z));
 let mall = null; // appears when the city data has a mall
 let complexes = []; // the apartment complexes, together with the mall
@@ -191,7 +195,7 @@ let nightTarget = night;
 setInterval(() => {
   if (manualTime === null) nightTarget = cityNight();
 }, 60000);
-let clear = 0; // 1 while we look at the stadium
+let clear = 0; // 1 while we look at the stadium or the university
 const C = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 const sunOffset = new THREE.Vector3();
 function applyTime(t) {
@@ -214,8 +218,8 @@ function applyTime(t) {
   sky.uniforms.sunColor.value.copy(C('#fff0c0', '#cfd8ff', t)).multiplyScalar(THREE.MathUtils.lerp(1, 0.35, t));
   sky.uniforms.stars.value = THREE.MathUtils.smoothstep(t, 0.4, 1) * 0.9;
   scene.fog.color.copy(C('#eab88a', '#1c1828', t)).lerp(new THREE.Color('#c3d4e0'), day * 0.9);
-  scene.fog.near = 160 + 240 * clear;
-  scene.fog.far = 620 + 1100 * clear;
+  scene.fog.near = 230 + 170 * clear; // far enough to see the university from over the city
+  scene.fog.far = 900 + 820 * clear;
   materials.lantern.color.setScalar(THREE.MathUtils.lerp(1.6, 4.5, t));
   materials.window.color.setScalar(THREE.MathUtils.lerp(0.13, 1.8, t));
   for (const l of landmarks) l.setNight(t);
@@ -723,8 +727,10 @@ function frame() {
   for (const l of landmarks) l.tick(camera);
   moveLamps();
   // the shadows cover the city; they move over when we look at the market or the stadium outside the gates
-  const far = nearStadium(lookNow.x);
-  sun.target.position.x = far ? STADIUM_POS.x : lookNow.x < -R ? BAZAAR_POS.x + 20 : 0;
+  const north = nearUniversity(lookNow.z);
+  const far = north || nearStadium(lookNow.x);
+  sun.target.position.x = north ? UNIVERSITY_POS.x : far ? STADIUM_POS.x : lookNow.x < -R ? BAZAAR_POS.x + 20 : 0;
+  sun.target.position.z = north ? UNIVERSITY_POS.z : 0;
   shadowSize(far ? 150 : R + 20);
   if (clear !== Number(far || !!(manualFrames && window.hartna?.clear))) {
     clear = manualFrames ? Number(far || !!window.hartna?.clear) : THREE.MathUtils.clamp(clear + (far ? dt : -dt), 0, 1);
@@ -733,6 +739,7 @@ function frame() {
   // on a phone it is not drawn while somebody walks in the streets on the other side of the city
   stadium.group.visible = !LIGHT || camera.position.y > 14 || camera.position.x > 30;
   stadium.tick();
+  worksite.tick(clock.elapsedTime);
   sun.position.copy(sun.target.position).add(sunOffset);
   updateHighlight(clock.elapsedTime);
   if (mode === 'orbit') {
@@ -770,7 +777,7 @@ const live = new Live();
 let ground = null; // where people can walk; drawn again after something in the city changed
 const theGround = () => {
   if (ground) return ground;
-  const buildings = [minaret, ...landmarks, { group: hospital.posts }, { group: stadium.solid, rooms: stadium.rooms }, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean);
+  const buildings = [minaret, { group: worksite.solid }, ...landmarks, { group: hospital.posts }, { group: stadium.solid, rooms: stadium.rooms }, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean);
   // a building people can go into lists its `rooms`, see Ground
   return (ground = new Ground([...Object.values(city.meshes), ...buildings.map((b) => b.group)], buildings.flatMap((b) => b.rooms || [])));
 };
@@ -778,8 +785,7 @@ let walkName = null; // the resident I am playing
 const residentOf = (username) => residents.list.find((w) => w.data.username === username);
 
 // The preview has no login: its pages play FAWZI's own accounts, a different one on each device.
-let previewPick = null; // chosen with the button that only the preview has
-const previewName = () => previewPick || ['fawzi_fmd', 'whatif_dream', ...residents.list.map((w) => w.data.username)].find((n) => residentOf(n) && !live.people.has(n));
+const previewName = () => ['fawzi_fmd', 'whatif_dream', ...residents.list.map((w) => w.data.username)].find((n) => residentOf(n) && !live.people.has(n));
 
 function startWalk() {
   const name = PREVIEW ? previewName() : me?.username;
@@ -1027,6 +1033,7 @@ $('leave').onclick = () => {
 };
 $('go-mosque').onclick = () => walkTo(mosque.door);
 $('go-hospital').onclick = () => walkTo(hospital.door);
+$('go-university').onclick = () => walkTo(university.door);
 $('go-stadium').onclick = () => walkTo(stadium.door);
 $('go-home').onclick = () => {
   const door = myDoor();
@@ -1071,6 +1078,7 @@ function stopWalk() {
   if (!w) return;
   const out = nearStadium(w.pos.x - 16);
   if (out) w.pos.set(R - 4, 0, SOUQ_Z); // back in through the city gate
+  if (nearUniversity(w.pos.z + 16)) w.pos.set(UNIVERSITY_POS.x, 0, -R + 4);
   const inside = landmarkAt(w.pos.x, w.pos.z);
   if (inside) {
     // they stroll on from its door, not through its walls
@@ -1146,7 +1154,7 @@ function buildTheCity(list, hasMall) {
   if (city) city.dispose();
   ownersSig = sig;
   ground = null;
-  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: [...MOSQUE_BLOCKS, ...HOSPITAL_BLOCKS, ...(hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [])], open: closedStreet, market, marketX: MALL_POS.x, flat: [BAZAAR_AREA, ...STADIUM_GROUNDS] });
+  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: [...MOSQUE_BLOCKS, ...HOSPITAL_BLOCKS, ...(hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [])], open: closedStreet, market, marketX: MALL_POS.x, flat: [BAZAAR_AREA, ...STADIUM_GROUNDS, ...UNIVERSITY_GROUNDS] });
   if (firstBuild) {
     // A few real lights around the square for the night.
     city.lights
@@ -1239,7 +1247,7 @@ function visitLandmark(l) {
   setMode('orbit');
   showHome(null);
   controls.autoRotate = false;
-  const { look, from, back } = l === mosque ? { look: [0, 9, -12], from: [-9, 15, -48], back: -8 } : { look: [0, 9, 4], from: [-10, 14, 40], back: 12 };
+  const { look, from, back } = l.view || (l === mosque ? { look: [0, 9, -12], from: [-9, 15, -48], back: -8 } : { look: [0, 9, 4], from: [-10, 14, 40], back: 12 });
   controls.target.copy(lookNow.copy(l.toWorld(...look)));
   camera.position.copy(l.toWorld(from[0], from[1], from[2] + (camera.aspect < 1 ? back : 0)));
 }
@@ -2225,21 +2233,26 @@ if (isAdmin && online) {
   }
   if (params.get('mode')) setMode(params.get('mode'));
   if (PREVIEW) {
-    // the preview is about going into one's home: start at the door, as a boy with a house or a girl with an apartment
-    const play = (name) => {
-      if (mode === 'walk') setMode('orbit');
-      previewPick = name;
-      $('swap').textContent = name === 'whatif_dream' ? '👦 جرّب الولد وبيته' : '👧 جرّب البنت وشقتها';
-      startWalk();
-      const door = myDoor();
-      if (door) walkTo(door);
+    // the preview is about the university: start in front of its gate, and the button leads to the present in the square
+    const gate = { x: UNIVERSITY_POS.x, z: UNIVERSITY_POS.z + 128, yaw: Math.PI };
+    const present = { x: 12, z: -22, yaw: Math.atan2(-6, 22) };
+    let there = false;
+    const go = (present_) => {
+      there = present_;
+      $('swap').textContent = there ? '🎓 ارجع للجامعة' : '🎁 شوف الورشة بنص المدينة';
+      walkTo(there ? present : gate);
     };
     $('swap').hidden = false;
-    $('swap').onclick = () => play(walkName === 'whatif_dream' ? 'fawzi_fmd' : 'whatif_dream');
-    live.ready.catch(() => {}).then(() => play('fawzi_fmd'));
+    $('swap').onclick = () => go(!there);
+    manualTime = night = nightTarget = 0; // by day one sees more; the button for the night is there too
+    applyTime(0);
+    live.ready.catch(() => {}).then(() => {
+      startWalk();
+      go(false);
+    });
   }
   $('loading').classList.add('done');
-  window.hartna = { get home() { return home; }, stadium, mosque, hospital, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { get home() { return home; }, stadium, mosque, hospital, university, worksite, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away

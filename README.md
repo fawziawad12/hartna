@@ -86,6 +86,12 @@ The minaret in the square grows with the follower count (`src/minaret.js`): abou
 
 The writer's home gets a decoration of its own: `HONOURS` in `src/economy.js`, drawn by `honourHome` in `src/mall.js`.
 
+## The university
+
+`src/university.js`: جامعة الشام, the idea with the most likes on the stadium reel, by @ha_alhusein. It has land of its own behind the northern wall, with a gate (`NORTH_GATE`) and roads wide enough for cars: a main building with a clock tower (Riyadh time), four faculties, a green and parking. People walk everywhere on the land; the doors are closed («الافتتاح قريباً») until studying is built. The server must know the larger map: `048_walk_to_university.sql`.
+
+`src/worksite.js`: the building site in the square, rising out of a huge wrapped present, until the tree with the presents stands there.
+
 ## Files
 
 - `src/city.js`: alleys, houses, domes, mashrabiyas, lanterns, shops, arches, khan, walls, oasis
