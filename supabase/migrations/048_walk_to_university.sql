@@ -1,6 +1,6 @@
 -- The map now reaches to the northern fence of the university (src/university.js, src/ground.js).
 begin;
-create or replace function walk(p_token text, p_x real, p_z real, p_yaw real) returns json
+create or replace function walk(p_token text, p_x real, p_z real, p_yaw real, p_jump integer default null) returns json
 language plpgsql security definer set search_path = public as $$
 declare
   u text := (hartna_me(p_token)).username;
@@ -8,7 +8,8 @@ declare
   -- the size of the map (src/ground.js); NaN counts as the largest number, so it is cut off too
   px real := greatest(-215, least(330, coalesce(p_x, 0)));
   pz real := greatest(-335, least(140, coalesce(p_z, 0)));
-  step jsonb := jsonb_build_array(ms, round(px::numeric, 2), round(pz::numeric, 2), round(greatest(-7, least(7, coalesce(p_yaw, 0)))::numeric, 2));
+  step jsonb := jsonb_build_array(ms, round(px::numeric, 2), round(pz::numeric, 2), round(greatest(-7, least(7, coalesce(p_yaw, 0)))::numeric, 2))
+    || case when p_jump between 0 and 5000 then jsonb_build_array(ms - p_jump) else '[]'::jsonb end;
   n int; near real;
 begin
   insert into walkers as w (username, x, z, at, steps) values (u, px, pz, now(), jsonb_build_array(step))
