@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { TAU, around, ball, dome, few, hairy, jitter, line3, lock, part, ring, wideAt } from './tailor.js';
+import { TAU, around, ball, dome, few, hairy, jitter, layOnTop, line3, lock, part, ring, wideAt } from './tailor.js';
 
-// Hair: every design and every color is free. The keys of the colors are also in set_look() (041_new_looks.sql).
+// Hair: every design and every color is free. The keys of the colors are also in 045_more_looks.sql.
 export const HAIR_COLORS = [
   { key: 'black', ar: 'أسود', color: '#161110' },
   { key: 'darkbrown', ar: 'بني غامق', color: '#33211a' },
@@ -9,6 +9,11 @@ export const HAIR_COLORS = [
   { key: 'chestnut', ar: 'كستنائي', color: '#6f4029' },
   { key: 'honey', ar: 'عسلي', color: '#ae7f48' },
   { key: 'blonde', ar: 'أشقر', color: '#dcbd84' },
+  { key: 'ginger', ar: 'برتقالي', color: '#b4552a' },
+  { key: 'burgundy', ar: 'خمري', color: '#651c2c' },
+  { key: 'silver', ar: 'فضي', color: '#b4b8c0' },
+  { key: 'pink', ar: 'زهري', color: '#dd8aa8' },
+  { key: 'blue', ar: 'أزرق', color: '#2f5590' },
 ];
 export const hairColor = (key) => (HAIR_COLORS.find((c) => c.key === key) || HAIR_COLORS[0]).color;
 
@@ -242,6 +247,192 @@ export function fringe(color) {
   });
 }
 
+// ---- The hair of 2026-12-29 --------------------------------------------------------------------------------
+// a braid along a line: plaits that lie over each other, thinner towards the end, with a band before the tip
+function braid(points, shades, { r = 0.044, n = 13, band = '#e7a3b5' } = {}) {
+  const curve = line3(points.map((p) => layOnTop(new THREE.Vector3(...p), r).toArray()));
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / n;
+    const k = r * (1 - t * 0.38);
+    const [p, along] = [curve.getPointAt(t), curve.getTangentAt(t)];
+    const lean = Math.atan2(along.x, -along.y);
+    for (const s of [-1, 1]) {
+      const q = curve.getPointAt(Math.min(1, t + (s > 0 ? 0.5 / n : 0)));
+      out.push(hairy(ball(k, 10, 8), shades[(i + (s > 0 ? 1 : 0)) % 3], { times: 1, at: [q.x + s * Math.cos(lean) * k * 0.42, q.y + s * Math.sin(lean) * k * 0.42, q.z + 0.004], turn: [Math.atan2(along.z, -along.y) * -0.6, 0, lean + s * 0.62], size: [0.74, 1.28, 0.86] }));
+    }
+    if (i === n - 1) {
+      const e = curve.getPointAt(1);
+      out.push(part(ring(k * 0.62, k * 0.3, 14), band, { at: [q3(p, e, 0.75, 'x'), q3(p, e, 0.75, 'y'), q3(p, e, 0.75, 'z')], turn: [Math.PI / 2, 0, 0] }));
+      for (let j = 0; j < 4; j++) out.push(lock([e.toArray(), [e.x + (j - 1.5) * 0.012, e.y - 0.05, e.z], [e.x + (j - 1.5) * 0.018, e.y - 0.11, e.z + 0.006]], shades[j % 3], { r: 0.022, wave: 0.004, steps: 8 }));
+    }
+  }
+  return out;
+}
+const q3 = (a, b, t, f) => a[f] + (b[f] - a[f]) * t;
+// parted in the middle and combed to a point behind each ear
+const PARTED = [[0, 1.93], [10, 1.92], [24, 1.895], [42, 1.86], [60, 1.835], [80, 1.8], [100, 1.75], [125, 1.7], [180, 1.68]];
+function toTheSides(shades, hat, [tx, ty, tz]) {
+  return [
+    ...crown(shades, PARTED, { hat, full: hat ? 0.212 : 0.218, high: hat ? 0.212 : 0.228, groove: 0.03 }),
+    ...[-1, 1].flatMap((s) => Array.from({ length: 9 }, (_, i) => {
+      const z = 0.195 - i * 0.05;
+      const m = [s * 0.17, 1.95 - Math.abs(z) * 0.1, z * 0.75];
+      const low = [s * 0.21, Math.max(1.8, 1.885 - Math.max(0, z) * 0.18), z * 0.55 - 0.01];
+      return lock(under([over(s * 0.004, z), over(s * 0.09, z), m, low, [s * tx, ty, tz]], hat), shades[i % 3], { r: 0.038, wave: 0.004, steps: 16 });
+    })),
+  ];
+}
+function braids(color, hat) {
+  const shades = shadesOf(color);
+  return [...toTheSides(shades, hat, [0.205, 1.73, -0.02]), ...[-1, 1].flatMap((s) => braid([[s * 0.21, 1.73, -0.01], [s * 0.25, 1.62, 0.06], [s * 0.27, 1.5, 0.19], [s * 0.255, 1.34, 0.25], [s * 0.24, 1.16, 0.25]], shades))];
+}
+function sideBraid(color, hat) {
+  const shades = shadesOf(color);
+  return [...crown(shades, SWEPT, { hat, full: hat ? 0.214 : 0.226, high: hat ? 0.212 : 0.242, groove: 0.02 }),
+    // everything from the left goes around the back of the neck to the right
+    ...Array.from({ length: 9 }, (_, i) => lock(under([over(-0.05, 0.17 - i * 0.03), over(-0.14, 0.12 - i * 0.03), [-0.215, 1.84 - i * 0.012, 0.02 - i * 0.012], [-0.16, 1.74 - i * 0.012, -0.17], [0.04, 1.69 - i * 0.008, -0.22], [0.2, 1.68, -0.07]], hat), shades[i % 3], { r: 0.04, wave: 0.004, steps: 18 })),
+    ...Array.from({ length: 6 }, (_, i) => lock(under([over(-0.045, 0.19 - i * 0.04), over(0.06, 0.2 - i * 0.05), [0.2, 1.9, 0.11 - i * 0.03], [0.225, 1.78, 0.03 - i * 0.012], [0.215, 1.69, -0.02]], hat), shades[i % 3], { r: 0.042, wave: 0.005, steps: 16 })),
+    ...braid([[0.215, 1.7, -0.02], [0.262, 1.6, 0.08], [0.27, 1.47, 0.21], [0.235, 1.3, 0.262], [0.19, 1.08, 0.27]], shades, { r: 0.056, n: 14, band: '#fffaf4' }),
+    lock([[-0.17, 1.9, 0.12], [-0.212, 1.8, 0.1], [-0.206, 1.68, 0.11], [-0.215, 1.6, 0.11]], shades[1], { r: 0.012, wave: 0.01, turns: 1.2, steps: 12 }),
+  ];
+}
+// hair cut straight above the eyes
+const bangs = (shades, hat, { low = 1.848, n = 15 } = {}) => Array.from({ length: n }, (_, i) => {
+  const a = ((i - (n - 1) / 2) / ((n - 1) / 2)) * 0.82;
+  const [x, z] = [Math.sin(a), Math.cos(a)];
+  return lock(under([over(x * 0.05, 0.07), over(x * 0.14, 0.15), [x * 0.215, 1.93, z * 0.212], [x * 0.224, low + 0.03, z * 0.222], [x * 0.22, low - Math.abs(a) * 0.016, z * 0.217]], hat), shades[i % 3], { r: 0.027, wave: 0.002, steps: 12 });
+});
+const straight = (color, hat) => [...flowing(color, hat, { end: 1.02, wave: 0.004, turns: 1 }), ...bangs(shadesOf(color), hat)];
+const shortBangs = (color, hat) => [...flowing(color, hat, { end: 1.6, wave: 0.006, turns: 1, curl: 0.05 }), ...bangs(shadesOf(color), hat, { low: 1.856 })];
+// long hair in ringlets, with small curls on top
+function longCurls(color, hat) {
+  const shades = shadesOf(color);
+  const out = flowing(color, hat, { end: 1.2, wave: 0.034, turns: 6, curl: 0.01 });
+  for (let i = 0; i < (hat ? 0 : 70); i++) {
+    const y = 0.95 - ((i + 0.5) / 70) * 1.05;
+    const a = i * 2.39996;
+    const r = Math.sqrt(1 - y * y);
+    const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
+    if (z > 0.3 && y < 0.42) continue; // the face
+    const big = 0.044 + 0.016 * jitter(i);
+    out.push(hairy(new THREE.TorusGeometry(big * 0.6, big * 0.54, few(6, 4), few(9, 6)), shades[i % 3], { along: 'u', times: 0.5, at: [x * 0.25, 1.82 + y * 0.262, z * 0.245 - 0.006], turn: [jitter(i + 0.2) * 3, jitter(i + 0.5) * 3, jitter(i + 0.7) * 3] }));
+  }
+  return out;
+}
+const knot = (shades, x, y, z, r) => [
+  hairy(ball(r, 14, 10), shades[0], { at: [x, y, z] }),
+  ...[0, 1, 2].map((k) => hairy(new THREE.TubeGeometry(line3(Array.from({ length: 12 }, (_, i) => {
+    const a = (i / 12) * TAU;
+    const w = k === 1 ? 0.98 : 0.8;
+    return [x + Math.sin(a) * r * w, y + Math.sin(a * 2 + k * 2.1) * r * 0.24 + (k - 1) * r * 0.42, z + Math.cos(a) * r * w];
+  }), true), few(32), r * 0.33, few(7), true), shades[k], { along: 'u', times: 1 })),
+];
+function twoBuns(color, hat) {
+  const shades = shadesOf(color);
+  const [x, y, z] = hat ? [0.2, 1.7, -0.12] : [0.155, 2.035, -0.03];
+  return [...toTheSides(shades, hat, [x, y - 0.03, z]), ...[-1, 1].flatMap((s) => [...knot(shades, s * x, y, z, 0.084), lock([[s * 0.1, 1.915, 0.17], [s * 0.175, 1.85, 0.14], [s * 0.212, 1.74, 0.1], [s * 0.2, 1.62, 0.115]], shades[1], { r: 0.015, wave: 0.01, turns: 1.4, steps: 14 })])];
+}
+// a high tail of curls
+function highTail(color, hat) {
+  const shades = shadesOf(color);
+  return [
+    ...gathered(shades, hat, [2.0, -0.13]),
+    part(ring(0.05, 0.022, 18), '#fffaf4', { at: [0, 2.03, -0.15], turn: [Math.PI / 2 - 0.5, 0, 0] }),
+    ...Array.from({ length: 12 }, (_, i) => {
+      const a = (i / 12) * TAU;
+      const [x, z] = [Math.sin(a) * 0.06, Math.cos(a) * 0.05];
+      return lock([[x * 0.4, 2.02, -0.15], [x, 2.13, -0.2 + z * 0.6], [x * 2, 2.05, -0.33 + z], [x * 2.6, 1.86, -0.38 + z], [x * 2.6, 1.66, -0.37 + z], [x * 1.8, 1.45 + 0.09 * jitter(i), -0.36 + z]], shades[i % 3], { r: 0.052, wave: 0.045, turns: 3, phase: i * 0.9, from: 0.12, steps: 30 });
+    }),
+  ];
+}
+
+// very short all over, close to the head
+const SHORT = [[0, 1.925], [12, 1.924], [26, 1.915], [38, 1.9], [46, 1.865], [56, 1.84], [70, 1.83], [84, 1.81], [92, 1.84], [104, 1.79], [120, 1.72], [180, 1.68]];
+const shaven = (color, k = 1) => crown(shadesOf(new THREE.Color(color).lerp(new THREE.Color('#8a6a55'), k).getStyle()), SHORT, { full: 0.207, high: 0.214, groove: 0 });
+const buzz = (color, hat) => (hat ? [cap(shadesOf(color)[2])] : shaven(color, 0.12));
+// shaved at the sides, short curls on top
+function fade(color, hat) {
+  const shades = shadesOf(color);
+  if (hat) return [cap(shades[2])];
+  return [
+    ...shaven(color, 0.4),
+    ...Array.from({ length: 74 }, (_, i) => {
+      const r = Math.sqrt((i + 0.5) / 74);
+      const a = i * 2.39996;
+      const [x, z] = [Math.sin(a) * r * 0.158, Math.cos(a) * r * 0.185 + 0.0];
+      const y = 1.82 + 0.232 * Math.sqrt(Math.max(0, 1 - (x / 0.215) ** 2 - (z / 0.215) ** 2)) + 0.012;
+      const big = 0.034 + 0.012 * jitter(i);
+      return hairy(new THREE.TorusGeometry(big * 0.6, big * 0.52, few(6, 4), few(9, 6)), shades[i % 3], { along: 'u', times: 0.5, at: [x, y, z], turn: [jitter(i + 0.2) * 3, jitter(i + 0.5) * 3, jitter(i + 0.7) * 3] });
+    }),
+  ];
+}
+// the front stands up and goes back in one sweep, the sides are short
+function quiff(color, hat) {
+  const shades = shadesOf(color);
+  if (hat) return [cap(shades[2])];
+  return [
+    ...shaven(color, 0.25),
+    ...[0, 1].flatMap((row) => Array.from({ length: 11 - row * 2 }, (_, i) => {
+      const n = 11 - row * 2;
+      const x = ((i - (n - 1) / 2) / ((n - 1) / 2)) * (0.15 - row * 0.03);
+      const k = Math.cos((x / 0.15) * 1.25);
+      const z = 0.155 - Math.abs(x) * 0.4 - row * 0.05;
+      return lock([[x, 1.915 + k * 0.012 + row * 0.03, z], [x * 1.12, 1.985 + k * 0.06 + row * 0.02, z + 0.045 - row * 0.02], [x * 1.12 + 0.015, 2.05 + k * 0.075, z - 0.03], [x * 1.05 + 0.02, 2.0 + k * 0.055, z - 0.16], [x * 0.9, 1.93 + k * 0.03, -0.17], [x * 0.8, 1.86, -0.2]], shades[(i + row) % 3], { r: 0.038, wave: 0.01, turns: 0.9, phase: i * 0.3, steps: 16 });
+    })),
+  ];
+}
+function manBun(color, hat) {
+  const shades = shadesOf(color);
+  if (hat) return [cap(shades[2]), ...knot(shades, 0, 1.74, -0.225, 0.055)];
+  return [...gathered(shades, hat, [1.99, -0.15]).slice(0, -2), ...knot(shades, 0, 2.0, -0.17, 0.062)];
+}
+// big and round
+function afro(color, hat) {
+  const shades = shadesOf(color);
+  const out = [cap(shades[0]), ...(hat ? [] : [hairy(ball(0.262, 18, 14), shades[0], { times: 6, at: [0, 1.895, -0.055] })])];
+  const N = 190;
+  for (let i = 0; i < N; i++) {
+    const y = 1 - ((i + 0.5) / N) * 1.62;
+    const a = i * 2.39996;
+    const r = Math.sqrt(1 - y * y);
+    const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
+    const p = [x * 0.282, 1.895 + y * 0.262, z * 0.262 - 0.055];
+    if (p[2] > 0.07 && p[1] < 1.9 && Math.abs(p[0]) < 0.24) continue; // the face
+    if (hat && p[1] > 1.83) continue;
+    const big = 0.05 + 0.014 * jitter(i);
+    out.push(hairy(new THREE.TorusGeometry(big * 0.6, big * 0.54, few(5, 4), few(9, 6)), shades[i % 3], { along: 'u', times: 0.5, at: p, turn: [jitter(i + 0.2) * 3, jitter(i + 0.5) * 3, jitter(i + 0.7) * 3] }));
+  }
+  return out;
+}
+// to the shoulders, for a man
+function manLong(color, hat) {
+  const shades = shadesOf(color);
+  return [
+    ...(hat ? [cap(shades[2])] : mop(color, hat, { middle: true })),
+    ...downTheBack(shades, { hat, end: 1.6, wave: 0.014, turns: 1.4, n: 9 }),
+    ...[-1, 1].flatMap((s) => [0, 1, 2].map((i) => lock(under([over(s * 0.02, 0.05 - i * 0.05), [s * 0.17, 1.96, 0.04 - i * 0.05], [s * 0.235, 1.83, 0.015 - i * 0.05], [s * 0.23, 1.74, 0.02 - i * 0.05], [s * 0.2, 1.65 - 0.01 * i, 0.0 - i * 0.06]], hat), shades[i], { r: 0.045, wave: 0.018, turns: 1.6, phase: s + i, steps: 18 }))),
+  ];
+}
+// short points standing up
+function spikes(color, hat) {
+  const shades = shadesOf(color);
+  if (hat) return [cap(shades[2])];
+  return [
+    ...shaven(color, 0),
+    ...Array.from({ length: 44 }, (_, i) => {
+      const r = Math.sqrt((i + 0.5) / 44) * 0.82;
+      const a = i * 2.39996;
+      const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
+      const y = Math.sqrt(1 - r * r);
+      const l = 0.075 + 0.03 * jitter(i) - r * 0.02;
+      const at = [x * 0.2, 1.82 + y * 0.21, z * 0.2 - 0.008];
+      const to = [x * (0.2 + l * 0.7), 1.82 + y * 0.21 + l, z * (0.2 + l * 0.5) + 0.012];
+      return lock([at, [(at[0] + to[0]) / 2, (at[1] + to[1]) / 2 + 0.005, (at[2] + to[2]) / 2], to], shades[i % 3], { r: 0.036, wave: 0, steps: 8 });
+    }),
+  ];
+}
+
 // ---- What everybody has before they choose -----------------------------------------------------------------
 // a girl: waves to the shoulders with a small bow; a boy: short, brushed to one side
 const toShoulders = (color, hat) => {
@@ -276,4 +467,18 @@ export const HAIRSTYLES = {
   tousled: (color, hat) => mop(color, hat, { middle: false, curl: 0.026 }),
   curls,
   combed,
+  straight,
+  shortbangs: shortBangs,
+  braids,
+  sidebraid: sideBraid,
+  longcurls: longCurls,
+  twobuns: twoBuns,
+  hightail: highTail,
+  buzz,
+  fade,
+  quiff,
+  spikes,
+  manbun: manBun,
+  manlong: manLong,
+  afro,
 };

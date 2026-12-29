@@ -5,7 +5,9 @@ import { TAU, GOLD, box, ball, dome, tube, ring, wrap, coarsely, hand, rows, cel
 import { faceParts } from './faces.js';
 import { HAIRSTYLES, firstHair, hairColor } from './hair.js';
 import { LOOKS } from './looks.js';
+import { COLLECTION } from './collection.js';
 import { material } from './prints.js';
+import { CLOTHES } from './economy.js';
 
 // How the people and their clothes look. What can be bought, and for how much, is CLOTHES in economy.js;
 // every key there has a drawing in PIECES here.
@@ -37,6 +39,7 @@ const stitched = (x, y) => STITCH[((y % 8) + 8) % 8][((x % 8) + 8) % 8] === '#';
 // Each one gets the colors of the skin and the hair, and returns parts by joint. bald: it brings what shows of the hair, or none. tuck: moves hair under the piece. bare: skin instead of the city's own clothes there.
 const PIECES = {
   ...LOOKS, // the printed ones
+  ...COLLECTION, // the many of 2026-12-29
 
   // ---- on the head
   beanie: () => ({
@@ -383,17 +386,18 @@ const PIECES = {
   },
 };
 
-const WHOLE = ['hoodie', 'football', 'leather', 'suit', 'thobe', 'abaya', 'tatreez', 'gold', 'furcoat', 'gown', 'rosedress', 'blushdress', 'jilbab', 'pinstripe', 'cableknit']; // instead of the city's own clothes
-const FOOTWEAR = ['sandals', 'sneakers', 'boots', 'whiteboots', 'heels', 'loafers'];
-const HEADWEAR = ['beanie', 'cap', 'tarboush', 'crown'];
-const SCARVES = ['hijab', 'khimar', 'niqab', 'blushhijab']; // cover all the hair
-const LONG = ['thobe', 'abaya', 'tatreez', 'gold'];
-const FLOOR = ['gown', 'rosedress', 'blushdress', 'jilbab']; // down to the ground
-const DRAPED = ['shawl', 'khimar', 'niqab', 'waves', 'halfup']; // the arms stay behind these
+const keysOf = (place) => CLOTHES.filter((c) => c.on === place).map((c) => c.key);
+const WHOLE = keysOf('body'); // instead of the city's own clothes
+const FOOTWEAR = keysOf('feet');
+const HEADWEAR = ['beanie', 'cap', 'tarboush', 'crown', 'buckethat', 'backcap', 'gradcap', 'chefhat', 'pilotcap', 'fedora', 'turban', 'beret', 'strawhat']; // press the hair to the head
+const SCARVES = ['hijab', 'khimar', 'niqab', 'blushhijab', 'satinhijab', 'turbanhijab']; // cover all the hair
+const LONG = ['thobe', 'abaya', 'tatreez', 'gold', 'greythobe', 'qumbaz', 'graduate', 'camelcoat', 'doctor', 'sunny', 'schoolskirt'];
+const FLOOR = ['gown', 'rosedress', 'blushdress', 'jilbab', 'princess', 'kaftan', 'lilac', 'openabaya', 'ruby']; // down to the ground
+const DRAPED = ['shawl', 'khimar', 'niqab', 'waves', 'halfup', 'straight', 'longcurls']; // the arms stay behind these
 // the same clothes for inside a mosque: shoes off, and a girl covers her hair
 export const mosqueLook = (look, girl) => {
   const covered = !girl || look.some((k) => SCARVES.includes(k));
-  return [...look.filter((k) => !FOOTWEAR.includes(k) && (covered || ![...HEADWEAR, 'tiara', 'shawl'].includes(k))), 'barefoot', ...(covered ? [] : ['hijab'])];
+  return [...look.filter((k) => !FOOTWEAR.includes(k) && (covered || !keysOf('head').includes(k))), 'barefoot', ...(covered ? [] : ['hijab'])];
 };
 
 // ---- Dressing somebody --------------------------------------------------------------------------------
