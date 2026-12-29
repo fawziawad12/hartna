@@ -66,6 +66,74 @@ const folds = (g, w, h, n, strength, seed = 5) => {
   }
 };
 
+const disc = (g, x, y, r, color) => {
+  g.fillStyle = color;
+  g.beginPath();
+  g.arc(x, y, r, 0, TAU);
+  g.fill();
+};
+const star = (g, x, y, r, color) => {
+  g.fillStyle = color;
+  g.beginPath();
+  for (let i = 0; i < 16; i++) g.lineTo(x + Math.cos((i / 16) * TAU) * r * (i % 4 ? (i % 2 ? 0.26 : 0.42) : 1), y + Math.sin((i / 16) * TAU) * r * (i % 4 ? (i % 2 ? 0.26 : 0.42) : 1));
+  g.fill();
+};
+const dashes = (g, points, color = '#e0a45c', width = 2.6, pattern = [9, 6]) => {
+  g.setLineDash(pattern);
+  stroke(g, points, color, width);
+  g.setLineDash([]);
+};
+const write = (g, text, x, y, size, color, edge) => {
+  g.font = `900 ${size}px system-ui, "Noto Sans Arabic", sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  if (edge) {
+    g.strokeStyle = edge;
+    g.lineWidth = size * 0.13;
+    g.lineJoin = 'round';
+    g.strokeText(text, x, y);
+  }
+  g.fillStyle = color;
+  g.fillText(text, x, y);
+};
+const pocket = (g, x, y, wide, high, color) => stroke(g, [[x - wide / 2, y], [x + wide / 2, y], [x + wide / 2, y + high * 0.8], [x, y + high], [x - wide / 2, y + high * 0.8], [x - wide / 2, y], [x - wide / 2, y + 16], [x + wide / 2, y + 16]], color, 4);
+const jeans = (g, w, h, color) => {
+  plain(g, w, h, color);
+  folds(g, w, h, 30, 0.08);
+  const r = dice(3);
+  for (let i = 0; i < 1600; i++) {
+    g.fillStyle = `rgba(255,255,255,${r() * 0.1})`;
+    g.fillRect(r() * w, r() * h, 2, 9);
+  }
+};
+const shirt = (g, w, h, color) => {
+  plain(g, w, h, color);
+  folds(g, w, h, 30, 0.05);
+  for (const d of [-14, 14]) stroke(g, [[w / 2 + d, 0], [w / 2 + d, h]], 'rgba(60,55,45,.2)', 3);
+  for (let y = 70; y < h; y += 70) disc(g, w / 2, y, 5.5, '#d8d2c4');
+};
+const tweed = (g, w, h, base, light, dark) => {
+  plain(g, w, h, base);
+  for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 16) {
+    const up = Math.floor(x / 16) % 2 ? 6 : -6;
+    stroke(g, [[x, y], [x + 14, y + up]], (y / 8) % 2 ? light : dark, 2);
+  }
+};
+const daisies = (g, w, h, n) => {
+  plain(g, w, h, '#f3c64e');
+  folds(g, w, h, 30, 0.06);
+  const r = dice(23);
+  const done = [];
+  for (let i = 0; i < n * 6 && done.length < n; i++) {
+    const [x, y] = [r() * w, r() * h];
+    if (done.some(([a, b]) => Math.hypot(a - x, b - y) < 50)) continue;
+    done.push([x, y]);
+    const [big, turn] = [12 + r() * 6, r() * 6];
+    for (let k = 0; k < 9; k++) leaf(g, x, y, big, turn + (k / 9) * TAU, '#fffdf6', 0.42);
+    disc(g, x, y, big * 0.32, '#d9862b');
+  }
+};
+
 // ---- The prints ------------------------------------------------------------------------------------------
 const PINK = ['#efb0bd', '#f7ced5', '#d98a9d'];
 const NIGHT = '#121013';
@@ -452,8 +520,320 @@ export const PRINTS = {
       g.fillRect(r() * w, 0, 1 + r() * 2, h);
     }
   }, { repeat: [1, 1], strands: true }],
+  sheerBlue: [64, 64, (g, w, h) => plain(g, w, h, 'rgba(208,228,250,.6)'), { sheer: true }],
   // thin cloth: what is behind it shows through
   sheer: [64, 64, (g, w, h) => plain(g, w, h, 'rgba(250,222,221,.72)'), { sheer: true }],
+  // ---- the collection of 2026-12-29 (collection.js). A top is 1024 x 512: the front is at x = 512, about 560 dots for one unit of cloth
+  varsity: [1024, 512, (g, w, h) => {
+    plain(g, w, h, '#1f6b4a');
+    folds(g, w, h, 26, 0.06);
+    stroke(g, [[w / 2, 0], [w / 2, h]], '#174f37', 5);
+    for (let y = 70; y < h; y += 72) disc(g, w / 2, y, 8, '#f4ecdc');
+    write(g, 'م', w / 2 + 88, 150, 120, '#f4ecdc', '#c9962f');
+    for (const s of [-1, 1]) stroke(g, [[w / 2 + s * 78, 330], [w / 2 + s * 118, 425]], '#f4ecdc', 12);
+    write(g, 'مدينتنا', 0, 215, 74, '#f4ecdc', '#c9962f');
+    write(g, 'مدينتنا', w, 215, 74, '#f4ecdc', '#c9962f');
+  }],
+  ribStripes: [16, 64, (g, w, h) => {
+    plain(g, w, h, '#1f6b4a');
+    for (const y of [0.22, 0.6]) plainBand(g, w, h * y, h * 0.18, '#f4ecdc');
+  }],
+  denim: [1024, 512, (g, w, h) => {
+    jeans(g, w, h, '#4c74a3');
+    stroke(g, [[w / 2, 0], [w / 2, h]], '#365782', 26);
+    for (const d of [-13, 13]) dashes(g, [[w / 2 + d, 0], [w / 2 + d, h]]);
+    for (let y = 48; y < h; y += 62) disc(g, w / 2, y, 7, '#d9a45a');
+    for (const s of [-1, 1]) {
+      const x = w / 2 + s * 82;
+      stroke(g, [[x - 40, 165], [x + 40, 165], [x + 40, 200], [x, 222], [x - 40, 200], [x - 40, 165]], '#365782', 5);
+      dashes(g, [[x - 34, 172], [x + 34, 172], [x + 34, 197], [x, 214], [x - 34, 197], [x - 34, 172]]);
+      disc(g, x, 204, 5, '#d9a45a');
+      for (const d of [-24, 24]) dashes(g, [[x + d, 224], [x + d * 0.4, h]]);
+      dashes(g, [[x + s * 120, 0], [x + s * 90, h]]);
+    }
+    for (const y of [130, h - 12]) dashes(g, [[0, y], [w, y]]);
+  }],
+  denimPlain: [512, 256, (g, w, h) => {
+    jeans(g, w, h, '#4c74a3');
+    dashes(g, [[w / 2, 0], [w / 2, h]]);
+    dashes(g, [[0, h - 16], [w, h - 16]]);
+  }],
+  darkJeans: [256, 256, (g, w, h) => {
+    jeans(g, w, h, '#33435f');
+    for (const x of [64, 192]) dashes(g, [[x, 0], [x, h]]);
+    dashes(g, [[0, h - 14], [w, h - 14]]);
+  }],
+  track: [1024, 512, (g, w, h) => {
+    plain(g, w, h, '#16805a');
+    folds(g, w, h, 30, 0.06);
+    // white over the shoulders, with a thin line below
+    const shoulder = (x) => 128 + 40 * Math.abs(Math.sin((x / w) * TAU));
+    g.fillStyle = '#f7f6f1';
+    g.beginPath();
+    g.moveTo(0, 0);
+    for (let x = 0; x <= w; x += 8) g.lineTo(x, shoulder(x));
+    g.lineTo(w, 0);
+    g.fill();
+    stroke(g, Array.from({ length: 65 }, (_, i) => [i * 16, shoulder(i * 16) + 16]), '#f7f6f1', 5);
+    stroke(g, [[w / 2, 0], [w / 2, h]], '#e8e6df', 8);
+    dashes(g, [[w / 2, 0], [w / 2, h]], '#7d8a86', 5, [3, 4]);
+    disc(g, w / 2 + 92, 190, 17, '#e0a92e');
+    write(g, 'م', w / 2 + 92, 184, 24, '#fffaf0');
+    for (const s of [-1, 1]) stroke(g, [[w / 2 + s * 90, 350], [w / 2 + s * 118, 440]], '#0e5c40', 7);
+  }],
+  trackSleeve: [512, 256, (g, w, h) => {
+    plain(g, w, h, '#16805a');
+    for (const x of [0.25, 0.75]) for (const d of [-22, 0, 22]) stroke(g, [[w * x + d, 0], [w * x + d, h]], '#f7f6f1', 10);
+  }],
+  scrubs: [1024, 512, (g, w, h) => {
+    plain(g, w, h, '#2f8f94');
+    folds(g, w, h, 30, 0.07);
+    stroke(g, [[w / 2 - 52, 0], [w / 2, 118], [w / 2 + 52, 0]], '#1f6d72', 9);
+  }],
+  pilotShirt: [1024, 512, (g, w, h) => {
+    shirt(g, w, h, '#fbfaf6');
+    for (const s of [-1, 1]) pocket(g, w / 2 + s * 90, 168, 66, 76, '#d5d0c4');
+    // the wings
+    for (const s of [-1, 1]) for (let k = 0; k < 4; k++) leaf(g, w / 2 + 90, 146 + k * 4, 40 - k * 7, s > 0 ? -0.12 : Math.PI + 0.12, k % 2 ? '#b9831f' : '#e0a92e', 0.16);
+    disc(g, w / 2 + 90, 148, 9, '#e0a92e');
+  }],
+  chef: [1024, 512, (g, w, h) => {
+    plain(g, w, h, '#fcfbf7');
+    folds(g, w, h, 30, 0.04);
+    stroke(g, [[w / 2 - 62, 0], [w / 2 - 50, h]], '#cfcabd', 5);
+    for (const s of [-1, 1]) for (let k = 0; k < 5; k++) disc(g, w / 2 + s * 44, 120 + k * 66, 9, '#23211f');
+    write(g, 'الشيف', w / 2 + 118, 160, 26, '#b3242c');
+  }],
+  space: [1024, 512, (g, w, h) => {
+    plain(g, w, h, '#f3f2ee');
+    folds(g, w, h, 34, 0.07);
+    for (const y of [150, 300, 440]) stroke(g, [[0, y], [w, y]], '#c9c8c3', 5);
+    for (const s of [-1, 1]) stroke(g, [[w / 2 + s * 130, 0], [w / 2 + s * 130, h]], '#e2702b', 14);
+    // the box with lights on the chest
+    g.fillStyle = '#c4c9d0';
+    g.fillRect(w / 2 - 78, 180, 156, 104);
+    g.fillStyle = '#39424f';
+    g.fillRect(w / 2 - 66, 194, 78, 42);
+    ['#e2483d', '#e0a92e', '#3f9e64'].forEach((c, i) => disc(g, w / 2 + 34 + i * 16, 212, 6.5, c));
+    for (let i = 0; i < 4; i++) disc(g, w / 2 - 54 + i * 36, 262, 9, i % 2 ? '#2c62a8' : '#7c8592');
+    g.fillStyle = '#1f7a54';
+    g.fillRect(w / 2 + 92, 120, 54, 34);
+    write(g, 'مدينتنا', w / 2 + 119, 137, 17, '#fffaf0');
+  }],
+  spaceSleeve: [256, 256, (g, w, h) => {
+    plain(g, w, h, '#f3f2ee');
+    for (const y of [70, 130, 190]) stroke(g, [[0, y], [w, y]], '#c9c8c3', 5);
+    plainBand(g, w, 34, 14, '#e2702b');
+  }],
+  polo: [1024, 512, (g, w, h) => {
+    plain(g, w, h, '#1f3f6e');
+    folds(g, w, h, 26, 0.06);
+    plainBand(g, w, 200, 46, '#f4efe2');
+    plainBand(g, w, 256, 12, '#c23b34');
+    g.fillStyle = '#183258';
+    g.fillRect(w / 2 - 17, 0, 34, 142);
+    for (const y of [66, 104]) disc(g, w / 2, y, 6, '#f4efe2');
+  }],
+  palms: [1024, 512, (g, w, h) => {
+    plain(g, w, h, '#187c86');
+    const r = dice(33);
+    for (let row = 0; row < 5; row++) for (let i = 0; i < 9; i++) {
+      const [x, y] = [((i + (row % 2) / 2 + r() * 0.2) / 9) * w, (row + 0.4) * (h / 5)];
+      if ((i + row) % 2) flower(g, x, y, 27, ['#f6ead0', '#f7b7a0', '#e2483d'], r() * 6);
+      else for (let k = 0; k < 7; k++) leaf(g, x, y, 46, r() + (k / 7) * TAU, k % 2 ? '#7cc08a' : '#3fa06d', 0.2);
+    }
+    stroke(g, [[w / 2, 0], [w / 2, h]], '#0f5d65', 4);
+    for (let y = 120; y < h; y += 80) disc(g, w / 2, y, 6, '#f6ead0');
+  }],
+  palmsSleeve: [512, 256, (g, w, h) => {
+    plain(g, w, h, '#187c86');
+    for (let i = 0; i < 6; i++) flower(g, ((i + 0.5) / 6) * w, i % 2 ? 80 : 180, 30, ['#f6ead0', '#f7b7a0', '#e2483d'], i);
+  }],
+  linen: [1024, 512, (g, w, h) => {
+    shirt(g, w, h, '#a9bfa0');
+    const r = dice(8);
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '60,80,50'},.09)`;
+      if (i % 2) g.fillRect(r() * w, r() * h, 2, 40);
+      else g.fillRect(r() * w, r() * h, 40, 2);
+    }
+    pocket(g, w / 2 + 88, 170, 66, 74, '#8aa180');
+  }],
+  vest: [1024, 512, (g, w, h) => {
+    tweed(g, w, h, '#6d6a66', '#8d8983', '#555250');
+    stroke(g, [[w / 2, 0], [w / 2, h]], '#3f3c3a', 4);
+    for (let y = 250; y < h; y += 58) disc(g, w / 2 - 10, y, 8, '#2a2726');
+    for (const s of [-1, 1]) stroke(g, [[w / 2 + s * 66, 390], [w / 2 + s * 130, 372]], '#3f3c3a', 9);
+    stroke(g, [[w / 2 + 10, 330], [w / 2 + 50, 372], [w / 2 + 96, 384]], '#e0a92e', 5); // the chain of the watch
+  }],
+  tweed: [256, 256, (g, w, h) => tweed(g, w, h, '#6d6a66', '#8d8983', '#555250')],
+  qumbaz: [1024, 768, (g, w, h) => {
+    plain(g, w, h, '#efe3c8');
+    for (let x = 0; x < w; x += 32) {
+      stroke(g, [[x + 6, 0], [x + 6, h]], '#8a2f33', 7);
+      stroke(g, [[x + 16, 0], [x + 16, h]], '#c9962f', 3);
+      stroke(g, [[x + 24, 0], [x + 24, h]], '#3b5a4a', 4);
+    }
+    // one side lies over the other
+    stroke(g, [[w / 2 - 44, 0], [w / 2 + 46, 210], [w / 2 + 62, h]], '#6d2226', 11);
+  }],
+  qumbazSleeve: [256, 256, (g, w, h) => {
+    plain(g, w, h, '#efe3c8');
+    for (let x = 0; x < w; x += 32) {
+      stroke(g, [[x + 6, 0], [x + 6, h]], '#8a2f33', 7);
+      stroke(g, [[x + 16, 0], [x + 16, h]], '#c9962f', 3);
+      stroke(g, [[x + 24, 0], [x + 24, h]], '#3b5a4a', 4);
+    }
+    plainBand(g, w, h - 18, 18, '#6d2226');
+  }],
+  silver: [512, 1024, (g, w, h) => {
+    plain(g, w, h, '#8b8e94');
+    folds(g, w, h, 24, 0.07);
+    g.fillStyle = '#73767d';
+    g.fillRect(w / 2 - 12, 0, 24, 300);
+    for (const s of [-1, 1]) dashes(g, [[w / 2 + s * 15, 0], [w / 2 + s * 15, 306]], '#d6d8dc', 3, [5, 4]);
+    for (let y = 60; y < 290; y += 28) leaf(g, w / 2, y + 12, 18, -Math.PI / 2, '#d6d8dc', 0.4);
+  }],
+
+  // ---- girls
+  ball: [1536, 768, (g, w, h) => {
+    const s = g.createLinearGradient(0, 0, 0, h);
+    s.addColorStop(0, '#6f9fd8');
+    s.addColorStop(1, '#cfe3f8');
+    g.fillStyle = s;
+    g.fillRect(0, 0, w, h);
+    folds(g, w, h, 60, 0.13);
+    const r = dice(12);
+    for (let i = 0; i < 1500; i++) {
+      const y = Math.pow(r(), 0.7) * h;
+      disc(g, r() * w, y, 1 + r() * 2.6, r() > 0.3 ? 'rgba(255,255,255,.9)' : 'rgba(238,205,130,.95)');
+    }
+    for (let i = 0; i < 22; i++) for (let k = 0; k < 3; k++) star(g, ((i + 0.5 + (k % 2) / 2) / 22) * w, h - 40 - k * 105, 21 - k * 4, k % 2 ? '#fff6dc' : '#ffffff');
+  }],
+  ballTop: [1024, 512, (g, w, h) => {
+    plain(g, w, h, '#5f91cf');
+    folds(g, w, h, 30, 0.09);
+    for (const s of [-1, 1]) for (let k = 0; k < 8; k++) leaf(g, w / 2 + s * (6 + k * 13), h - 30 - k * 44, 48, -Math.PI / 2 + s * 0.6, k % 2 ? '#ffffff' : '#e8d3a0', 0.26);
+    const r = dice(5);
+    for (let i = 0; i < 420; i++) disc(g, r() * w, r() * h, 1 + r() * 2, 'rgba(255,255,255,.85)');
+    star(g, w / 2, 250, 26, '#fff6dc');
+  }],
+  ballSleeve: [512, 256, (g, w, h) => {
+    plain(g, w, h, '#a9c8ec');
+    folds(g, w, h, 18, 0.13);
+    const r = dice(6);
+    for (let i = 0; i < 160; i++) disc(g, r() * w, r() * h, 1.5 + r() * 2, 'rgba(255,255,255,.9)');
+  }],
+  kaftan: [1536, 1024, (g, w, h) => {
+    plain(g, w, h, '#0f6048');
+    folds(g, w, h, 60, 0.11);
+    goldBorder(g, w, h, 104);
+    for (const s of [-1, 1]) {
+      stroke(g, [[w / 2 + s * 56, 0], [w / 2 + s * 56, h - 104]], '#d9b15c', 7);
+      stroke(g, [[w / 2 + s * 44, 0], [w / 2 + s * 44, h - 104]], '#a67c45', 3);
+    }
+    for (let y = 40; y < h - 120; y += 62) {
+      for (const s of [-1, 1]) for (const k of [0.5, 1.2]) leaf(g, w / 2, y + 24, 38, -Math.PI / 2 + s * k, k < 1 ? '#e8c77c' : '#c39a5d', 0.3);
+      flower(g, w / 2, y, 14, ['#e8c77c', '#fff1c4', '#a67c45'], y);
+    }
+    for (let row = 0; row < 4; row++) for (let i = 0; i < 12; i++) {
+      const x = ((i + (row % 2) / 2) / 12) * w;
+      if (Math.abs(x - w / 2) > 100) flower(g, x, 330 + row * 150, 15, ['#c39a5d', '#e8c77c', '#0f6048'], row);
+    }
+  }],
+  kaftanSleeve: [512, 512, (g, w, h) => {
+    plain(g, w, h, '#0f6048');
+    folds(g, w, h, 20, 0.1);
+    goldBorder(g, w, h, 130);
+  }],
+  plaid: [1024, 256, (g, w, h) => {
+    plain(g, w, h, '#7a2433');
+    g.globalAlpha = 0.55;
+    for (let x = 0; x < w; x += 64) for (const [d, wide, c] of [[0, 22, '#2b1a2b'], [36, 6, '#e8c77c']]) {
+      g.fillStyle = c;
+      g.fillRect(x + d, 0, wide, h);
+      if (x < h) g.fillRect(0, x + d, w, wide);
+    }
+    g.globalAlpha = 1;
+  }],
+  overall: [1024, 512, (g, w, h) => {
+    // white and rose stripes; the bib is sewn on top
+    plain(g, w, h, '#fffaf4');
+    for (let y = 20; y < h; y += 50) plainBand(g, w, y, 20, '#e58ea5');
+  }],
+  overallSleeve: [64, 256, (g, w, h) => {
+    plain(g, w, h, '#fffaf4');
+    for (let y = 12; y < h; y += 40) plainBand(g, w, y, 16, '#e58ea5');
+  }],
+  daisies: [1536, 512, (g, w, h) => daisies(g, w, h, 130)],
+  daisiesTop: [1024, 512, (g, w, h) => daisies(g, w, h, 70)],
+  daisiesSleeve: [512, 256, (g, w, h) => daisies(g, w, h, 20)],
+  lilac: [1536, 768, (g, w, h) => {
+    plain(g, w, h, '#c3aee0');
+    folds(g, w, h, 60, 0.09);
+    for (const y of [0.32, 0.64]) {
+      plainBand(g, w, h * y - 12, 12, 'rgba(90,60,130,.28)');
+      plainBand(g, w, h * y, 6, '#efe5fb');
+    }
+    for (let x = 0; x < w; x += 48) flower(g, x + 24, h - 26, 17, ['#efe5fb', '#ffffff', '#e8c77c'], x);
+  }],
+  lilacTop: [1024, 512, (g, w, h) => {
+    plain(g, w, h, '#c3aee0');
+    for (let x = 0; x < w; x += 22) stroke(g, [[x, 0], [x, h]], 'rgba(90,60,130,.16)', 4);
+    for (const s of [-1, 1]) for (let k = 0; k < 6; k++) flower(g, w / 2 + s * (22 + k * 19), 120 + Math.abs(k - 5) * 8, 13, ['#efe5fb', '#ffffff', '#e8c77c'], k);
+  }],
+  lilacSleeve: [512, 256, (g, w, h) => {
+    plain(g, w, h, '#c3aee0');
+    folds(g, w, h, 18, 0.12);
+  }],
+  sand: [1536, 1024, (g, w, h) => {
+    plain(g, w, h, '#c9ad88');
+    folds(g, w, h, 60, 0.08);
+    // thin embroidery at both edges of the opening and along the hem
+    for (const x of [0, w]) for (const d of [16, 74]) stroke(g, [[Math.abs(x - d), 0], [Math.abs(x - d), h]], '#8d6a42', 4);
+    for (const x of [45, w - 45]) for (let y = 20; y < h; y += 48) {
+      for (const s of [-1, 1]) leaf(g, x, y + 20, 25, -Math.PI / 2 + s * 0.8, '#8d6a42', 0.3);
+      flower(g, x, y, 10, ['#fff3dc', '#f3dfba', '#8d6a42'], y);
+    }
+    for (const y of [h - 14, h - 60]) stroke(g, [[0, y], [w, y]], '#8d6a42', 4);
+    for (let x = 24; x < w; x += 48) flower(g, x, h - 37, 13, ['#fff3dc', '#f3dfba', '#8d6a42'], x);
+  }],
+  satin: [1536, 768, (g, w, h) => {
+    plain(g, w, h, '#9c1730');
+    folds(g, w, h, 50, 0.17);
+    folds(g, w, h, 20, 0.1, 9);
+  }, { shine: true }],
+  satinGreen: [512, 512, (g, w, h) => {
+    plain(g, w, h, '#1d6a52');
+    folds(g, w, h, 22, 0.13);
+  }],
+  cords: [512, 32, (g, w, h) => {
+    plain(g, w, h, '#e9dcc4');
+    for (let x = 0; x < w; x += 16) {
+      g.fillStyle = '#cdbb9a';
+      g.fillRect(x, 0, 6, h);
+    }
+  }, { bump: 2 }],
+  straw: [256, 256, (g, w, h) => {
+    plain(g, w, h, '#e6c98f');
+    for (let y = 0; y < h; y += 12) for (let x = (y / 12) % 2 ? 0 : 8; x < w; x += 16) {
+      g.fillStyle = x % 32 < 16 ? '#cfa965' : '#f3deb0';
+      g.fillRect(x, y, 9, 8);
+    }
+  }, { repeat: [3, 1] }],
+  football: [512, 256, (g, w, h) => {
+    plain(g, w, h, '#fbfaf6');
+    // black fields as on the old balls
+    for (const [y, n, d] of [[0, 1, 0], [0.33, 5, 0], [0.67, 5, 0.5], [1, 1, 0]]) for (let i = 0; i < n; i++) {
+      const at = ((i + 0.25 + d) / n) * w;
+      const wide = n === 1 ? w : 38;
+      g.fillStyle = '#1a1a1d';
+      g.beginPath();
+      for (let k = 0; k < 5; k++) g.lineTo((at + Math.cos((k / 5) * TAU + (d ? 0.3 : -0.3)) * wide) % (w + 40), y * h + Math.sin((k / 5) * TAU + (d ? 0.3 : -0.3)) * 32);
+      g.fill();
+      if (n > 1) for (let k = 0; k < 5; k++) stroke(g, [[at, y * h], [at + Math.cos((k / 5) * TAU + (d ? 0.3 : -0.3)) * 74, y * h + Math.sin((k / 5) * TAU + (d ? 0.3 : -0.3)) * 60]], '#5b5b60', 3);
+    }
+  }],
 };
 function plainBand(g, w, y, h, color) {
   g.fillStyle = color;
