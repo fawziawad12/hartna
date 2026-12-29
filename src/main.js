@@ -785,8 +785,7 @@ let walkName = null; // the resident I am playing
 const residentOf = (username) => residents.list.find((w) => w.data.username === username);
 
 // The preview has no login: its pages play FAWZI's own accounts, a different one on each device.
-let previewPick = null; // chosen with the button that only the preview has
-const previewName = () => previewPick || ['fawzi_fmd', 'whatif_dream', ...residents.list.map((w) => w.data.username)].find((n) => residentOf(n) && !live.people.has(n));
+const previewName = () => ['fawzi_fmd', 'whatif_dream', ...residents.list.map((w) => w.data.username)].find((n) => residentOf(n) && !live.people.has(n));
 
 function startWalk() {
   const name = PREVIEW ? previewName() : me?.username;
@@ -2234,18 +2233,23 @@ if (isAdmin && online) {
   }
   if (params.get('mode')) setMode(params.get('mode'));
   if (PREVIEW) {
-    // the preview is about going into one's home: start at the door, as a boy with a house or a girl with an apartment
-    const play = (name) => {
-      if (mode === 'walk') setMode('orbit');
-      previewPick = name;
-      $('swap').textContent = name === 'whatif_dream' ? '👦 جرّب الولد وبيته' : '👧 جرّب البنت وشقتها';
-      startWalk();
-      const door = myDoor();
-      if (door) walkTo(door);
+    // the preview is about the university: start in front of its gate, and the button leads to the present in the square
+    const gate = { x: UNIVERSITY_POS.x, z: UNIVERSITY_POS.z + 100, yaw: Math.PI };
+    const present = { x: 12, z: -22, yaw: Math.atan2(-6, 22) };
+    let there = false;
+    const go = (present_) => {
+      there = present_;
+      $('swap').textContent = there ? '🎓 ارجع للجامعة' : '🎁 شوف الورشة بنص المدينة';
+      walkTo(there ? present : gate);
     };
     $('swap').hidden = false;
-    $('swap').onclick = () => play(walkName === 'whatif_dream' ? 'fawzi_fmd' : 'whatif_dream');
-    live.ready.catch(() => {}).then(() => play('fawzi_fmd'));
+    $('swap').onclick = () => go(!there);
+    manualTime = night = nightTarget = 0; // by day one sees more; the button for the night is there too
+    applyTime(0);
+    live.ready.catch(() => {}).then(() => {
+      startWalk();
+      go(false);
+    });
   }
   $('loading').classList.add('done');
   window.hartna = { get home() { return home; }, stadium, mosque, hospital, university, worksite, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
