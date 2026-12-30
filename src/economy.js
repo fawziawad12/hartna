@@ -173,13 +173,14 @@ export const MALL = {
 };
 
 // The apartment complexes, in the order they fill up. Apartments are numbered on from the mall's, so a number names one
-// door in the whole city. Keep the total in sync with hartna_free_apartment() (037_lemon_complex.sql).
+// door in the whole city. Keep the total in sync with hartna_free_apartment() (044_gate_tower.sql).
 export const COMPLEXES = [
   { key: 'jasmine', ar: 'مجمّع الياسمين', emoji: '🌼', first: 101, apartments: 100 },
   { key: 'olive', ar: 'مجمّع الزيتون', emoji: '🫒', first: 201, apartments: 100 },
   { key: 'palms', ar: 'مجمّع النخيل', emoji: '🌴', first: 301, apartments: 200 },
   { key: 'lavender', ar: 'مجمّع الخزامى', emoji: '💜', first: 501, apartments: 200 },
   { key: 'lemon', ar: 'مجمّع الليمون', emoji: '🍋', first: 701, apartments: 300 },
+  { key: 'gate', ar: 'برج البوابة', emoji: '🏙️', first: 1001, apartments: 400 },
 ];
 export const complexOf = (n) => COMPLEXES.find((c) => n >= c.first && n < c.first + c.apartments);
 
@@ -187,7 +188,7 @@ export const fmt = (n) => Math.floor(n).toLocaleString('en-US');
 
 // ---- Clothes ---------------------------------------------------------------
 // Everyone starts in the city's own clothes; every piece here is bought once and mixed with the others,
-// one piece for each place on the body. Keys, places and prices are also in hartna_cloth() (041_new_looks.sql). How each one looks is PIECES in clothes.js, under the same key.
+// one piece for each place on the body. Keys, places and prices are also in hartna_cloth() (045_more_looks.sql). How each one looks is PIECES in clothes.js, under the same key.
 export const CLOTHES_PLACES = [
   { key: 'hair', ar: 'شعر', emoji: '💇' },
   { key: 'body', ar: 'لبس', emoji: '👕' },
@@ -197,6 +198,32 @@ export const CLOTHES_PLACES = [
 ];
 // who: only a boy or only a girl wears it
 export const CLOTHES = [
+  { key: 'graduate', on: 'body', ar: 'روب التخرّج', price: 250 },
+  { key: 'varsity', on: 'body', ar: 'جاكيت مدينتنا الأخضر', price: 250 },
+  { key: 'tracksuit', on: 'body', ar: 'بدلة رياضة خضرا', price: 250 },
+  { key: 'puffer', on: 'body', ar: 'جاكيت منفوخ أحمر', price: 250 },
+  { key: 'camelcoat', on: 'body', ar: 'معطف طويل بحزام', price: 250 },
+  { key: 'denimjacket', on: 'body', ar: 'جاكيت جينز', price: 250 },
+  { key: 'doctor', on: 'body', ar: 'لبس دكتور', price: 250 },
+  { key: 'pilot', on: 'body', ar: 'لبس كابتن طيار', price: 250 },
+  { key: 'chef', on: 'body', ar: 'لبس شيف', price: 250 },
+  { key: 'astronaut', on: 'body', ar: 'بدلة رائد فضاء', price: 250 },
+  { key: 'tuxedo', on: 'body', ar: 'توكسيدو وببيونة', price: 250, who: 'boy' },
+  { key: 'vest', on: 'body', ar: 'صدرية وربطة عنق', price: 250, who: 'boy' },
+  { key: 'greythobe', on: 'body', ar: 'ثوب رمادي مطرّز', price: 250, who: 'boy' },
+  { key: 'qumbaz', on: 'body', ar: 'قنباز وصدرية', price: 250, who: 'boy' },
+  { key: 'linen', on: 'body', ar: 'قميص كتّان', price: 250, who: 'boy' },
+  { key: 'polo', on: 'body', ar: 'بولو وبنطلون بيج', price: 250, who: 'boy' },
+  { key: 'summer', on: 'body', ar: 'قميص صيفي وشورت', price: 250, who: 'boy' },
+  { key: 'princess', on: 'body', ar: 'فستان أميرة', price: 250, who: 'girl' },
+  { key: 'kaftan', on: 'body', ar: 'قفطان أخضر بحزام ذهبي', price: 250, who: 'girl' },
+  { key: 'ruby', on: 'body', ar: 'فستان سهرة أحمر', price: 250, who: 'girl' },
+  { key: 'openabaya', on: 'body', ar: 'عباية مفتوحة رملية', price: 250, who: 'girl' },
+  { key: 'blazer', on: 'body', ar: 'بليزر وبنطلون واسع', price: 250, who: 'girl' },
+  { key: 'schoolskirt', on: 'body', ar: 'كنزة وتنورة كاروهات', price: 250, who: 'girl' },
+  { key: 'overall', on: 'body', ar: 'أفرول جينز', price: 250, who: 'girl' },
+  { key: 'sunny', on: 'body', ar: 'فستان أصفر بأقحوان', price: 250, who: 'girl' },
+  { key: 'lilac', on: 'body', ar: 'فستان ليلكي طبقات', price: 250, who: 'girl' },
   { key: 'gown', on: 'body', ar: 'فستان أسود بنقش ذهبي', price: 250, who: 'girl' },
   { key: 'rosedress', on: 'body', ar: 'فستان ورود مطرّز', price: 250, who: 'girl' },
   { key: 'blushdress', on: 'body', ar: 'فستان زهري مطرّز', price: 250, who: 'girl' },
@@ -212,6 +239,20 @@ export const CLOTHES = [
   { key: 'tatreez', on: 'body', ar: 'ثوب فلاحي مطرّز', price: 250, who: 'girl' },
   { key: 'suit', on: 'body', ar: 'بدلة رسمية', price: 250, who: 'boy' },
   { key: 'gold', on: 'body', ar: 'ثوب ذهبي', price: 250, who: 'boy' },
+  { key: 'straight', on: 'hair', ar: 'طويل ناعم بغرّة', price: 0, who: 'girl' },
+  { key: 'longcurls', on: 'hair', ar: 'كيرلي طويل', price: 0, who: 'girl' },
+  { key: 'braids', on: 'hair', ar: 'ضفيرتين', price: 0, who: 'girl' },
+  { key: 'sidebraid', on: 'hair', ar: 'ضفيرة عالجنب', price: 0, who: 'girl' },
+  { key: 'hightail', on: 'hair', ar: 'ذيل عالي كيرلي', price: 0, who: 'girl' },
+  { key: 'twobuns', on: 'hair', ar: 'كعكتين', price: 0, who: 'girl' },
+  { key: 'shortbangs', on: 'hair', ar: 'قصير بغرّة', price: 0, who: 'girl' },
+  { key: 'fade', on: 'hair', ar: 'فيد وفوق كيرلي', price: 0, who: 'boy' },
+  { key: 'quiff', on: 'hair', ar: 'مرفوع لفوق', price: 0, who: 'boy' },
+  { key: 'buzz', on: 'hair', ar: 'عالصفر', price: 0, who: 'boy' },
+  { key: 'spikes', on: 'hair', ar: 'سبايكي', price: 0, who: 'boy' },
+  { key: 'manlong', on: 'hair', ar: 'طويل للكتف', price: 0, who: 'boy' },
+  { key: 'manbun', on: 'hair', ar: 'كعكة شباب', price: 0, who: 'boy' },
+  { key: 'afro', on: 'hair', ar: 'أفرو', price: 0, who: 'boy' },
   { key: 'waves', on: 'hair', ar: 'طويل مموّج', price: 0, who: 'girl' },
   { key: 'halfup', on: 'hair', ar: 'نص مرفوع', price: 0, who: 'girl' },
   { key: 'ponytail', on: 'hair', ar: 'ذيل حصان', price: 0, who: 'girl' },
@@ -221,6 +262,19 @@ export const CLOTHES = [
   { key: 'tousled', on: 'hair', ar: 'كثيف بغرّة', price: 0, who: 'boy' },
   { key: 'curls', on: 'hair', ar: 'كيرلي', price: 0, who: 'boy' },
   { key: 'combed', on: 'hair', ar: 'مسرّح لورا', price: 0, who: 'boy' },
+  { key: 'satinhijab', on: 'head', ar: 'حجاب ساتان أخضر', price: 100, who: 'girl' },
+  { key: 'turbanhijab', on: 'head', ar: 'تربان زهري', price: 100, who: 'girl' },
+  { key: 'flowercrown', on: 'head', ar: 'طوق ورد', price: 50, who: 'girl' },
+  { key: 'beret', on: 'head', ar: 'بيريه أحمر', price: 50, who: 'girl' },
+  { key: 'strawhat', on: 'head', ar: 'طاقية قش بفيونكة', price: 50, who: 'girl' },
+  { key: 'turban', on: 'head', ar: 'عمامة بنية', price: 100, who: 'boy' },
+  { key: 'fedora', on: 'head', ar: 'برنيطة', price: 50, who: 'boy' },
+  { key: 'gradcap', on: 'head', ar: 'طاقية التخرّج', price: 50 },
+  { key: 'buckethat', on: 'head', ar: 'باكيت زيتي', price: 50 },
+  { key: 'backcap', on: 'head', ar: 'كاب بالمقلوب', price: 50 },
+  { key: 'headphones', on: 'head', ar: 'سماعات راس', price: 50 },
+  { key: 'pilotcap', on: 'head', ar: 'طاقية كابتن', price: 50 },
+  { key: 'chefhat', on: 'head', ar: 'طاقية شيف', price: 50 },
   { key: 'tiara', on: 'head', ar: 'تاج ناعم وحلق', price: 50, who: 'girl' },
   { key: 'shawl', on: 'head', ar: 'شال زهري', price: 100, who: 'girl' },
   { key: 'blushhijab', on: 'head', ar: 'حجاب زهري بطرحة', price: 100, who: 'girl' },
@@ -233,21 +287,45 @@ export const CLOTHES = [
   { key: 'cap', on: 'head', ar: 'كاب', price: 50 },
   { key: 'tarboush', on: 'head', ar: 'طربوش', price: 50, who: 'boy' },
   { key: 'crown', on: 'head', ar: 'تاج ذهب', price: 50 },
+  { key: 'hightops', on: 'feet', ar: 'بوط عالي أحمر', price: 100 },
+  { key: 'runners', on: 'feet', ar: 'بوط ركض أخضر', price: 100 },
+  { key: 'chelsea', on: 'feet', ar: 'بوت شمواه', price: 100 },
+  { key: 'platforms', on: 'feet', ar: 'بوط أبيض عالي', price: 100, who: 'girl' },
+  { key: 'goldheels', on: 'feet', ar: 'كعب ذهبي', price: 100, who: 'girl' },
+  { key: 'flats', on: 'feet', ar: 'باليرينا', price: 50, who: 'girl' },
   { key: 'heels', on: 'feet', ar: 'كندرة كعب', price: 50, who: 'girl' },
   { key: 'loafers', on: 'feet', ar: 'كندرة سودا لامعة', price: 100 },
   { key: 'sandals', on: 'feet', ar: 'صندل جلد', price: 50 },
   { key: 'sneakers', on: 'feet', ar: 'بوط رياضة', price: 100 },
   { key: 'boots', on: 'feet', ar: 'جزمة جلد', price: 100 },
   { key: 'whiteboots', on: 'feet', ar: 'بوت أبيض طويل', price: 100, who: 'girl' },
+  { key: 'book', on: 'hand', ar: 'كتب', price: 50 },
+  { key: 'coffee', on: 'hand', ar: 'كاسة قهوة', price: 50 },
+  { key: 'ball', on: 'hand', ar: 'طابة فوتبول', price: 50 },
+  { key: 'briefcase', on: 'hand', ar: 'شنطة شغل', price: 50 },
+  { key: 'goldwatch', on: 'hand', ar: 'ساعة ذهب', price: 100 },
+  { key: 'bouquet', on: 'hand', ar: 'باقة ورد', price: 50, who: 'girl' },
+  { key: 'tote', on: 'hand', ar: 'شنطة قماش', price: 50, who: 'girl' },
   { key: 'goldclutch', on: 'hand', ar: 'شنطة سهرة ذهبية', price: 50, who: 'girl' },
   { key: 'handbag', on: 'hand', ar: 'شنطة إيد بيضا', price: 50, who: 'girl' },
   { key: 'misbaha', on: 'hand', ar: 'مسبحة', price: 50 },
   { key: 'watch', on: 'hand', ar: 'ساعة وإسوارة', price: 50 },
+  { key: 'schoolbag', on: 'back', ar: 'شنطة جامعة جلد', price: 50 },
+  { key: 'wings', on: 'back', ar: 'جناحات بيض', price: 100 },
+  { key: 'cape', on: 'back', ar: 'رداء بطل أحمر', price: 100 },
+  { key: 'guitar', on: 'back', ar: 'جيتار', price: 50 },
   { key: 'bisht', on: 'back', ar: 'بشت أسود مذهّب', price: 100, who: 'boy' },
   { key: 'balloons', on: 'back', ar: 'بالونات', price: 50 },
   { key: 'backpack', on: 'back', ar: 'شنطة ظهر', price: 50 },
   { key: 'oud', on: 'back', ar: 'عود', price: 50 },
+  { key: 'glasses', on: 'face', ar: 'نظارات طبية', price: 50 },
+  { key: 'aviators', on: 'face', ar: 'نظارات طيار', price: 50 },
+  { key: 'hearts', on: 'face', ar: 'نظارات قلوب', price: 50, who: 'girl' },
   { key: 'sunglasses', on: 'face', ar: 'نظارات شمس', price: 50 },
+  { key: 'medal', on: 'neck', ar: 'ميدالية ذهب', price: 50 },
+  { key: 'camera', on: 'neck', ar: 'كاميرا', price: 50 },
+  { key: 'woolscarf', on: 'neck', ar: 'لفحة صوف', price: 50 },
+  { key: 'pearls', on: 'neck', ar: 'عقد لولو', price: 50, who: 'girl' },
   { key: 'kufiya', on: 'neck', ar: 'كوفية فلسطينية', price: 50 },
   { key: 'chain', on: 'neck', ar: 'سلسلة ذهب', price: 50 },
 ];
@@ -268,6 +346,56 @@ export const change = (look, key) => (look.includes(key) ? look.filter((k) => k 
 export const outfitName = (look) => look.join(',') || 'hartna';
 export const priceOf = (look) => look.reduce((n, k) => n + cloth(k).price, 0);
 
+// ---- Furniture ---------------------------------------------------------------
+// For one's own home, bought once each. A piece is written as 'bed' in the plain design and as 'bed:royal' in another one.
+// Keys, prices and `times` are also in hartna_furniture() (046_furniture.sql). The plain design is drawn in home.js, the
+// others in home-styles.js. girl: her name for a piece that is something else in her room; names: what it is in a design.
+export const STYLES = [
+  { key: 'plain', ar: 'عادي', emoji: '🪵', times: 1 },
+  { key: 'modern', ar: 'مودرن', emoji: '💠', times: 2 },
+  { key: 'heritage', ar: 'تراثي', emoji: '🪔', times: 3 },
+  { key: 'royal', ar: 'ملكي', emoji: '👑', times: 5 },
+];
+export const FURNITURE = [
+  { key: 'plant', emoji: '🪴', ar: 'نبتة', price: 25, names: { modern: 'نبتة بورق عريض', heritage: 'شجرة ليمون بجرّة', royal: 'ورد بمزهرية ذهب' } },
+  { key: 'rug', emoji: '🧶', ar: 'سجادة', price: 40, names: { modern: 'سجادة دواير', heritage: 'سجادة بنجوم', royal: 'سجادة القصر' } },
+  { key: 'curtains', emoji: '🪟', ar: 'برادي', price: 40, names: { modern: 'برادي بإضاءة', heritage: 'برادي مربوطة', royal: 'برادي مخمل بتاج' } },
+  { key: 'lamps', emoji: '💡', ar: 'لمبتين وكومودينا', price: 40, names: { modern: 'إضاءة وكومودينا', heritage: 'فوانيس نحاس وكومودينا', royal: 'شمعدانات ذهب وكومودينا' } },
+  { key: 'tray', emoji: '🫖', ar: 'صينية شاي', price: 60, names: { modern: 'طاولة شاي مدوّرة', heritage: 'طاولة شاي صدف', royal: 'طاولة شاي رخام وذهب' } },
+  {
+    key: 'wall', emoji: '🏆', ar: 'رف كاسات', price: 60, names: { modern: 'خلايا ضو عالحيط', heritage: 'صحون نحاس ونجمة', royal: 'لوحة المدينة بإطار ذهب' },
+    girl: { emoji: '🦋', ar: 'فراشات عالحيط', names: { modern: 'قلب ضو عالحيط', heritage: 'صحون نحاس ونجمة', royal: 'لوحة المدينة بإطار ذهب' } },
+  },
+  {
+    key: 'hobby', emoji: '⚽', ar: 'فوتبول وأثقال', price: 60, names: { modern: 'سلة وأثقال', heritage: 'عود وطاولة زهر', royal: 'شطرنج ذهب' }, icons: { modern: '🏀', heritage: '🎲', royal: '♟️' },
+    girl: { emoji: '✨', ar: 'لمبات زينة وبوف', names: { modern: 'بيانو', heritage: 'عود وطاولة زهر', royal: 'قيثارة ذهب' }, icons: { modern: '🎹', heritage: '🎲', royal: '🎼' } },
+  },
+  { key: 'walls', emoji: '🧱', ar: 'الحيطان والأرض', price: 100, names: { modern: 'حيطان وأرض بإضاءة', heritage: 'حيطان حجر وبلاط', royal: 'أرض رخام وحيطان قصر' } },
+  { key: 'wardrobe', emoji: '🗄️', ar: 'خزانة', price: 120, names: { modern: 'خزانة بمراية', heritage: 'خزانة صدف', royal: 'خزانة قصر' } },
+  {
+    key: 'desk', emoji: '🖥️', ar: 'مكتب وكمبيوتر', price: 150, names: { modern: 'مكتب ألعاب بشاشتين', heritage: 'مكتب صدف', royal: 'مكتب رخام وذهب' }, icons: { heritage: '🖋️', royal: '🖋️' },
+    girl: { emoji: '💻', ar: 'مكتب ولابتوب وورد' },
+  },
+  { key: 'bed', emoji: '🛏️', ar: 'تخت خشب', price: 200, names: { modern: 'تخت بإضاءة', heritage: 'تخت صدف', royal: 'تخت ملكي بتاج' }, girl: { ar: 'تخت بستارة ودبدوب' } },
+  { key: 'majlis', emoji: '🛋️', ar: 'قعدة عربية', price: 250, names: { modern: 'كنب بإضاءة', heritage: 'مجلس خشب وصدف', royal: 'مجلس مخمل وذهب' } },
+  { key: 'kitchen', emoji: '🍳', ar: 'مطبخ كامل', price: 250, names: { modern: 'مطبخ مودرن', heritage: 'مطبخ خشب ونحاس', royal: 'مطبخ رخام وذهب' } },
+  {
+    key: 'corner', emoji: '📺', ar: 'تلفزيون ولعبة فوتبول', price: 300, names: { modern: 'شاشة كبيرة وكرسي ألعاب', heritage: 'تلفزيون بإطار صدف', royal: 'شاشة ذهب وعرش' },
+    girl: { emoji: '🪞', ar: 'تسريحة بمراية ولمبات', names: { modern: 'تسريحة بمراية ضو', heritage: 'تسريحة صدف', royal: 'تسريحة الأميرة' } },
+  },
+];
+// everything in one design: { ref, key, emoji, ar, price }. The plain walls and floor are everybody's from the start.
+export function furnitureFor(character, style = 'plain') {
+  const { times } = STYLES.find((s) => s.key === style);
+  return FURNITURE.map((f) => {
+    const own = { ...f, ...(character === 'girl' && f.girl) };
+    return style === 'plain'
+      ? { ref: f.key, key: f.key, emoji: own.emoji, ar: own.ar, price: f.key === 'walls' ? 0 : f.price }
+      : { ref: `${f.key}:${style}`, key: f.key, emoji: own.icons?.[style] || own.emoji, ar: own.names[style], price: f.price * times };
+  });
+}
+export const pieceOf = (ref, character) => furnitureFor(character, STYLES.find((s) => s.key === ref?.split(':')[1])?.key).find((f) => f.ref === ref);
+
 // ---- The leaderboard ---------------------------------------------------------
 // Same rules as hartna_wealth() and hartna_close_week() in supabase/migrations/011_mall.sql:
 // wealth = live money + the price of everything bought (gifts count as 0), the city's own accounts left out.
@@ -277,6 +405,7 @@ const NOT_RANKED = [INSTAGRAM, 'fawzi_1_1']; // keep in sync with settings.board
 const pricePaid = (a, apartmentPrice) => {
   if (a.type === 'mallshop') return MALL.shopPrice;
   if (a.type === 'apartment') return apartmentPrice;
+  if (a.type === 'furniture') return pieceOf(a.ref)?.price || 0;
   if (a.type === 'outfit') return a.gift ? 0 : cloth(a.ref)?.price || 0;
   return SHOP.find((i) => i.key === a.type)?.price || 0;
 };

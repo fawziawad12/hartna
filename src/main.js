@@ -15,6 +15,7 @@ import { Cinematic } from './cinematic.js';
 import { makeLabel } from './labels.js';
 import { Ground } from './ground.js';
 import { Walker } from './walk.js';
+import { Home, INSIDE } from './home.js';
 import { Pan } from './pan.js';
 import { Live } from './live.js';
 import { CityAudio } from './audio.js';
@@ -23,15 +24,17 @@ import { online, rpc } from './api.js';
 import { INSTAGRAM, PREVIEW } from './config.js';
 import { SKINS } from './clothes.js';
 import { keepInstalledCopyFresh, inApp, openInBrowser } from './browser.js';
-import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y } from './mall.js';
+import { Mall, apartmentSpot, MALL_BLOCK, GARDEN_BLOCK, MALL_POS, MALL_TOP, BOARD_Y, HALF } from './mall.js';
 import { Complex, COMPLEX_BLOCKS } from './complexes.js';
 import { Mosque, MOSQUE_BLOCKS, closedStreet } from './mosque.js';
 import { Hospital, HOSPITAL, HOSPITAL_BLOCKS, onHospital } from './hospital.js';
+import { University, UNIVERSITY_GROUNDS, UNIVERSITY_POS, nearUniversity } from './university.js';
+import { Worksite } from './worksite.js';
 import { Stadium, STADIUM_GROUNDS, STADIUM_POS, nearStadium } from './stadium.js';
 import { ltr } from './signs.js';
 import { LIGHT, restartIfLost } from './quality.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
-import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, nextShift, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
+import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, furnitureFor, pieceOf, STYLES, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, nextShift, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -88,9 +91,11 @@ const graph = buildStreetGraph(BAZAAR_LANES, (x, z) => closedStreet(x, z) || onH
 const minaret = new Minaret(scene, materials);
 const mosque = new Mosque(scene, materials);
 const hospital = new Hospital(scene, materials);
+const university = new University(scene, materials);
+const worksite = new Worksite(scene, materials);
 const stadium = new Stadium(scene, renderer, sky, { stages: isAdmin && params.has('stages') });
 // the buildings that the winning ideas became: people can walk into them
-const landmarks = [mosque, hospital];
+const landmarks = [mosque, hospital, university];
 const landmarkAt = (x, z) => landmarks.find((l) => l.zone(x, z));
 let mall = null; // appears when the city data has a mall
 let complexes = []; // the apartment complexes, together with the mall
@@ -104,7 +109,8 @@ const pointLights = [];
 
 // ---- Post processing ------------------------------------------------------------
 const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.5, 0.82);
 if (LIGHT < 2) composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -124,7 +130,7 @@ let mode = 'orbit';
 let followed = null;
 const lookNow = new THREE.Vector3(0, 10, 0);
 
-const closePanels = (except) => ['shop', 'acct', 'mall', 'rich'].forEach((id) => id !== except && $(id).classList.remove('show'));
+const closePanels = (except) => ['shop', 'acct', 'mall', 'rich', 'furnish'].forEach((id) => id !== except && $(id).classList.remove('show'));
 
 function setMode(m) {
   if (m === 'follow' && followed?.asleep) return goHome(followed); // nobody to follow: they are in bed
@@ -136,7 +142,7 @@ function setMode(m) {
   document.body.classList.toggle('touring', m === 'cinema');
   document.body.classList.toggle('walking', m === 'walk');
   residents.awake = m === 'show' ? followed : null; // the one who shows their clothes
-  if (document.body.classList.toggle('showing', m === 'show') === false) for (const w of residents.list) w.body.group.visible = true;
+  if (document.body.classList.toggle('showing', m === 'show') === false) for (const w of residents.list) if (w.made) w.body.group.visible = true;
   if (m === 'cinema') {
     // the tour needs the whole screen: close the panels that were open
     closePanels();
@@ -189,7 +195,7 @@ let nightTarget = night;
 setInterval(() => {
   if (manualTime === null) nightTarget = cityNight();
 }, 60000);
-let clear = 0; // 1 while we look at the stadium
+let clear = 0; // 1 while we look at the stadium or the university
 const C = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 const sunOffset = new THREE.Vector3();
 function applyTime(t) {
@@ -212,8 +218,8 @@ function applyTime(t) {
   sky.uniforms.sunColor.value.copy(C('#fff0c0', '#cfd8ff', t)).multiplyScalar(THREE.MathUtils.lerp(1, 0.35, t));
   sky.uniforms.stars.value = THREE.MathUtils.smoothstep(t, 0.4, 1) * 0.9;
   scene.fog.color.copy(C('#eab88a', '#1c1828', t)).lerp(new THREE.Color('#c3d4e0'), day * 0.9);
-  scene.fog.near = 160 + 240 * clear;
-  scene.fog.far = 620 + 1100 * clear;
+  scene.fog.near = 230 + 170 * clear; // far enough to see the university from over the city
+  scene.fog.far = 900 + 820 * clear;
   materials.lantern.color.setScalar(THREE.MathUtils.lerp(1.6, 4.5, t));
   materials.window.color.setScalar(THREE.MathUtils.lerp(0.13, 1.8, t));
   for (const l of landmarks) l.setNight(t);
@@ -494,8 +500,8 @@ function lightApartment(who, n) {
   controls.autoRotate = false; // turning around it would go through the building
   lookNow.set(spot.x, spot.y + (camera.aspect < 1 ? -1.5 : 1), spot.z);
   controls.target.copy(lookNow);
-  // where another complex stands across the street, stay on this side of its wall
-  const across = complexes.some((c) => c.roof > spot.y && Math.hypot(c.pos.x - spot.x - spot.out.x * 17.8, c.pos.z - spot.z - spot.out.z * 17.8) < 9);
+  // where another complex or the mall stands across the street, stay on this side of its wall
+  const across = [{ roof: MALL_TOP, pos: MALL_POS }, ...complexes].some((c) => c.roof > spot.y && Math.hypot(c.pos.x - spot.x - spot.out.x * 17.8, c.pos.z - spot.z - spot.out.z * 17.8) < 9);
   const back = across ? 7.5 : 15;
   camera.position.set(spot.x + spot.out.x * back, spot.y + 5, spot.z + spot.out.z * back);
 }
@@ -521,11 +527,15 @@ function goHome(w) {
   return true;
 }
 const flatOf = (w) => Number(w.data.assets.find((a) => a.type === 'apartment')?.ref) || null;
+// the middle of the building an apartment is in; null before it stands
+function buildingOf(n) {
+  const complex = complexOf(n);
+  return complex ? complexes.find((c) => c.info === complex)?.pos : mall && MALL_POS;
+}
 // the window of an apartment; null before its building stands
 function windowOf(n) {
-  const complex = complexOf(n);
-  const pos = complex ? complexes.find((c) => c.info === complex)?.pos : mall && MALL_POS;
-  return pos ? apartmentSpot(n - (complex?.first || 1), pos) : null;
+  const pos = buildingOf(n);
+  return pos ? apartmentSpot(n - (complexOf(n)?.first || 1), pos) : null;
 }
 function openAccount() {
   closePanels('acct');
@@ -625,8 +635,9 @@ const PERSON = {
   hair: ['set_look', 'p_hair', 'تغيّر لون شعرك ✅'],
 };
 const wardrobe = new Wardrobe($('wardrobe'), {
-  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit, me.character), money: moneyNow(meNow()) },
+  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit, me.character), money: moneyNow(meNow()), freeLook: !!me.freeLook },
   save: (look, price) => act('dress', { p_outfit: outfitName(look), p_pay: price }, price ? 'مبروك اللبس الجديد 👕' : 'لبست ✅'),
+  gift: (look) => act('take_free_look', { p_outfit: outfitName(look) }, 'مبروك هديتك 🎁'),
   // the person themselves: free, and kept at once; a guest only looks
   person: (what, key) => {
     if (!me) return;
@@ -691,9 +702,17 @@ function frame() {
   if (Math.abs(night - nightTarget) > 0.001) {
     night += Math.sign(nightTarget - night) * Math.min(Math.abs(nightTarget - night), dt * 0.5);
     applyTime(night);
+    if (home) bloom.strength = HOME_BLOOM;
   }
   updatePlayers(dt);
   residents.update(dt, camera);
+  if (home) {
+    // the city waits outside
+    roomOverPanel();
+    home.update(camera);
+    composer.render();
+    return requestAnimationFrame(frame);
+  }
   animals.update(dt, residents.list);
   mosqueManners();
   hospitalWelcome();
@@ -708,8 +727,10 @@ function frame() {
   for (const l of landmarks) l.tick(camera);
   moveLamps();
   // the shadows cover the city; they move over when we look at the market or the stadium outside the gates
-  const far = nearStadium(lookNow.x);
-  sun.target.position.x = far ? STADIUM_POS.x : lookNow.x < -R ? BAZAAR_POS.x + 20 : 0;
+  const north = nearUniversity(lookNow.z);
+  const far = north || nearStadium(lookNow.x);
+  sun.target.position.x = north ? UNIVERSITY_POS.x : far ? STADIUM_POS.x : lookNow.x < -R ? BAZAAR_POS.x + 20 : 0;
+  sun.target.position.z = north ? UNIVERSITY_POS.z : 0;
   shadowSize(far ? 150 : R + 20);
   if (clear !== Number(far || !!(manualFrames && window.hartna?.clear))) {
     clear = manualFrames ? Number(far || !!window.hartna?.clear) : THREE.MathUtils.clamp(clear + (far ? dt : -dt), 0, 1);
@@ -718,6 +739,7 @@ function frame() {
   // on a phone it is not drawn while somebody walks in the streets on the other side of the city
   stadium.group.visible = !LIGHT || camera.position.y > 14 || camera.position.x > 30;
   stadium.tick();
+  worksite.tick(clock.elapsedTime);
   sun.position.copy(sun.target.position).add(sunOffset);
   updateHighlight(clock.elapsedTime);
   if (mode === 'orbit') {
@@ -734,7 +756,7 @@ function frame() {
     lookNow.lerp(new THREE.Vector3(p.x, 1.6, p.z), Math.min(1, dt * 4));
     camera.lookAt(lookNow);
     // nobody stands in front of the character that the guide shows
-    if (guide.isOpen) for (const w of residents.list) w.body.group.visible = w === followed || w.pos.distanceTo(p) > 4;
+    if (guide.isOpen) for (const w of residents.list) if (w.made) w.body.group.visible = w === followed || w.pos.distanceTo(p) > 4;
   } else if (mode === 'show' && followed) {
     showAngle += dt * 0.3;
     const p = followed.pos;
@@ -743,19 +765,19 @@ function frame() {
     camera.position.set(p.x + Math.sin(a) * far, 2, p.z + Math.cos(a) * far);
     camera.lookAt(lookNow.set(p.x, 1.35, p.z));
     // nobody walks through the picture
-    for (const w of residents.list) w.body.group.visible = w === followed || camera.position.distanceTo(w.pos) > 4.5;
+    for (const w of residents.list) if (w.made) w.body.group.visible = w === followed || camera.position.distanceTo(w.pos) > 4.5;
   }
   if (!wardrobe.isOpen) composer.render(); // the fitting room covers the city
   requestAnimationFrame(frame);
 }
 
 // ---- Walking with your own character, together with whoever else is walking now -----------------------------
-const walker = new Walker({ canvas: renderer.domElement, stick: $('stick'), camera });
+const walker = new Walker({ canvas: renderer.domElement, stick: $('stick'), jump: $('jump'), camera });
 const live = new Live();
 let ground = null; // where people can walk; drawn again after something in the city changed
 const theGround = () => {
   if (ground) return ground;
-  const buildings = [minaret, ...landmarks, { group: hospital.posts }, { group: stadium.solid, rooms: stadium.rooms }, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean);
+  const buildings = [minaret, { group: worksite.solid }, ...landmarks, { group: hospital.posts }, { group: stadium.solid, rooms: stadium.rooms }, mall, ...complexes, ...(bazaar?.quarters || [])].filter(Boolean);
   // a building people can go into lists its `rooms`, see Ground
   return (ground = new Ground([...Object.values(city.meshes), ...buildings.map((b) => b.group)], buildings.flatMap((b) => b.rooms || [])));
 };
@@ -782,11 +804,15 @@ function startWalk() {
   drive.yaw = drive.x > 0 ? -Math.PI / 2 : Math.PI / 2; // looking at the others
   walker.start(drive, theGround());
   setMode('walk');
+  goLive();
+  toast(matchMedia('(hover: hover) and (pointer: fine)').matches ? 'امشي بالأسهم أو WASD، و Shift للركض، والمسطرة (Space) للنط. عجلة الماوس للزوم، واسحب بالماوس لتلف 👀' : 'حرّك العصا لتمشي، واكبس ⬆️ لتنط، واسحب الشاشة لتلف 👀');
+}
+
+function goLive() {
   live.start(() => {
     const { x, z, yaw } = residentOf(walkName)?.drive || { x: 0, z: 0, yaw: 0 };
-    return { token, username: walkName, x, z, yaw };
+    return { token, username: walkName, x, z, yaw, jumpedAt: walker.jumpedAt };
   });
-  toast(matchMedia('(hover: hover) and (pointer: fine)').matches ? 'امشي بالأسهم أو WASD، و Shift للركض. عجلة الماوس للزوم، واسحب بالماوس لتلف 👀' : 'حرّك العصا لتمشي، واسحب الشاشة لتلف 👀');
 }
 
 // straight to a place, for whoever doesn't want to walk that far: { x, z, yaw }, looking along yaw
@@ -796,7 +822,7 @@ function walkTo(place) {
   Object.assign(w.drive, place);
   walker.start(w.drive, theGround());
 }
-// in front of my house, or on the street under my apartment's window
+// in front of the door of my house, or of the building my apartment is in
 function myDoor() {
   const w = residentOf(walkName);
   const flat = w && flatOf(w);
@@ -805,23 +831,216 @@ function myDoor() {
     const h = w.home;
     const sides = [0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => ({ x: h.x + Math.sin(a) * (h.w / 2 + 3), z: h.z + Math.cos(a) * (h.d / 2 + 3), yaw: a + Math.PI }));
     const free = (p, k) => theGround().free(p.x + Math.sin(p.yaw) * k, p.z + Math.cos(p.yaw) * k);
+    const door = h.doors.map((d) => ({ x: d.x + Math.sin(d.yaw) * 2, z: d.z + Math.cos(d.yaw) * 2, yaw: d.yaw + Math.PI })).find((p) => [0, 0.8].every((k) => free(p, k)));
+    if (door) return door;
     // with nothing between me and the house, such as a stall
     return sides.find((p) => [0, 1, 2].every((k) => free(p, k))) || sides.find((p) => free(p, 0)) || sides[0];
   }
   if (!flat) return null;
-  const spot = windowOf(flat);
-  if (!spot) return null;
-  return { x: spot.x + spot.out.x * 5, z: spot.z + spot.out.z * 5, yaw: Math.atan2(-spot.out.x, -spot.out.z) };
+  const at = buildingOf(flat);
+  return at && { x: at.x, z: at.z + HALF + 4.2, yaw: Math.PI };
 }
+
+// ---- Going into my own home ------------------------------------------------------------------------------------
+// It is a room of its own (home.js), drawn instead of the city. Nobody else is in there: for the other players I am
+// not walking until I come out again.
+let home = null;
+const HOME_BLOOM = 0.2; // its lamps are near the camera
+let outside = null; // where I come out: { x, z, yaw }
+// which of my homes I stand in front of: 'house', 'flat' or null
+function atMyDoor() {
+  const w = mode === 'walk' && !home && residentOf(walkName);
+  if (!w?.drive) return null;
+  const { x, z } = w.drive;
+  const h = w.home;
+  if (h && Math.hypot(Math.max(0, Math.abs(x - h.x) - h.w / 2), Math.max(0, Math.abs(z - h.z) - h.d / 2)) < 3.4) return 'house';
+  const at = flatOf(w) && buildingOf(flatOf(w));
+  return at && Math.hypot(x - at.x, z - at.z - HALF - 2.5) < 4.5 ? 'flat' : null;
+}
+function showDoorButton() {
+  const at = atMyDoor();
+  const text = { house: '🚪 فوت', flat: '🔑 فوت شقتي' }[at] || '';
+  $('enter').hidden = !at;
+  if (at && $('enter').textContent !== text) $('enter').textContent = text;
+}
+const blink = () => {
+  $('blink').classList.remove('on');
+  void $('blink').offsetWidth; // starts the animation again
+  $('blink').classList.add('on');
+};
+function enterHome() {
+  const which = atMyDoor();
+  if (!which) return;
+  const w = residentOf(walkName);
+  const { x, z, yaw } = w.drive;
+  outside = { x, z, yaw: yaw + Math.PI };
+  live.stop();
+  const name = ltr('@' + walkName);
+  home = new Home({ girl: w.data.character === 'girl', owned: standing(), sign: which === 'flat' ? `شقة ${flatOf(w)} · ${name}` : `بيت ${name}`, night });
+  renderPass.scene = home.scene;
+  bloom.strength = HOME_BLOOM;
+  Object.assign(w.drive, INSIDE);
+  walker.start(w.drive, home.ground);
+  walker.tilt = 0.5;
+  walker.dist = camera.aspect < 1 ? 10.5 : 7.5;
+  document.body.classList.add('at-home');
+  $('enter').hidden = true;
+  blink();
+  toast('أهلاً فيك ببيتك 🏠 اضغط «افرش بيتك» لتزيد عليه');
+}
+function leaveHome() {
+  if (!home) return;
+  closePanels();
+  tried.clear();
+  roomOverPanel(true);
+  home.dispose();
+  home = null;
+  renderPass.scene = scene;
+  applyTime(night);
+  document.body.classList.remove('at-home');
+  blink();
+  const w = residentOf(walkName);
+  if (!w?.drive) return;
+  scene.add(w.body.group);
+  Object.assign(w.drive, outside);
+  w.pos.set(outside.x, 0, outside.z);
+  walker.start(w.drive, theGround());
+  live.told = walker.jumpedAt; // nobody needs to hear of the jumps in there
+}
+// ---- Furniture: bought piece by piece, and tried in my own room before paying
+const tried = new Map(); // piece => which one stands there only to look at: { bed: 'bed:royal' }
+let style = 'plain'; // the design that the list shows
+const pockets = new Map(); // the preview has no account: play money for each of its two people
+const myData = () => (PREVIEW ? residentOf(walkName)?.data : me);
+const myFurniture = () => (myData()?.assets || []).filter((a) => a.type === 'furniture').map((a) => a.ref);
+const myPocket = () => (PREVIEW ? (pockets.get(walkName) ?? 3000) : me ? moneyNow(meNow()) : 0);
+// Somebody can have the same piece in two designs. Which one stands in the room is remembered in this browser only,
+// since nobody else sees it; otherwise it is the most expensive one.
+const chosen = () => JSON.parse(store.get(`home:${walkName}`) || '{}');
+const choose = (ref) => store.set(`home:${walkName}`, JSON.stringify({ ...chosen(), [ref.split(':')[0]]: ref }));
+function myRoom() {
+  const mine = [...myFurniture(), 'walls'];
+  const pick = chosen();
+  const room = {};
+  for (const ref of mine.sort((a, b) => (pieceOf(a)?.price || 0) - (pieceOf(b)?.price || 0))) if (pieceOf(ref)) room[ref.split(':')[0]] = ref;
+  for (const [key, ref] of Object.entries(pick)) if (mine.includes(ref)) room[key] = ref;
+  return room;
+}
+const standing = () => Object.values({ ...myRoom(), ...Object.fromEntries(tried) });
+function refurnish() {
+  renderFurniture();
+  if (!home) return;
+  home.furnish(standing());
+  const w = residentOf(walkName);
+  if (w?.drive) Object.assign(w.drive, home.ground.nearest(w.drive.x, w.drive.z)); // not inside the new piece
+}
+const tryingAll = () => furnitureFor(myData()?.character, style).every((f) => tried.get(f.key) === f.ref || myRoom()[f.key] === f.ref);
+function furnitureRows(room) {
+  const owned = myFurniture();
+  const stands = myRoom();
+  const list = furnitureFor(myData()?.character, style);
+  const tabs = `<div class="styles">${STYLES.map((s) => `<button data-style="${s.key}" aria-pressed="${s.key === style}">${s.emoji} ${s.ar}</button>`).join('')}</div>`;
+  const whole = room && tried.size + list.some((f) => stands[f.key] !== f.ref) ? `<button class="ghost whole" data-whole aria-pressed="${!!tried.size && tryingAll()}">${tried.size && tryingAll() ? 'رجّع غرفتي' : `👀 شوف الغرفة كلها ${STYLES.find((s) => s.key === style).ar}`}</button>` : '';
+  const rows = list.map((f) => {
+    const have = !f.price || owned.includes(f.ref);
+    if (!room && !f.price) return '';
+    const on = tried.get(f.key) === f.ref;
+    const act = have
+      ? !room || (stands[f.key] === f.ref && !tried.has(f.key)) ? `<span class="own">${room ? 'محطوطة' : 'عندك'} ✅</span>` : `<button class="ghost" data-put="${f.ref}">حطّها</button>`
+      : `${room ? `<button class="ghost" data-try="${f.ref}" aria-pressed="${on}">${on ? 'شيلها' : 'جرّبها'}</button>` : ''}${myData() ? `<button class="gold sm" data-furnish="${f.ref}">اشتري</button>` : ''}`;
+    return `<div class="item"><div class="ic">${f.emoji}</div><div class="tx"><b>${f.ar}</b><span class="pr">${f.price ? `${fmt(f.price)} ${CURRENCY.emoji}` : 'ببلاش'}</span></div>${act}</div>`;
+  });
+  return tabs + whole + rows.join('');
+}
+function renderFurniture() {
+  $('shop-furniture').innerHTML = furnitureRows(false);
+  $('furnish-money').textContent = `معك ${fmt(myPocket())} ${CURRENCY.emoji}`;
+  $('furnish-items').innerHTML = furnitureRows(true);
+}
+// the list covers the lower part of a phone, or the right side of a computer: the room moves away from it
+function roomOverPanel(leaving) {
+  const open = !leaving && $('furnish').classList.contains('show');
+  if (open === !!camera.view?.enabled) return;
+  const [w, h] = [stage.clientWidth, stage.clientHeight];
+  const phone = innerWidth <= 640;
+  open ? camera.setViewOffset(w, h, phone ? 0 : w * 0.13, phone ? h * 0.13 : 0, w, h) : camera.clearViewOffset();
+}
+let buyingPiece = false;
+async function buyPiece(ref) {
+  if (buyingPiece) return;
+  const f = pieceOf(ref, myData()?.character);
+  const said = `مبروك! ${f.ar} ببيتك هلأ ${f.emoji}`;
+  const bought = () => {
+    choose(ref);
+    tried.delete(f.key);
+    refurnish();
+  };
+  if (PREVIEW) {
+    if (myPocket() < f.price) return toast('ما معك مصاري كفاية 🪙', true);
+    pockets.set(walkName, myPocket() - f.price);
+    myData().assets.push({ type: 'furniture', ref });
+    bought();
+    return toast(said);
+  }
+  buyingPiece = true;
+  await act('buy', { p_type: 'furniture', p_ref: ref }, said, bought);
+  buyingPiece = false;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-furnish], [data-try], [data-put], [data-style], [data-whole]');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.furnish) return buyPiece(d.furnish);
+  if (d.style) {
+    style = d.style;
+    return renderFurniture();
+  }
+  if (d.put) {
+    choose(d.put);
+    tried.delete(d.put.split(':')[0]);
+  } else if (d.try) {
+    const key = d.try.split(':')[0];
+    tried.get(key) === d.try ? tried.delete(key) : tried.set(key, d.try);
+  } else {
+    const stop = tried.size && tryingAll();
+    tried.clear();
+    if (!stop) for (const f of furnitureFor(myData()?.character, style)) if (myRoom()[f.key] !== f.ref) tried.set(f.key, f.ref);
+  }
+  refurnish();
+});
+$('furnish-open').onclick = () => {
+  renderFurniture();
+  $('furnish').classList.toggle('show');
+};
+$('furnish-close').onclick = () => closePanels();
+// from the shop straight into my home
+$('shop-home').onclick = () => {
+  if (home) return closePanels();
+  if (mode !== 'walk') startWalk();
+  if (mode !== 'walk') return; // not logged in
+  const door = myDoor();
+  if (!door) return toast('لسا ما عندك بيت');
+  closePanels();
+  walkTo(door);
+  enterHome();
+  if (home) $('furnish-open').click();
+};
+
+$('enter').onclick = enterHome;
+$('leave').onclick = () => {
+  leaveHome();
+  goLive();
+};
 $('go-mosque').onclick = () => walkTo(mosque.door);
 $('go-hospital').onclick = () => walkTo(hospital.door);
+$('go-university').onclick = () => walkTo(university.door);
 $('go-stadium').onclick = () => walkTo(stadium.door);
 $('go-home').onclick = () => {
   const door = myDoor();
   door ? walkTo(door) : toast('لسا ما عندك بيت');
 };
 
-// shoes off, no running and no music in the mosque; the prayers for going in and out are said once each time
+// shoes off, no running, no jumping and no music in the mosque; the prayers for going in and out are said once each time
 let inMosque = false;
 function mosqueManners() {
   for (const w of residents.list) {
@@ -832,6 +1051,7 @@ function mosqueManners() {
   }
   const inside = mode === 'walk' && !!residentOf(walkName)?.inMosque;
   walker.calm = inside;
+  $('jump').hidden = inside;
   audio.hush(inside);
   if (inside === inMosque) return;
   inMosque = inside;
@@ -849,6 +1069,8 @@ function hospitalWelcome() {
 }
 
 function stopWalk() {
+  leaveHome();
+  $('enter').hidden = true;
   const w = residentOf(walkName);
   live.stop();
   walker.stop();
@@ -856,6 +1078,7 @@ function stopWalk() {
   if (!w) return;
   const out = nearStadium(w.pos.x - 16);
   if (out) w.pos.set(R - 4, 0, SOUQ_Z); // back in through the city gate
+  if (nearUniversity(w.pos.z + 16)) w.pos.set(UNIVERSITY_POS.x, 0, -R + 4);
   const inside = landmarkAt(w.pos.x, w.pos.z);
   if (inside) {
     // they stroll on from its door, not through its walls
@@ -883,7 +1106,12 @@ function updatePlayers(dt) {
   if (mode !== 'walk') return;
   const w = residentOf(walkName);
   if (!w) return setMode('orbit');
-  walker.update(dt, w.drive, theGround());
+  if (home) {
+    home.hold(w.body.group);
+    w.nameless = true; // the name hangs on the wall
+  }
+  walker.update(dt, w.drive, home ? home.ground : theGround());
+  showDoorButton();
   lookNow.copy(walker.look);
 }
 $('btn-walk').onclick = startWalk;
@@ -926,7 +1154,7 @@ function buildTheCity(list, hasMall) {
   if (city) city.dispose();
   ownersSig = sig;
   ground = null;
-  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: [...MOSQUE_BLOCKS, ...HOSPITAL_BLOCKS, ...(hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [])], open: closedStreet, market, marketX: MALL_POS.x, flat: [BAZAAR_AREA, ...STADIUM_GROUNDS] });
+  city = buildCity(scene, materials, { owners, buildings: Math.max(100, owners.length), reserved: [...MOSQUE_BLOCKS, ...HOSPITAL_BLOCKS, ...(hasMall ? [MALL_BLOCK, GARDEN_BLOCK, ...COMPLEX_BLOCKS] : [])], open: closedStreet, market, marketX: MALL_POS.x, flat: [BAZAAR_AREA, ...STADIUM_GROUNDS, ...UNIVERSITY_GROUNDS] });
   if (firstBuild) {
     // A few real lights around the square for the night.
     city.lights
@@ -1019,7 +1247,7 @@ function visitLandmark(l) {
   setMode('orbit');
   showHome(null);
   controls.autoRotate = false;
-  const { look, from, back } = l === mosque ? { look: [0, 9, -12], from: [-9, 15, -48], back: -8 } : { look: [0, 9, 4], from: [-10, 14, 40], back: 12 };
+  const { look, from, back } = l.view || (l === mosque ? { look: [0, 9, -12], from: [-9, 15, -48], back: -8 } : { look: [0, 9, 4], from: [-10, 14, 40], back: 12 });
   controls.target.copy(lookNow.copy(l.toWorld(...look)));
   camera.position.copy(l.toWorld(from[0], from[1], from[2] + (camera.aspect < 1 ? back : 0)));
 }
@@ -1059,6 +1287,7 @@ const MALL_VIEWS = {
 const COMPLEX_VIEW = { cam: [13, 17, 42], at: [2, 12.3, 0], phone: { cam: [11, 18, 56], at: [0, 2.9, 0] } };
 const TALL_VIEW = { cam: [13, 30, 58], at: [2, 19, 0], phone: { cam: [11, 32, 78], at: [0, 6, 0] } }; // a complex with ten floors
 const TOWER_VIEW = { cam: [15, 40, 78], at: [3, 27, 0], phone: { cam: [12, 44, 106], at: [0, 10, 0] } }; // the one with fifteen
+const GATE_VIEW = { cam: [28, 52, 112], at: [6, 41, 0], phone: { cam: [18, 60, 158], at: [0, 14, 0] } }; // the tower by the gate, twenty
 const BAZAAR_VIEWS = {
   bazaar: { cam: [-104, 25, 5], at: [-34, 1, 15], phone: { cam: [-116, 37, 7], at: [-12, -17, 0] } },
   'bazaar-in': { cam: [-47, 3.8, 1], at: [-37, 4, 0.8], phone: { cam: [-47, 4.2, 1], at: [-37, 1.6, 0.8] } },
@@ -1078,7 +1307,7 @@ function lookAtPlace(view) {
   const complex = complexes.find((c) => c.info.key === view);
   controls.autoRotate = false;
   // on a phone the panel covers the lower half, so aim lower
-  const views = BAZAAR_VIEWS[view] || (complex ? (complex.info.apartments > 200 ? TOWER_VIEW : complex.info.apartments > 100 ? TALL_VIEW : COMPLEX_VIEW) : MALL_VIEWS[view]);
+  const views = BAZAAR_VIEWS[view] || (complex ? (complex.info.apartments > 300 ? GATE_VIEW : complex.info.apartments > 200 ? TOWER_VIEW : complex.info.apartments > 100 ? TALL_VIEW : COMPLEX_VIEW) : MALL_VIEWS[view]);
   const v = camera.aspect < 1 ? views.phone : views;
   const pos = BAZAAR_VIEWS[view] ? BAZAAR_POS : complex ? complex.pos : MALL_POS;
   controls.target.set(...v.at);
@@ -1329,6 +1558,10 @@ const SHOP_LABEL = (type, ref) => {
   if (type === 'home') return '🏠 بيت هدية';
   if (type === 'apartment') return `🔑 شقة ${ref} ب${complexOf(ref)?.ar || 'المجمع'}`;
   if (type === 'mallshop') return `🏬 محل ${ref} بالمجمع`;
+  if (type === 'furniture') {
+    const f = pieceOf(ref, me?.character);
+    return f ? `${f.emoji} ${f.ar}` : ref;
+  }
   if (type === 'outfit') return `👕 ${CLOTHES.find((c) => c.key === ref)?.ar || ref}`;
   const i = SHOP.find((x) => x.key === type);
   return i ? `${i.emoji} ${i.ar}` : type;
@@ -1935,6 +2168,7 @@ function renderShopButtons() {
     b.textContent = owned ? 'عندك ✅' : 'اشتري';
   });
   $('shop-login').hidden = !online || !!me;
+  renderFurniture();
   renderMall();
 }
 
@@ -2006,9 +2240,27 @@ if (isAdmin && online) {
     console.error(e);
   }
   if (params.get('mode')) setMode(params.get('mode'));
-  if (PREVIEW) live.ready.then(startWalk); // the preview is about walking: start there
+  if (PREVIEW) {
+    // the preview is about the university: start in front of its gate, and the button leads to the present in the square
+    const gate = { x: UNIVERSITY_POS.x, z: UNIVERSITY_POS.z + 128, yaw: Math.PI };
+    const present = { x: 12, z: -22, yaw: Math.atan2(-6, 22) };
+    let there = false;
+    const go = (present_) => {
+      there = present_;
+      $('swap').textContent = there ? '🎓 ارجع للجامعة' : '🎁 شوف الورشة بنص المدينة';
+      walkTo(there ? present : gate);
+    };
+    $('swap').hidden = false;
+    $('swap').onclick = () => go(!there);
+    manualTime = night = nightTarget = 0; // by day one sees more; the button for the night is there too
+    applyTime(0);
+    live.ready.catch(() => {}).then(() => {
+      startWalk();
+      go(false);
+    });
+  }
   $('loading').classList.add('done');
-  window.hartna = { stadium, mosque, hospital, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { get home() { return home; }, stadium, mosque, hospital, university, worksite, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away

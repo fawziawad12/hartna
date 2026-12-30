@@ -3,7 +3,7 @@ import { Batch } from './batch.js';
 import { mat, R, SOUQ_Z } from './city.js';
 import { G } from './mall.js';
 import { mulberry32 } from './rng.js';
-import { archFrame, archPath, khatam, paint, pane } from './landmark.js';
+import { archFrame, archPath, khatam, paint as paintAny, pane } from './landmark.js';
 import { LIGHT } from './quality.js';
 
 // The stadium (ملعب أحمد, the most-liked comment on the hospital reel), outside the eastern gate: a full-size pitch between four straight stands under the open
@@ -224,6 +224,7 @@ const seatGeometry = () => {
 };
 
 const K = LIGHT ? 0.5 : 1;
+const paint = (size, draw, repeat) => paintAny(size, draw, repeat, 1); // these are made smaller here already
 const speckle = (x, w, h, n, light, dark, size = 1.6) => {
   const rng = mulberry32(5);
   for (let k = 0; k < n; k++) {
