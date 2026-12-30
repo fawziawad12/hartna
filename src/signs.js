@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Batch } from './batch.js';
-import { LIGHT } from './quality.js';
+import { LIGHT, drawnOnce } from './quality.js';
 
 export const GOLD = '#d4a94a';
 export const ltr = (s) => `\u2066${s}\u2069`; // keeps the @ before the name inside Arabic text
@@ -8,7 +8,7 @@ export const texture = (canvas) => {
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
-  return t;
+  return drawnOnce(t);
 };
 // shrink the font until the text fits (Instagram names can be 30 letters long)
 export function fitText(ctx, text, x, y, maxW, size, font = 'Cairo, sans-serif', weight = 700) {
@@ -29,7 +29,7 @@ export class Signs {
     const [cols, cw, ch] = [5, 384, 96];
     const rows = Math.ceil(this.list.length / cols);
     const c = document.createElement('canvas');
-    const k = LIGHT ? 0.5 : 1; // half the size on phones
+    const k = [1, 0.5, 0.36][LIGHT]; // smaller on phones
     c.width = cols * cw * k;
     c.height = rows * ch * k;
     const ctx = c.getContext('2d');

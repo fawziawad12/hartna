@@ -142,7 +142,7 @@ function setMode(m) {
   document.body.classList.toggle('touring', m === 'cinema');
   document.body.classList.toggle('walking', m === 'walk');
   residents.awake = m === 'show' ? followed : null; // the one who shows their clothes
-  if (document.body.classList.toggle('showing', m === 'show') === false) for (const w of residents.list) w.body.group.visible = true;
+  if (document.body.classList.toggle('showing', m === 'show') === false) for (const w of residents.list) if (w.made) w.body.group.visible = true;
   if (m === 'cinema') {
     // the tour needs the whole screen: close the panels that were open
     closePanels();
@@ -756,7 +756,7 @@ function frame() {
     lookNow.lerp(new THREE.Vector3(p.x, 1.6, p.z), Math.min(1, dt * 4));
     camera.lookAt(lookNow);
     // nobody stands in front of the character that the guide shows
-    if (guide.isOpen) for (const w of residents.list) w.body.group.visible = w === followed || w.pos.distanceTo(p) > 4;
+    if (guide.isOpen) for (const w of residents.list) if (w.made) w.body.group.visible = w === followed || w.pos.distanceTo(p) > 4;
   } else if (mode === 'show' && followed) {
     showAngle += dt * 0.3;
     const p = followed.pos;
@@ -765,7 +765,7 @@ function frame() {
     camera.position.set(p.x + Math.sin(a) * far, 2, p.z + Math.cos(a) * far);
     camera.lookAt(lookNow.set(p.x, 1.35, p.z));
     // nobody walks through the picture
-    for (const w of residents.list) w.body.group.visible = w === followed || camera.position.distanceTo(w.pos) > 4.5;
+    for (const w of residents.list) if (w.made) w.body.group.visible = w === followed || camera.position.distanceTo(w.pos) > 4.5;
   }
   if (!wardrobe.isOpen) composer.render(); // the fitting room covers the city
   requestAnimationFrame(frame);

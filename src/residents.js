@@ -19,17 +19,16 @@ export class Residents {
   add(data) {
     const rng = mulberry32(hashString(data.id + data.username));
     const skin = skinOf(rng, data.skin);
-    const body = buildPerson(skin, lookOf(data.outfit, data.character), { girl: data.character === 'girl', face: data.face, hair: data.hairColor });
     // Start on a random street segment
     const a = Math.floor(rng() * this.graph.length);
     const b = pick(rng, this.graph[a].n);
     const w = {
       data,
       skin,
-      body,
+      made: null, // their 3D body, see body()
       label: null,
       working: null,
-      asleep: false,
+      asleep: null,
       from: a,
       to: b,
       t: rng(),
@@ -41,14 +40,24 @@ export class Residents {
       pos: new THREE.Vector3(),
       dir: new THREE.Vector3(0, 0, 1),
     };
-    body.hit.userData.resident = w;
-    this.hits.push(body.hit);
-    this.scene.add(body.group);
+    // Sewn the first time somebody needs it: most people are at home asleep, and a thousand bodies that nobody sees
+    // are more than a phone can hold.
+    const dress = () => this._dress(w);
+    Object.defineProperty(w, 'body', { get: () => (w.made ||= dress()), set: (b) => (w.made = b) });
     this.list.push(w);
-    this._setWorking(w, !!workNow(data));
+    w.working = !!workNow(data);
     this._place(w, 0);
     this._setAsleep(w);
     return w;
+  }
+
+  _dress(w) {
+    const { outfit, character, face, hairColor } = w.data;
+    const body = buildPerson(w.skin, lookOf(outfit, character), { girl: character === 'girl', face, hair: hairColor });
+    body.hit.userData.resident = w;
+    body.group.position.copy(w.pos);
+    body.group.rotation.y = Math.atan2(w.dir.x, w.dir.z);
+    return body;
   }
 
   // From now on somebody plays this person: they stand where w.drive says instead of strolling by themselves.
@@ -103,7 +112,7 @@ export class Residents {
     straighten(old);
     this.scene.remove(old.group);
     this.scene.add(w.body.group);
-    w.body.group.add(w.label);
+    if (w.label) w.body.group.add(w.label);
   }
 
   // Whoever is not working is at home, asleep: nobody to see or tap on the street. When work starts they come out
@@ -111,12 +120,15 @@ export class Residents {
   _setAsleep(w) {
     const asleep = !w.working && !w.drive && w !== this.awake && hasHome(w.data);
     if (asleep === w.asleep) return;
+    const woke = w.asleep;
     w.asleep = asleep;
+    this._relabel(w);
     if (asleep) {
+      if (!w.made) return;
       this.scene.remove(w.body.group);
       this.hits = this.hits.filter((h) => h !== w.body.hit);
     } else {
-      const door = !w.drive && this.doorOf?.(w);
+      const door = woke && !w.drive && this.doorOf?.(w);
       if (door) this._toStreet(w, door.x, door.z);
       this.scene.add(w.body.group);
       this.hits.push(w.body.hit);
@@ -135,7 +147,9 @@ export class Residents {
       w.body.group.remove(w.label);
       w.label.material.map.dispose();
       w.label.material.dispose();
+      w.label = null;
     }
+    if (w.asleep !== false) return; // nobody sees them
     w.label = makeLabel(`${w.drive ? '🟢 ' : w.working ? '' : '😴 '}@${w.data.username}`, w.drive ? { border: 'rgba(120,235,130,0.95)' } : {});
     w.label.position.y = 2.45;
     w.body.group.add(w.label);
@@ -182,8 +196,10 @@ export class Residents {
       w.pos.z += w.off.z;
       if (!k) w.off = null;
     }
-    w.body.group.position.copy(w.pos);
-    this._turn(w, Math.atan2(ux, uz), dt * 6 || 1);
+    if (w.made) {
+      w.body.group.position.copy(w.pos);
+      this._turn(w, Math.atan2(ux, uz), dt * 6 || 1);
+    }
     w.dir.set(ux, 0, uz);
     w.len = len;
   }
@@ -191,11 +207,11 @@ export class Residents {
   update(dt, camera) {
     const now = Date.now();
     for (const w of this.list) {
-      const b = w.body;
       const working = !!workNow(w.data, now);
       if (working !== w.working) this._setWorking(w, working);
       this._setAsleep(w);
       if (w.asleep) continue;
+      const b = w.body;
       if (w.drive || !working || w.off) {
         w.look = Math.max(0, w.look - dt * 3);
         w.phase += dt * (w.drive ? w.drive.v * (airborne(w.drive.jump) ? 0.2 : 2.6) : w.off ? 5 : 0);
@@ -241,10 +257,12 @@ export class Residents {
   }
 
   remove(w) {
-    straighten(w.body);
-    this.scene.remove(w.body.group);
-    w.label.material.map.dispose();
-    this.hits = this.hits.filter((h) => h !== w.body.hit);
+    if (w.made) {
+      straighten(w.body);
+      this.scene.remove(w.body.group);
+      this.hits = this.hits.filter((h) => h !== w.body.hit);
+    }
+    w.label?.material.map.dispose();
     this.list = this.list.filter((x) => x !== w);
   }
 

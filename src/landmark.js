@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Batch } from './batch.js';
 import { mat } from './city.js';
 import { G } from './mall.js';
+import { LIGHT } from './quality.js';
 import { GOLD, fitText, texture } from './signs.js';
 
 // What the places that people built with their ideas have in common (the mosque, the hospital): pointed arches,
@@ -68,10 +69,13 @@ export const pointedDome = (r, h, n = 32) => new THREE.LatheGeometry([[1, 0], [1
 export const tube = (r, h, n = 32) => new THREE.CylinderGeometry(r, r, h, n, 1, true);
 
 // ---- Painted surfaces and signs ----------------------------------------------------------------------
-export function paint(size, draw, repeat = true) {
+// on phones at half the size, a quarter of the memory
+export function paint(size, draw, repeat = true, k = LIGHT ? 0.5 : 1) {
   const c = document.createElement('canvas');
-  [c.width, c.height] = size;
-  draw(c.getContext('2d'), ...size);
+  [c.width, c.height] = size.map((s) => Math.round(s * k));
+  const x = c.getContext('2d');
+  x.scale(c.width / size[0], c.height / size[1]);
+  draw(x, ...size);
   const t = texture(c);
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
@@ -91,8 +95,8 @@ export function khatam(ctx, x, y, r, fill, line, wide = 2) {
 // a sign with Arabic letters: gold on deep green, or on wood
 export function signMesh(text, w, h, { small = null, arrow = null, bg = '#0f4a45', ink = '#ffe2a0', font = '"Reem Kufi", Cairo, sans-serif' } = {}) {
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = Math.round((1024 * h) / w);
+  c.width = LIGHT ? 512 : 1024;
+  c.height = Math.round((c.width * h) / w);
   const x = c.getContext('2d');
   x.fillStyle = bg;
   x.fillRect(0, 0, c.width, c.height);
