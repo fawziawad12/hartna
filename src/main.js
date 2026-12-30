@@ -142,7 +142,7 @@ function setMode(m) {
   document.body.classList.toggle('touring', m === 'cinema');
   document.body.classList.toggle('walking', m === 'walk');
   residents.awake = m === 'show' ? followed : null; // the one who shows their clothes
-  if (document.body.classList.toggle('showing', m === 'show') === false) for (const w of residents.list) w.body.group.visible = true;
+  if (document.body.classList.toggle('showing', m === 'show') === false) for (const w of residents.list) if (w.made) w.body.group.visible = true;
   if (m === 'cinema') {
     // the tour needs the whole screen: close the panels that were open
     closePanels();
@@ -756,7 +756,7 @@ function frame() {
     lookNow.lerp(new THREE.Vector3(p.x, 1.6, p.z), Math.min(1, dt * 4));
     camera.lookAt(lookNow);
     // nobody stands in front of the character that the guide shows
-    if (guide.isOpen) for (const w of residents.list) w.body.group.visible = w === followed || w.pos.distanceTo(p) > 4;
+    if (guide.isOpen) for (const w of residents.list) if (w.made) w.body.group.visible = w === followed || w.pos.distanceTo(p) > 4;
   } else if (mode === 'show' && followed) {
     showAngle += dt * 0.3;
     const p = followed.pos;
@@ -765,7 +765,7 @@ function frame() {
     camera.position.set(p.x + Math.sin(a) * far, 2, p.z + Math.cos(a) * far);
     camera.lookAt(lookNow.set(p.x, 1.35, p.z));
     // nobody walks through the picture
-    for (const w of residents.list) w.body.group.visible = w === followed || camera.position.distanceTo(w.pos) > 4.5;
+    for (const w of residents.list) if (w.made) w.body.group.visible = w === followed || camera.position.distanceTo(w.pos) > 4.5;
   }
   if (!wardrobe.isOpen) composer.render(); // the fitting room covers the city
   requestAnimationFrame(frame);
@@ -1588,6 +1588,8 @@ const NAME_WRONG = {
 // Many people type the name they show (Arabic, or with spaces) instead of their username: point at the right one.
 const NAME_HINT = `<div class="ig-name"><b dir="ltr">madinatna.city ⌄</b><span class="ok">✅ هاد، فوق بصفحتك</span>
     <i></i><b>مدينتنا</b><span class="no">❌ مش هاد</span></div>`;
+// They can't find their username: we see it when they write to us, and answer with it.
+const askForName = () => `<a class="ghost dm ask-name" target="_blank" rel="noopener" href="https://ig.me/m/${cityInstagram()}?text=${encodeURIComponent('مش عارف اسم المستخدم')}">📩 مش عارفه؟ ابعتلنا رسالة</a>`;
 const nameProblem = (v) => (/[\u0600-\u06ff]/.test(v) ? 'arabic' : /\S@\S/.test(v) ? 'email' : /\S\s+\S/.test(v) ? 'spaces' : 'bad_name');
 // The username inside what they typed: a link to the profile, Arabic digits, spaces in the middle. '' = none.
 function findUsername(v) {
@@ -1601,6 +1603,12 @@ function loginError(status) {
   const [msg, id] = NAME_WRONG[status] || [status, null];
   $('acct-error').textContent = msg || '';
   $('acct-error').hidden = !msg;
+  // right under the box that is wrong, and in sight: many tapped «ادخل» again and again without seeing it
+  if (msg && id && $(id)) {
+    if (id === 'acct-user') $('acct-names').hidden = true; // says the same
+    $(id).closest('label').after(...[$('acct-error'), id === 'acct-user' && $('acct-hint')].filter(Boolean));
+    $(id).scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
   for (const k of ['acct-user', 'acct-pw']) $(k)?.classList.toggle('wrong', !!msg && k === id);
 }
 // The people of the city whose name looks like what they typed. i, l and 1 look the same on a phone, and so do o and 0.
@@ -1668,7 +1676,7 @@ function renderLogin(el) {
     <label>كلمة سر للموقع <input id="acct-pw" type="password" placeholder="6 حروف أو أكثر" autocomplete="current-password" dir="auto" /></label>
     <label class="show-pw"><input id="acct-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>
     <p class="bad" id="acct-error" role="alert" hidden></p>
-    <div id="acct-hint" hidden>${NAME_HINT}</div>
+    <div id="acct-hint" hidden>${NAME_HINT}${askForName()}</div>
     <button class="gold wide" id="acct-login">ادخل</button>
     <p class="muted">أول مرة؟ اختار كلمة سر جديدة وبتدخل فوراً.</p>
     <button class="link" id="acct-forgot">نسيت كلمة السر؟</button>`;
@@ -1686,9 +1694,10 @@ function renderLogin(el) {
   $('acct-user').oninput = (e) => {
     const typed = e.target.value;
     const arabic = nameProblem(typed) === 'arabic';
+    loginError(null);
     const found = arabic ? [] : lookAlikes(typed);
     names.hidden = !arabic && findUsername(typed).length < 2;
-    names.innerHTML = arabic ? NAME_HINT
+    names.innerHTML = arabic ? `<p class="bad">${NAME_WRONG.arabic[0]}</p>${NAME_HINT}${askForName()}`
       : found.map((n) => `<button type="button" data-name="${esc(n)}"><bdi>@${esc(n)}</bdi><span>هاد أنا</span></button>`).join('')
         + `<p class="muted">${found.length ? 'مش بالقائمة؟' : 'اسمك لسا مش بالمدينة؟'} كمّل اكتبه كامل وبنضيفك.</p>`;
   };
@@ -1723,21 +1732,20 @@ function renderNew(el) {
     <div class="code name"><bdi>@${esc(username)}</bdi></div>
     <p>${known ? 'مكانك بالمدينة محجوز باسمك 🎉' : 'رح نضيفك عالمدينة باسمك 🎉'}</p>
     <p class="mine">${MINE}</p>
-    <label>اكتب كلمة السر كمان مرة للتأكيد <input id="acct-pw" type="password" autocomplete="new-password" dir="auto" /></label>
-    <label class="show-pw"><input id="acct-pw-show" type="checkbox" /> 👁️ أظهر كلمة السر</label>
+    <p>كلمة السر اللي اخترتها: <b class="chosen"><bdi>${esc(password)}</bdi></b></p>
+    <label>اكتبها كمان مرة عشان تحفظها <input id="acct-pw" type="text" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" dir="auto" /></label>
     <p class="bad" id="acct-error" role="alert" hidden></p>
     <button class="gold wide" id="acct-new">أه أنا، دخّلني</button>
-    <button class="ghost wide" id="acct-back">لا، رجوع</button>`;
+    <button class="ghost wide" id="acct-back">رجوع، بدي أغيّر الاسم أو كلمة السر</button>`;
   const go = () => {
     if ($('acct-pw').value !== password) {
-      loginError('كلمة السر مش زي اللي كتبتها أول.');
+      loginError('مش زي اللي فوق، اكتبها نفسها بالزبط.');
       return $('acct-pw').classList.add('wrong');
     }
     nameLogin(username, password, true, $('acct-new'));
   };
   $('acct-new').onclick = go;
   $('acct-pw').onkeydown = (e) => void (e.key === 'Enter' && go());
-  $('acct-pw-show').onchange = (e) => ($('acct-pw').type = e.target.checked ? 'text' : 'password');
   $('acct-back').onclick = () => openCode(null);
 }
 function openCode(page) {

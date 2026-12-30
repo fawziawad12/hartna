@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawnOnce } from './quality.js';
 
 // A name tag drawn on a canvas (canvas handles Arabic shaping and emoji).
 export function makeLabel(text, { height = 0.55, bg = 'rgba(28,16,8,0.62)', border = 'rgba(255,196,110,0.85)', color = '#fff4e0', size = 44 } = {}) {
@@ -29,7 +30,7 @@ export function makeLabel(text, { height = 0.55, bg = 'rgba(28,16,8,0.62)', bord
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, w / 2, h / 2 + 2);
-  const tex = new THREE.CanvasTexture(c);
+  const tex = drawnOnce(new THREE.CanvasTexture(c));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, color: new THREE.Color(0.72, 0.72, 0.72) });

@@ -27,6 +27,20 @@ if (phone) {
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && fine());
 }
 
+// Once a picture or a shape is in the graphics memory, the phone does not need its own copy of it any more. Only for
+// things that never change afterwards and that one renderer draws (so not for clothes: the fitting room has its own).
+export function drawnOnce(texture) {
+  if (LIGHT)
+    texture.onUpdate = () => {
+      texture.onUpdate = null;
+      texture.image.width = texture.image.height = 0;
+    };
+  return texture;
+}
+export function sentOnce(attribute) {
+  if (LIGHT) attribute?.onUpload(() => (attribute.array = null));
+}
+
 // The phone took the graphics memory away: start again with the lightest view, once.
 export function restartIfLost(canvas) {
   canvas.addEventListener('webglcontextlost', () => {

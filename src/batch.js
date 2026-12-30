@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { LIGHT } from './quality.js';
+import { LIGHT, sentOnce } from './quality.js';
 
 // Collects thousands of small static pieces (walls, windows, domes...) and merges them
 // into one mesh per material, so the whole city draws in a handful of calls.
@@ -57,6 +57,7 @@ export class Batch {
       if (materials[key] && !materials[key].map) merged.deleteAttribute('uv');
       if (LIGHT && materials[key]) pack(merged);
       merged.computeBoundingSphere();
+      if (materials[key]) for (const name of ['normal', 'color', 'uv']) sentOnce(merged.attributes[name]);
       const mesh = new THREE.Mesh(merged, materials[key]);
       if (shadows.includes(key)) {
         mesh.castShadow = true;

@@ -69,8 +69,11 @@ function star(ctx, x, y, r) {
 // top = up to LEADERS { username, wealth }, richest first. Missing places show a question mark.
 export function drawBoard(top = [], fmt = String) {
   const c = document.createElement('canvas');
-  const [W, H] = [(c.width = 1600), (c.height = 1300)];
+  const [W, H] = [1600, 1300];
+  const k = LIGHT ? 0.5 : 1;
+  [c.width, c.height] = [W * k, H * k];
   const ctx = c.getContext('2d');
+  ctx.scale(k, k);
   const bg = ctx.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, '#0f3f3c');
   bg.addColorStop(1, '#2a1238');
