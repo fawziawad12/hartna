@@ -351,7 +351,7 @@ body.guiding #hud > :not(#guide, #toast), body.guiding .hint { display: none; }
 #gift p { margin: 0; max-width: 330px; font-size: 15px; line-height: 1.7; min-height: 51px; }
 #gift .wheel { position: relative; width: min(300px, 74vw, 46vh); aspect-ratio: 1; margin: 14px 0 4px; }
 #gift .wheel::before { content: ''; position: absolute; z-index: 1; top: -12px; left: 50%; transform: translateX(-50%); border: 15px solid transparent; border-top: 26px solid #fff4d8; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
-#gift .disc { position: absolute; inset: 0; border-radius: 50%; border: 8px solid var(--gold); box-shadow: 0 0 50px rgba(255,190,90,.4); background: conic-gradient(from calc(-360deg / 14), #b3202b 0 calc(360deg / 7), #1f6d78 0 calc(360deg / 7 * 2), #c9811f 0 calc(360deg / 7 * 3), #2f7a4c 0 calc(360deg / 7 * 4), #8d1a50 0 calc(360deg / 7 * 5), #33408f 0 calc(360deg / 7 * 6), #a8531c 0); }
+#gift .disc { position: absolute; inset: 0; border-radius: 50%; border: 8px solid var(--gold); box-shadow: 0 0 50px rgba(255,190,90,.4); background: conic-gradient(from -30deg, #b3202b 0 60deg, #1f6d78 0 120deg, #c9811f 0 180deg, #2f7a4c 0 240deg, #8d1a50 0 300deg, #33408f 0); }
 #gift .disc span { position: absolute; inset: 0; padding-top: 7%; font-size: 17px; font-weight: 900; color: #fff; line-height: 1.25; }
 #gift .disc i { display: block; font-style: normal; font-size: 34px; }
 #gift .gold { min-height: 52px; min-width: 210px; font-size: 18px; }
