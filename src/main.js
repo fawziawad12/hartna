@@ -8,7 +8,6 @@ import { buildCity, buildStreetGraph, createMaterials, R, SOUQ_Z } from './city.
 import { Minaret } from './minaret.js';
 import { Residents } from './residents.js';
 import { Animals } from './animals.js';
-import { Cars } from './cars.js';
 import { Wardrobe } from './wardrobe.js';
 import { Guide, GUIDED } from './guide.js';
 import { createSky } from './sky.js';
@@ -105,7 +104,6 @@ let bazaar = null; // the stall market, together with the mall
 let stalls = []; // what stands in it: { id, username, color }, oldest first
 const residents = new Residents(scene, graph);
 const animals = new Animals(scene, graph);
-const cars = new Cars(scene);
 const cinema = new Cinematic(Number(params.get('duration')) || 60);
 
 const pointLights = [];
@@ -724,7 +722,6 @@ function frame() {
     return requestAnimationFrame(frame);
   }
   animals.update(dt, residents.list);
-  cars.update(dt, residents.list, animals.camels, camera, residents.labelsVisible);
   mosqueManners();
   hospitalWelcome();
   for (const l of ownerLabels) {
@@ -1269,7 +1266,6 @@ async function refreshCity() {
   giftUntil = PREVIEW ? new Date(Date.now() + 7 * 86400000).toISOString() : data.giftUntil || null;
   updateMall(data.mall, list);
   syncResidents(list);
-  cars.set(list);
   updateGift();
   if (shownFollowers !== followers) minaret.setFollowers(followers, shownFollowers !== null);
   shownFollowers = followers;
@@ -2318,7 +2314,7 @@ if (isAdmin && online) {
     });
   }
   $('loading').classList.add('done');
-  window.hartna = { get home() { return home; }, stadium, mosque, hospital, university, worksite, animals, cars, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { get home() { return home; }, stadium, mosque, hospital, university, worksite, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away

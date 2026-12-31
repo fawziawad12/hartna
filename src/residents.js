@@ -183,10 +183,8 @@ export class Residents {
     const len = Math.hypot(dx, dz);
     const ux = dx / len;
     const uz = dz / len;
-    // a car comes by (cars.js): to the side of the street
-    const side = w.aside ? Math.sign(w.side) * THREE.MathUtils.lerp(Math.abs(w.side), Math.max(1.75, Math.abs(w.side)), w.aside) : w.side;
-    const x = A.x + dx * w.t + -uz * side;
-    const z = A.y + dz * w.t + ux * side;
+    const x = A.x + dx * w.t + -uz * w.side;
+    const z = A.y + dz * w.t + ux * w.side;
     w.pos.set(x, 0, z);
     if (w.off) {
       // still on the way back from where a player left them
