@@ -5,6 +5,7 @@ import { GIFTS } from './economy.js';
 // won(profile): the wheel has stopped. go(): they want to choose their clothes now.
 const SPIN = 4200; // ms
 const TURNS = 5;
+const SLICE = 360 / GIFTS.length;
 
 export class GiftWheel {
   constructor(el, { take, won, go }) {
@@ -18,8 +19,8 @@ export class GiftWheel {
     this.el.hidden = false;
     this.el.innerHTML = `<button class="w-close" aria-label="سكّر">✕</button>
       <h2 id="gift-title" tabindex="-1">🎁 لف العجلة وخذ هديتك</h2>
-      <div class="wheel" aria-hidden="true"><div class="disc">${GIFTS.map((g, k) => `<span style="transform:rotate(${k * 60}deg)"><i>${g.emoji}</i>${g.ar}</span>`).join('')}</div></div>
-      <p aria-live="polite">لفّة وحدة لكل ساكن. الدكان أندر هدية بالعجلة.</p>
+      <div class="wheel" aria-hidden="true"><div class="disc">${GIFTS.map((g, k) => `<span style="transform:rotate(${k * SLICE}deg)"><i>${g.emoji}</i>${g.ar}</span>`).join('')}</div></div>
+      <p aria-live="polite">لفّة وحدة بس لكل ساكن.</p>
       <button class="gold">لف العجلة</button>`;
     this.el.querySelector('.w-close').onclick = () => this.close();
     this.el.querySelector('.gold').onclick = () => this.spin();
@@ -48,7 +49,7 @@ export class GiftWheel {
     const k = GIFTS.findIndex((g) => g.key === profile.gift);
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // stops somewhere inside the gift's slice, not always in its middle
-    const angle = TURNS * 360 - k * 60 + (Math.random() - 0.5) * 36;
+    const angle = TURNS * 360 - k * SLICE + (Math.random() - 0.5) * SLICE * 0.6;
     await disc.animate([{ transform: 'rotate(0)' }, { transform: `rotate(${angle}deg)` }], { duration: calm ? 1 : SPIN, easing: 'cubic-bezier(.12,.7,.12,1)', fill: 'forwards' }).finished;
     const g = GIFTS[k];
     title.textContent = `🎉 ${g.won}`;

@@ -1,11 +1,11 @@
--- The gift box in the square (FAWZI, 2026-12-31): whoever walks to it takes one random gift: money, a stall, a shop, or a look of
--- their own choice. For everybody, once per person, and only for a while. Switched OFF until there is a setting 'gift_until'.
+-- The gift box in the square (FAWZI, 2026-12-31): whoever walks to it takes one random gift: money, a stall, a shop, a car, a house,
+-- or a look of their own choice. For everybody, once per person, and only for a while. Switched OFF until there is a setting 'gift_until'.
 --   on, for a week:  insert into settings values ('gift_until', (now() + interval '7 days')::text) on conflict (key) do update set value = excluded.value;
 --   off:             delete from settings where key = 'gift_until';
 -- Takes the place of the setting 'free_looks' of 045, which was never switched on. Safe to run again. Run it before the site update.
 begin;
 
-alter table players add column if not exists gift text; -- what they got: money:100, stall, shop, look
+alter table players add column if not exists gift text; -- what they got: money:250, stall, shop, car, house, look
 alter table players add column if not exists gift_at timestamptz;
 
 create or replace function hartna_gift_until() returns timestamptz
@@ -16,8 +16,9 @@ $$;
 -- What a number from 0 to 1 wins. The same gifts as GIFTS in src/economy.js.
 create or replace function hartna_gift(p_roll float8) returns text
 language sql immutable as $$
-  select case when p_roll < 0.30 then 'money:100' when p_roll < 0.50 then 'money:250' when p_roll < 0.55 then 'money:500'
-              when p_roll < 0.83 then 'look' when p_roll < 0.97 then 'stall' else 'shop' end
+  -- a look 58%, 250 15%, a stall 12%, 500 6%, a shop 5%, a car 2.5%, a house 1.5% (FAWZI, 2026-12-31)
+  select case when p_roll < 0.58 then 'look' when p_roll < 0.73 then 'money:250' when p_roll < 0.85 then 'stall'
+              when p_roll < 0.91 then 'money:500' when p_roll < 0.96 then 'shop' when p_roll < 0.985 then 'car' else 'house' end
 $$;
 
 create or replace function take_gift(p_token text) returns json
@@ -34,9 +35,19 @@ begin
      or not exists (select 1 from items where owner = r.username and type in ('home', 'house', 'apartment'))) then
     won := 'money:500';
   end if;
-  if won in ('stall', 'shop') then
+  -- the souq by the mall has 66 places for the shops of people in apartments: leave a few to buyers
+  if won = 'shop' and (select count(*) from items s where s.type = 'shop'
+      and exists (select 1 from items a where a.owner = s.owner and a.type = 'apartment')) >= 60 then
+    won := 'money:500';
+  end if;
+  -- the streets have room for 40 cars (MOST in src/cars.js), and the city for so many more houses
+  if (won = 'car' and (select count(*) from items where type = 'car') >= 40)
+     or (won = 'house' and (select count(*) from items where type = 'house') >= 60) then
+    won := 'money:500';
+  end if;
+  if won in ('stall', 'shop', 'car', 'house') then
     perform hartna_settle(r.username);            -- what they earned until now is counted at the old income
-    insert into items (owner, type, gift) values (r.username, won, true);
+    insert into items (owner, type, plot_index, gift) values (r.username, won, case when won = 'house' then hartna_free_lot() end, true);
   elsif won like 'money:%' then
     perform hartna_settle(r.username);
     update players set balance = balance + split_part(won, ':', 2)::int where username = r.username;

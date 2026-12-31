@@ -425,12 +425,13 @@ export const pieceOf = (ref, character) => furnitureFor(character, STYLES.find((
 // ---- The gift box in the square ------------------------------------------------
 // In the order they stand on the wheel. Who wins what is decided by hartna_gift() in 050_gift_box.sql.
 export const GIFTS = [
-  { key: 'money:100', emoji: '🪙', ar: '100', won: 'ربحت 100 قرش!', note: 'انضافت على مصاريك.' },
   { key: 'look', emoji: '👕', ar: 'لبسة', won: 'ربحت لبسة كاملة!', note: 'اختارها على ذوقك: لبس وراس وإجرين وإضافات، كلها ببلاش.', go: '👕 اختار لبستك' },
   { key: 'money:250', emoji: '🪙', ar: '250', won: 'ربحت 250 قرش!', note: 'انضافت على مصاريك.' },
+  { key: 'house', emoji: '🏠', ar: 'بيت', won: 'ربحت بيت! 🤩', note: 'أندر هدية بالصندوق. بيت بالمدينة واسمك فوقه.' },
   { key: 'stall', emoji: '🛒', ar: 'بسطة', won: 'ربحت بسطة!', note: 'صارت باسمك بسوق البسطات، وبتزيد دخلك 3 قروش بالساعة.' },
   { key: 'money:500', emoji: '💰', ar: '500', won: 'ربحت 500 قرش!', note: 'انضافت على مصاريك.' },
-  { key: 'shop', emoji: '🏪', ar: 'دكان', won: 'ربحت دكان! 🤩', note: 'أندر هدية بالصندوق. صار باسمك، وبيزيد دخلك 8 قروش بالساعة.' },
+  { key: 'car', emoji: '🚗', ar: 'سيارة', won: 'ربحت سيارة! 🤩', note: 'صارت تمشي بشوارع المدينة واسمك فوقها.' },
+  { key: 'shop', emoji: '🏪', ar: 'دكان', won: 'ربحت دكان! 🤩', note: 'صار باسمك، وبيزيد دخلك 8 قروش بالساعة.' },
 ];
 
 // ---- The leaderboard ---------------------------------------------------------

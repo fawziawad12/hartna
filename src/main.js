@@ -8,6 +8,7 @@ import { buildCity, buildStreetGraph, createMaterials, R, SOUQ_Z } from './city.
 import { Minaret } from './minaret.js';
 import { Residents } from './residents.js';
 import { Animals } from './animals.js';
+import { Cars } from './cars.js';
 import { Wardrobe } from './wardrobe.js';
 import { Guide, GUIDED } from './guide.js';
 import { createSky } from './sky.js';
@@ -104,6 +105,7 @@ let bazaar = null; // the stall market, together with the mall
 let stalls = []; // what stands in it: { id, username, color }, oldest first
 const residents = new Residents(scene, graph);
 const animals = new Animals(scene, graph);
+const cars = new Cars(scene);
 const cinema = new Cinematic(Number(params.get('duration')) || 60);
 
 const pointLights = [];
@@ -635,10 +637,17 @@ const PERSON = {
   face: ['set_look', 'p_face', 'تغيّر وجهك ✅'],
   hair: ['set_look', 'p_hair', 'تغيّر لون شعرك ✅'],
 };
+const previewGift = () => PREVIEW && inCity(PLAYER)?.data.gift?.startsWith('look') && inCity(PLAYER).data;
 const wardrobe = new Wardrobe($('wardrobe'), {
-  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit, me.character), money: moneyNow(meNow()), freeLook: !!me.freeLook },
+  // in the preview, who won a look can choose it too, on their screen only
+  account: () => previewGift() ? { owned: [], worn: lookOf(previewGift().outfit, previewGift().character), money: 0, freeLook: previewGift().gift === 'look' } : me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit, me.character), money: moneyNow(meNow()), freeLook: !!me.freeLook },
   save: (look, price) => act('dress', { p_outfit: outfitName(look), p_pay: price }, price ? 'مبروك اللبس الجديد 👕' : 'لبست ✅'),
-  gift: (look) => act('take_free_look', { p_outfit: outfitName(look) }, 'مبروك هديتك 🎁'),
+  gift: async (look) => {
+    if (!PREVIEW) return act('take_free_look', { p_outfit: outfitName(look) }, 'مبروك هديتك 🎁');
+    const w = inCity(PLAYER);
+    residents.replace(w, { ...w.data, gift: 'look:taken', outfit: outfitName(look) });
+    toast('مبروك هديتك 🎁');
+  },
   // the person themselves: free, and kept at once; a guest only looks
   person: (what, key) => {
     if (!me) return;
@@ -715,6 +724,7 @@ function frame() {
     return requestAnimationFrame(frame);
   }
   animals.update(dt, residents.list);
+  cars.update(dt, residents.list, animals.camels, camera, residents.labelsVisible);
   mosqueManners();
   hospitalWelcome();
   for (const l of ownerLabels) {
@@ -1050,7 +1060,8 @@ function showGiftButton() {
 const gift = new GiftWheel($('gift'), {
   take: async () => {
     if (!PREVIEW) return rpc('take_gift', { p_token: token });
-    const won = GIFTS[Math.floor(Math.random() * GIFTS.length)].key; // the preview has no server
+    // the preview has no server; ?gift=look and so on tries one of them
+    const won = GIFTS.find((g) => g.key === params.get('gift'))?.key || GIFTS[Math.floor(Math.random() * GIFTS.length)].key;
     residentOf(walkName).data.gift = won;
     return { gift: won };
   },
@@ -1258,6 +1269,7 @@ async function refreshCity() {
   giftUntil = PREVIEW ? new Date(Date.now() + 7 * 86400000).toISOString() : data.giftUntil || null;
   updateMall(data.mall, list);
   syncResidents(list);
+  cars.set(list);
   updateGift();
   if (shownFollowers !== followers) minaret.setFollowers(followers, shownFollowers !== null);
   shownFollowers = followers;
@@ -2306,7 +2318,7 @@ if (isAdmin && online) {
     });
   }
   $('loading').classList.add('done');
-  window.hartna = { get home() { return home; }, stadium, mosque, hospital, university, worksite, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { get home() { return home; }, stadium, mosque, hospital, university, worksite, animals, cars, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away
