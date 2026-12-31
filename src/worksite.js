@@ -6,9 +6,9 @@ import { Landmark, signMesh } from './landmark.js';
 const GOLD = '#f6bd3a'; // ribbon: painted, since real gold looks brown in the shade
 
 // Something is being built in the middle of the city, around the foot of the minaret, and it hints at what:
-// a huge wrapped present stands there, open at the top, and scaffolding and a crane that moves rise out of it, with
-// more presents around it. FAWZI (2026-12-29): after the next reel a tree with presents stands here, and people come and take
-// their free outfit. Take this file out then.
+// a huge wrapped present stands there, open at the top. Until the day of the gifts, scaffolding and a crane that moves rise out of it, with
+// more presents around it. On that day (setOpen) the works are gone, light comes out of the present, and people walk up to it
+// for their gift (gift.js).
 const F = 7.3; // half of the present; the palms of the square stand outside
 const H = 9.6; // how high it is
 const RED = '#c4242f';
@@ -20,18 +20,22 @@ export class Worksite extends Landmark {
   constructor(scene, materials) {
     super(materials);
     this.solid = new THREE.Group();
+    this.works = new THREE.Group(); // only while it is being built
+    this.party = new THREE.Group(); // only while it is open
+    this.boards = [];
     this.crane = new THREE.Group();
-    scene.add(this.solid, this.crane);
+    scene.add(this.solid, this.works, this.crane, this.party);
     this._present();
-    this._scaffold();
     this._small();
+    this._add(this.solid);
+    this._scaffold();
     // the mast of the crane stands still, its arm turns
     for (const [x, z] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) this.box(5.4 + x, 14, 5.4 + z, 0.16, 28, 0.16, STEEL);
     for (let k = 0; k < 18; k++) for (const [x, z, yaw] of [[0, 0.6, 0], [0, -0.6, 0], [0.6, 0, Math.PI / 2], [-0.6, 0, Math.PI / 2]]) {
       this.add('solid', G.box, mat(5.4 + x, 0.8 + k * 1.55, 5.4 + z, 1, 1, 1, 0, yaw).multiply(mat(0, 0, 0, 0.09, 1.95, 0.09, 0, 0, k % 2 ? 0.66 : -0.66)), STEEL);
     }
     this.box(5.4, 0.3, 5.4, 2.2, 0.6, 2.2, '#b9b2a4');
-    this._add(this.solid);
+    this._add(this.works);
     this.crane.position.set(5.4, 28, 5.4);
     this.box(0, 0.3, 0, 1.7, 0.6, 1.7, '#3a4347');
     this.box(0.95, 1.2, 0.5, 1.1, 1.5, 1.3, '#f4f1e6');
@@ -48,9 +52,28 @@ export class Worksite extends Landmark {
     for (const yaw of [0, Math.PI / 2]) this.box(0, -11.2, 11, 0.5, 2.64, 3.04, GOLD, 'solid', yaw);
     for (const s of [-1, 1]) this.add('solid', new THREE.TorusGeometry(0.42, 0.1, 6, 18), mat(s * 0.42, -9.6, 11, 1, 1, 1, 0, 0, s * 0.5), GOLD);
     this._add(this.crane);
+    this._party();
+    this.setOpen(false);
     this.tick(0);
   }
+  setOpen(open) {
+    if (this.open === open) return;
+    this.open = open;
+    this.works.visible = this.crane.visible = !open;
+    this.party.visible = open;
+    for (const [building, gifts] of this.boards) (building.visible = !open), (gifts.visible = open);
+  }
+  // how near somebody stands to the present: metres from its wall
+  distance(x, z) {
+    return Math.max(Math.abs(x), Math.abs(z)) - F;
+  }
   tick(t) {
+    if (this.open) {
+      this.stars.rotation.y = t * 0.25;
+      this.stars.position.y = Math.sin(t * 1.2) * 0.5;
+      this.light.material.opacity = 0.2 + Math.sin(t * 1.7) * 0.05;
+      return;
+    }
     this.crane.rotation.y = Math.PI / 4 + Math.sin(t * 0.12) * 0.75; // never over the minaret
   }
 
@@ -84,9 +107,12 @@ export class Worksite extends Landmark {
       this.add('solid', G.box, mat(0, H + 0.85, F + 1.14, F * 2 - 0.3, 0.1, 2.85, -0.74), RED);
       this.add('solid', G.box, mat(0, H + 0.84, F + 1.15, 1.7, 0.14, 2.87, -0.74), GOLD);
       for (let k = 0; k < 9; k++) this.add('solid', G.cone, mat(-F + 0.9 + k * 1.6, H + 0.3, F - 0.8, 1, 2.2 + (k % 3) * 0.5, 0.5, 0.12, 0, (k % 2 ? 1 : -1) * 0.16), ['#fff6e0', '#8fd0c8', '#fff6e0', '#f3b9a4'][k % 4]);
-      const board = signMesh('ورشة بناء', 5.6, 2.13, { small: 'مفاجأة قريباً', bg: '#1f5a4c' });
-      board.applyMatrix4(this.turn.clone().multiply(mat(0, 2.5, F + 0.14)));
-      this.solid.add(board);
+      const pair = [signMesh('ورشة بناء', 5.6, 2.13, { small: 'مفاجأة قريباً', bg: '#1f5a4c' }), signMesh('صندوق الهدايا', 5.6, 2.13, { small: 'قرّب وخذ هديتك', bg: '#1f5a4c' })];
+      for (const board of pair) {
+        board.applyMatrix4(this.turn.clone().multiply(mat(0, 2.5, F + 0.14)));
+        this.solid.add(board);
+      }
+      this.boards.push(pair);
     }
     this.turn = null;
     this.box(0, H - 1.2, 0, F * 2 - 0.4, 0.1, F * 2 - 0.4, '#6d1820'); // nobody looks into it
@@ -113,6 +139,29 @@ export class Worksite extends Landmark {
       one(4.1, F + 0.7, 0.95, 0.8, c[0], c[0] === CREAM ? RED : CREAM, 0.25);
     }
     this.turn = null;
+  }
+  // light and gold stars out of the open present
+  _party() {
+    this.light = new THREE.Mesh(
+      new THREE.CylinderGeometry(9.5, 5.6, 26, 32, 1, true).translate(0, H + 12, 0),
+      new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    // brighter at the bottom, gone at the top
+    const y = this.light.geometry.attributes.position;
+    this.light.geometry.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: y.count * 3 }, (_, i) => (y.getY(Math.floor(i / 3)) > H + 12 ? 0 : 1)), 3));
+    this.light.material.vertexColors = true;
+    const star = new THREE.Shape();
+    for (let k = 0; k < 10; k++) star[k ? 'lineTo' : 'moveTo'](Math.sin((k * Math.PI) / 5) * (k % 2 ? 0.42 : 1), Math.cos((k * Math.PI) / 5) * (k % 2 ? 0.42 : 1));
+    const shape = new THREE.ExtrudeGeometry(star, { depth: 0.25, bevelEnabled: false }).translate(0, 0, -0.12);
+    this.stars = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial({ color: '#ffd257' }), 22);
+    for (let k = 0; k < 22; k++) {
+      const a = k * 2.4;
+      const r = 4.6 + (k % 4) * 1.2;
+      const size = 0.35 + (k % 3) * 0.16;
+      this.stars.setMatrixAt(k, mat(Math.sin(a) * r, H + 2.5 + k * 0.75, Math.cos(a) * r, size, size, size, 0, a, k));
+    }
+    this.stars.frustumCulled = false;
+    this.party.add(this.light, this.stars);
   }
   // pipes and planks around the minaret, rising out of the present
   _scaffold() {

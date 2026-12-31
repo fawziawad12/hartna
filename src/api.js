@@ -16,6 +16,8 @@ const ERRORS = {
   'mall is full': 'المجمع مليان، ما ضل شقق فاضية',
   'unknown item': 'هاد الغرض مش موجود',
   'gift is over': 'الهدية خلصت أو أخذتها قبل',
+  'gift is closed': 'صندوق الهدايا سكّر',
+  'gift is taken': 'أخذت هديتك من قبل، هدية وحدة لكل ساكن 🎁',
   'name too long': 'الاسم طويل كتير',
   'mention already paid today': 'أخذ جائزة المنشن اليوم، مسموح مرة باليوم.',
   'no such resident': 'ما في ساكن بهالاسم.',

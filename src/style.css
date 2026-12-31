@@ -335,3 +335,25 @@ body.guiding #hud > :not(#guide, #toast), body.guiding .hint { display: none; }
 #acct-names button span { flex: none; color: var(--gold); font-size: 13px; }
 #acct .mine { padding: 10px 12px; border: 1px solid var(--gold); border-radius: 12px; font-size: 14px; }
 #note #note-help { min-height: 44px; margin-inline-start: 8px; }
+
+/* the gift box in the square: the reminder on the city, the button beside the box, and the wheel */
+#gift-pill { display: block; width: 100%; margin-top: 10px; padding: 7px 14px; font: inherit; text-align: start; color: #2a1606; background: linear-gradient(100deg, #ffe09a, var(--gold)); border: 0; border-radius: 18px; cursor: pointer; box-shadow: 0 6px 22px rgba(0,0,0,.35); }
+#gift-pill b, #gift-pill span { display: block; line-height: 1.5; }
+#gift-pill b { font-size: 15px; }
+#gift-pill span { font-size: 12.5px; }
+#gift-pill[hidden] { display: none; }
+#gift-near { position: absolute; left: 50%; bottom: calc(200px + env(safe-area-inset-bottom)); transform: translateX(-50%); min-height: 60px; padding: 10px 34px; font: inherit; font-size: 22px; font-weight: 900; white-space: nowrap; color: #2a1606; background: linear-gradient(100deg, #ffe09a, var(--gold)); border: 0; border-radius: 999px; cursor: pointer; pointer-events: auto; box-shadow: 0 0 0 6px rgba(255,197,110,.3), 0 10px 30px rgba(0,0,0,.45); }
+#gift-near[hidden] { display: none; }
+@media (hover: hover) and (pointer: fine) { #gift-near { bottom: 90px; } }
+#gift { position: absolute; inset: 0; z-index: 30; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; overflow: auto; text-align: center; background: rgba(18, 9, 4, .82); color: var(--ink); }
+#gift[hidden] { display: none; }
+#gift h2 { margin: 0; font-size: 26px; color: var(--gold); outline: none; }
+#gift p { margin: 0; max-width: 330px; font-size: 15px; line-height: 1.7; min-height: 51px; }
+#gift .wheel { position: relative; width: min(300px, 74vw, 46vh); aspect-ratio: 1; margin: 14px 0 4px; }
+#gift .wheel::before { content: ''; position: absolute; z-index: 1; top: -12px; left: 50%; transform: translateX(-50%); border: 15px solid transparent; border-top: 26px solid #fff4d8; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+#gift .disc { position: absolute; inset: 0; border-radius: 50%; border: 8px solid var(--gold); box-shadow: 0 0 50px rgba(255,190,90,.4); background: conic-gradient(from -30deg, #b3202b 0 60deg, #1f6d78 0 120deg, #c9811f 0 180deg, #2f7a4c 0 240deg, #8d1a50 0 300deg, #33408f 0); }
+#gift .disc span { position: absolute; inset: 0; padding-top: 7%; font-size: 17px; font-weight: 900; color: #fff; line-height: 1.25; }
+#gift .disc i { display: block; font-style: normal; font-size: 34px; }
+#gift .gold { min-height: 52px; min-width: 210px; font-size: 18px; }
+#gift .ghost { min-height: 44px; }
+#gift .w-close { position: absolute; top: 12px; left: 12px; width: 44px; height: 44px; font-size: 18px; color: var(--ink); background: none; border: 0; cursor: pointer; }

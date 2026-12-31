@@ -32,6 +32,7 @@
         <div><b id="residents">0</b><span>ساكن 🚶</span></div>
         <div><b id="free">0</b><span>بيت هدية باقي 🎁</span></div>
       </div>
+      <button id="gift-pill" hidden></button>
     </header>
     <div class="find">
       <input id="search" list="names" placeholder="🔍 دوّر على اسمك…" autocomplete="off" />
@@ -120,11 +121,13 @@
     <button id="furnish-open">🛋️ افرش بيتك</button>
     <button id="leave">🚪 اطلع من البيت</button>
     <button id="enter" hidden></button>
+    <button id="gift-near" hidden>🎁 خذ هديتك</button>
     <button id="swap" hidden></button>
     <div id="stick" aria-label="عصا المشي"><i></i></div>
     <button id="jump" aria-label="نط">⬆️<span>نط</span></button>
   </div>
   <div id="blink"></div>
+  <section id="gift" role="dialog" aria-labelledby="gift-title" hidden></section>
   <section id="wardrobe" aria-label="غرفة القياس" hidden></section>
   <button id="exit-clean" class="back-btn" title="Esc">↩️ رجوع</button>
   <button id="exit-reels" class="back-btn admin-only">↩️ رجوع من الريلز</button>
