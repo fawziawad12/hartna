@@ -814,6 +814,12 @@ export const PRINTS = {
       g.fillRect(x, 0, 6, h);
     }
   }, { bump: 2 }],
+  // winter.js: a red pullover with snowflakes, and the dress of the snow queen
+  nordic: [1024, 512, (g, w, h) => nordic(g, w, h, 16)],
+  nordicSleeve: [256, 512, (g, w, h) => nordic(g, w, h, 4)],
+  frost: [1536, 1024, (g, w, h) => frost(g, w, h, 46, 0)],
+  frostTop: [1024, 512, (g, w, h) => frost(g, w, h, 14, 0.62)],
+  frostSleeve: [512, 512, (g, w, h) => frost(g, w, h, 7, 0.45)],
   straw: [256, 256, (g, w, h) => {
     plain(g, w, h, '#e6c98f');
     for (let y = 0; y < h; y += 12) for (let x = (y / 12) % 2 ? 0 : 8; x < w; x += 16) {
@@ -835,6 +841,49 @@ export const PRINTS = {
     }
   }],
 };
+// a snowflake with six arms
+function flake(g, x, y, r, color, width = r * 0.13) {
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + TAU / 12;
+    const at = (far, turn = 0) => [x + Math.cos(a + turn) * r * far, y + Math.sin(a + turn) * r * far];
+    stroke(g, [[x, y], at(1)], color, width);
+    for (const [k, out] of [[0.45, 0.72], [0.68, 0.95]]) stroke(g, [at(out, 0.36), at(k), at(out, -0.36)], color, width * 0.8);
+  }
+}
+function nordic(g, w, h, n) {
+  const [RED, WHITE] = ['#c3202b', '#f7f0e2'];
+  plain(g, w, h, RED);
+  const step = w / n;
+  const small = (y, d = 0) => {
+    for (let x = step / 4 + d; x < w; x += step / 2) g.fillRect(x - 5, y - 5, 10, 10);
+  };
+  const zigzag = (y, high) => stroke(g, Array.from({ length: n * 2 + 1 }, (_, i) => [(i * step) / 2, y + (i % 2 ? -high : high)]), WHITE, 8);
+  plainBand(g, w, h * 0.34, h * 0.21, WHITE);
+  for (let x = step / 2; x < w; x += step) flake(g, x, h * 0.445, step * 0.46, RED, 5);
+  g.fillStyle = WHITE;
+  for (const y of [0.3, 0.59]) small(h * y);
+  zigzag(h * 0.245, 9);
+  zigzag(h * 0.645, 9);
+  for (let y = 0.74, k = 0; y < 1; y += 0.09, k++) small(h * y, k % 2 ? step / 4 : 0);
+  for (let y = 0.17, k = 0; y > 0; y -= 0.09, k++) small(h * y, k % 2 ? step / 4 : 0);
+  // stitches
+  for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) {
+    g.fillStyle = 'rgba(60,0,10,.13)';
+    g.fillRect(x, y + ((x / 8) % 2) * 4, 3, 5);
+  }
+}
+// white at the top, blue as ice at the bottom, with snowflakes; from: how deep the blue begins
+function frost(g, w, h, n, from) {
+  const s = g.createLinearGradient(0, 0, 0, h);
+  s.addColorStop(0, from ? '#f4f9fd' : '#8fc4e8');
+  s.addColorStop(1, from ? '#8fc4e8' : '#2f78b8');
+  g.fillStyle = s;
+  g.fillRect(0, 0, w, h);
+  folds(g, w, h, Math.round(w / 28), 0.1);
+  const r = dice(11);
+  for (let i = 0; i < n; i++) flake(g, ((i + 0.5) / n) * w, h * (0.12 + 0.76 * ((i * 0.618) % 1)), 18 + r() * 26, 'rgba(255,255,255,.94)');
+  for (let i = 0; i < n * 9; i++) disc(g, r() * w, r() * h, 1.5 + r() * 2.5, 'rgba(255,255,255,.85)');
+}
 function plainBand(g, w, y, h, color) {
   g.fillStyle = color;
   g.fillRect(0, y, w, h);
