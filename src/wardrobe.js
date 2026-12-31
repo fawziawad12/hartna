@@ -19,6 +19,7 @@ const VIEW = {
   back: [1.25, 2.9, 2.6],
 };
 const SPECIAL = {
+  snowqueen: [1.0, 3.9, 0.45], santahat: [1.93, 1.6, 0.35], elfhat: [1.93, 1.6, 0.35], antlers: [1.98, 1.75, 0.3], snowhat: [1.84, 1.6, 0.45], snowhijab: [1.65, 2.1, 0.5], santabeard: [1.7, 1.3, 0.3], candyscarf: [1.36, 1.9, 0.2], mittens: [0.95, 2.3, 0.3], giftbox: [0.85, 1.7, 0.9], candycane: [0.88, 1.6, 1.0], santasack: [1.2, 2.9, 2.5], skis: [1.2, 4.1, 2.8],
   princess: [1.0, 3.9, 0.45], varsity: [1.0, 3.5, 0.35], graduate: [1.0, 3.5, 0.3], sidebraid: [1.55, 2.2, -0.35], braids: [1.55, 2.2, 0.35], straight: [1.5, 2.4, 0.45], longcurls: [1.55, 2.2, 0.5], hightail: [1.72, 2.1, 1.7], manbun: [1.8, 1.6, 1.1], afro: [1.82, 1.7, 0.4],
   satinhijab: [1.65, 2.1, 0.5], strawhat: [1.86, 1.75, 0.45], chefhat: [1.92, 1.75, 0.4], turban: [1.85, 1.6, 0.7], schoolbag: [1.25, 2.4, 2.5], wings: [1.2, 3.4, 2.75], cape: [1.0, 3.5, 2.5], guitar: [1.25, 3.0, 2.8], goldwatch: [0.98, 1.3, -1.1], medal: [1.38, 1.7, 0.2], camera: [1.38, 1.7, 0.3], woolscarf: [1.42, 1.7, 0.2],
   watch: [0.98, 1.3, -1.1], gown: [1.0, 3.9, 0.45], waves: [1.55, 2.2, 0.45], halfup: [1.55, 2.2, 0.6], ponytail: [1.68, 1.9, 2.0], bun: [1.78, 1.6, 0.9], shawl: [1.35, 3, 0.45], khimar: [1.4, 2.6, 0.4], niqab: [1.4, 2.6, 0.4], blushhijab: [1.65, 2.1, 0.6], whiteboots: [0.3, 1.5, 0.75], balloons: [1.5, 3.9, 0.4], bisht: [1.0, 3.5, 0.45], football: [1.0, 3.5, 2.75], backpack: [1.25, 2.4, 2.5] };
@@ -192,7 +193,7 @@ export class Wardrobe {
     this.scene.add(this.person.group);
     // what hangs on the back is seen from the back
     if (piece) {
-      const back = this.look.includes(piece) && ['backpack', 'oud', 'football', 'ponytail'].includes(piece);
+      const back = this.look.includes(piece) && ['backpack', 'oud', 'football', 'ponytail', 'santasack', 'skis'].includes(piece);
       this.goal = back ? Math.PI - 0.45 : -0.35;
       this.yaw %= Math.PI * 2;
       this.idle = -3;
