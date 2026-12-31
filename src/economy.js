@@ -422,6 +422,18 @@ export function furnitureFor(character, style = 'plain') {
 }
 export const pieceOf = (ref, character) => furnitureFor(character, STYLES.find((s) => s.key === ref?.split(':')[1])?.key).find((f) => f.ref === ref);
 
+// ---- The gift box in the square ------------------------------------------------
+// In the order they stand on the wheel. Who wins what is decided by hartna_gift() in 050_gift_box.sql.
+export const GIFTS = [
+  { key: 'look', emoji: '👕', ar: 'لبسة', won: 'ربحت لبسة كاملة!', note: 'اختارها على ذوقك: لبس وراس وإجرين وإضافات، كلها ببلاش.', go: '👕 اختار لبستك' },
+  { key: 'money:250', emoji: '🪙', ar: '250', won: 'ربحت 250 قرش!', note: 'انضافت على مصاريك.' },
+  { key: 'house', emoji: '🏠', ar: 'بيت', won: 'ربحت بيت! 🤩', note: 'أندر هدية بالصندوق. بيت بالمدينة واسمك فوقه.' },
+  { key: 'stall', emoji: '🛒', ar: 'بسطة', won: 'ربحت بسطة!', note: 'صارت باسمك بسوق البسطات، وبتزيد دخلك 3 قروش بالساعة.' },
+  { key: 'money:500', emoji: '💰', ar: '500', won: 'ربحت 500 قرش!', note: 'انضافت على مصاريك.' },
+  { key: 'car', emoji: '🚗', ar: 'سيارة', won: 'ربحت سيارة! 🤩', note: 'صارت تمشي بشوارع المدينة واسمك فوقها.' },
+  { key: 'shop', emoji: '🏪', ar: 'دكان', won: 'ربحت دكان! 🤩', note: 'صار باسمك، وبيزيد دخلك 8 قروش بالساعة.' },
+];
+
 // ---- The leaderboard ---------------------------------------------------------
 // Same rules as hartna_wealth() and hartna_close_week() in supabase/migrations/011_mall.sql:
 // wealth = live money + the price of everything bought (gifts count as 0), the city's own accounts left out.
@@ -429,10 +441,11 @@ export const LEADERS = 10;
 const NOT_RANKED = [INSTAGRAM, 'fawzi_1_1']; // keep in sync with settings.board_exclude
 
 const pricePaid = (a, apartmentPrice) => {
+  if (a.gift) return 0;
   if (a.type === 'mallshop') return MALL.shopPrice;
   if (a.type === 'apartment') return apartmentPrice;
   if (a.type === 'furniture') return pieceOf(a.ref)?.price || 0;
-  if (a.type === 'outfit') return a.gift ? 0 : cloth(a.ref)?.price || 0;
+  if (a.type === 'outfit') return cloth(a.ref)?.price || 0;
   return SHOP.find((i) => i.key === a.type)?.price || 0;
 };
 

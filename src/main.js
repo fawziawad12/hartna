@@ -8,6 +8,7 @@ import { buildCity, buildStreetGraph, createMaterials, R, SOUQ_Z } from './city.
 import { Minaret } from './minaret.js';
 import { Residents } from './residents.js';
 import { Animals } from './animals.js';
+import { Cars } from './cars.js';
 import { Wardrobe } from './wardrobe.js';
 import { Guide, GUIDED } from './guide.js';
 import { createSky } from './sky.js';
@@ -30,11 +31,12 @@ import { Mosque, MOSQUE_BLOCKS, closedStreet } from './mosque.js';
 import { Hospital, HOSPITAL, HOSPITAL_BLOCKS, onHospital } from './hospital.js';
 import { University, UNIVERSITY_GROUNDS, UNIVERSITY_POS, nearUniversity } from './university.js';
 import { Worksite } from './worksite.js';
+import { GiftWheel } from './gift.js';
 import { Stadium, STADIUM_GROUNDS, STADIUM_POS, nearStadium } from './stadium.js';
 import { ltr } from './signs.js';
 import { LIGHT, restartIfLost } from './quality.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
-import { CURRENCY, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, furnitureFor, pieceOf, STYLES, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, nextShift, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
+import { CURRENCY, GIFTS, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, furnitureFor, pieceOf, STYLES, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, nextShift, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -103,6 +105,7 @@ let bazaar = null; // the stall market, together with the mall
 let stalls = []; // what stands in it: { id, username, color }, oldest first
 const residents = new Residents(scene, graph);
 const animals = new Animals(scene, graph);
+const cars = new Cars(scene);
 const cinema = new Cinematic(Number(params.get('duration')) || 60);
 
 const pointLights = [];
@@ -634,10 +637,17 @@ const PERSON = {
   face: ['set_look', 'p_face', 'تغيّر وجهك ✅'],
   hair: ['set_look', 'p_hair', 'تغيّر لون شعرك ✅'],
 };
+const previewGift = () => PREVIEW && inCity(PLAYER)?.data.gift?.startsWith('look') && inCity(PLAYER).data;
 const wardrobe = new Wardrobe($('wardrobe'), {
-  account: () => me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit, me.character), money: moneyNow(meNow()), freeLook: !!me.freeLook },
+  // in the preview, who won a look can choose it too, on their screen only
+  account: () => previewGift() ? { owned: [], worn: lookOf(previewGift().outfit, previewGift().character), money: 0, freeLook: previewGift().gift === 'look' } : me && { owned: me.assets.filter((a) => a.type === 'outfit').map((a) => a.ref), worn: lookOf(me.outfit, me.character), money: moneyNow(meNow()), freeLook: !!me.freeLook },
   save: (look, price) => act('dress', { p_outfit: outfitName(look), p_pay: price }, price ? 'مبروك اللبس الجديد 👕' : 'لبست ✅'),
-  gift: (look) => act('take_free_look', { p_outfit: outfitName(look) }, 'مبروك هديتك 🎁'),
+  gift: async (look) => {
+    if (!PREVIEW) return act('take_free_look', { p_outfit: outfitName(look) }, 'مبروك هديتك 🎁');
+    const w = inCity(PLAYER);
+    residents.replace(w, { ...w.data, gift: 'look:taken', outfit: outfitName(look) });
+    toast('مبروك هديتك 🎁');
+  },
   // the person themselves: free, and kept at once; a guest only looks
   person: (what, key) => {
     if (!me) return;
@@ -714,6 +724,7 @@ function frame() {
     return requestAnimationFrame(frame);
   }
   animals.update(dt, residents.list);
+  cars.update(dt, residents.list, animals.camels, camera, residents.labelsVisible);
   mosqueManners();
   hospitalWelcome();
   for (const l of ownerLabels) {
@@ -1026,6 +1037,56 @@ $('shop-home').onclick = () => {
   if (home) $('furnish-open').click();
 };
 
+// ---- The gift box in the square (worksite.js): walk up to it and take one random gift ------------------------------
+// Open while the city says so (setting gift_until); the server decides what somebody gets.
+let giftUntil = null;
+const giftOpen = () => !!giftUntil && Date.parse(giftUntil) > Date.now();
+const NEAR_GIFT = 6; // metres from the present
+const giftWaits = () => giftOpen() && !(PREVIEW ? residentOf(walkName)?.data.gift : me?.gift);
+function updateGift() {
+  worksite.setOpen(giftOpen());
+  const pill = $('gift-pill');
+  pill.hidden = !giftWaits();
+  if (pill.hidden) return;
+  const hours = Math.ceil((Date.parse(giftUntil) - Date.now()) / 3600000);
+  const days = Math.ceil(hours / 24);
+  const left = hours <= 24 ? 'آخر يوم' : days === 2 ? 'باقي يومين' : days <= 10 ? `باقي ${days} أيام` : `باقي ${days} يوم`;
+  pill.innerHTML = `<b>🎁 هديتك بنص المدينة</b><span>امشي للصندوق وخذها · ${left}</span>`;
+}
+function showGiftButton() {
+  const w = !home && !gift.isOpen && giftWaits() && residentOf(walkName);
+  $('gift-near').hidden = !(w?.drive && worksite.distance(w.drive.x, w.drive.z) < NEAR_GIFT);
+}
+const gift = new GiftWheel($('gift'), {
+  take: async () => {
+    if (!PREVIEW) return rpc('take_gift', { p_token: token });
+    // the preview has no server; ?gift=look and so on tries one of them
+    const won = GIFTS.find((g) => g.key === params.get('gift'))?.key || GIFTS[Math.floor(Math.random() * GIFTS.length)].key;
+    residentOf(walkName).data.gift = won;
+    return { gift: won };
+  },
+  // only once the wheel has stopped: nothing on the screen tells it before
+  won: (profile) => {
+    if (!PREVIEW) me = profile;
+    updateGift();
+    renderAccount();
+    renderShopButtons();
+    if (!PREVIEW) refreshCity();
+  },
+  go: () => {
+    setMode('orbit');
+    openClothes();
+  },
+});
+$('gift-near').onclick = () => {
+  $('gift-near').hidden = true;
+  gift.open();
+};
+$('gift-pill').onclick = () => {
+  startWalk();
+  if (mode === 'walk') toast('الصندوق الكبير بنص الساحة 🎁 امشي لعنده وخذ هديتك', false, 7000);
+};
+
 $('enter').onclick = enterHome;
 $('leave').onclick = () => {
   leaveHome();
@@ -1070,7 +1131,8 @@ function hospitalWelcome() {
 
 function stopWalk() {
   leaveHome();
-  $('enter').hidden = true;
+  $('enter').hidden = $('gift-near').hidden = true;
+  gift.close();
   const w = residentOf(walkName);
   live.stop();
   walker.stop();
@@ -1112,6 +1174,7 @@ function updatePlayers(dt) {
   }
   walker.update(dt, w.drive, home ? home.ground : theGround());
   showDoorButton();
+  showGiftButton();
   lookNow.copy(walker.look);
 }
 $('btn-walk').onclick = startWalk;
@@ -1192,7 +1255,7 @@ function syncResidents(list) {
 async function fetchCity() {
   if (online) {
     const c = await rpc('get_city');
-    return { followers: c.followers, instagram: c.instagram, residents: c.residents, mall: c.mall };
+    return { followers: c.followers, instagram: c.instagram, residents: c.residents, mall: c.mall, giftUntil: c.giftUntil };
   }
   return loadData();
 }
@@ -1203,8 +1266,11 @@ async function refreshCity() {
   const followers = Number(params.get('followers')) || data.followers || list.length;
   data.city = { followers };
   buildTheCity(list, !!data.mall);
+  giftUntil = PREVIEW ? new Date(Date.now() + 7 * 86400000).toISOString() : data.giftUntil || null;
   updateMall(data.mall, list);
   syncResidents(list);
+  cars.set(list);
+  updateGift();
   if (shownFollowers !== followers) minaret.setFollowers(followers, shownFollowers !== null);
   shownFollowers = followers;
   cityList = list;
@@ -2168,6 +2234,7 @@ function renderShopButtons() {
     b.textContent = owned ? 'عندك ✅' : 'اشتري';
   });
   $('shop-login').hidden = !online || !!me;
+  updateGift();
   renderFurniture();
   renderMall();
 }
@@ -2241,26 +2308,17 @@ if (isAdmin && online) {
   }
   if (params.get('mode')) setMode(params.get('mode'));
   if (PREVIEW) {
-    // the preview is about the university: start in front of its gate, and the button leads to the present in the square
-    const gate = { x: UNIVERSITY_POS.x, z: UNIVERSITY_POS.z + 128, yaw: Math.PI };
+    // the preview is about the gift box: start in the square, a few steps from it
     const present = { x: 12, z: -22, yaw: Math.atan2(-6, 22) };
-    let there = false;
-    const go = (present_) => {
-      there = present_;
-      $('swap').textContent = there ? '🎓 ارجع للجامعة' : '🎁 شوف الورشة بنص المدينة';
-      walkTo(there ? present : gate);
-    };
-    $('swap').hidden = false;
-    $('swap').onclick = () => go(!there);
     manualTime = night = nightTarget = 0; // by day one sees more; the button for the night is there too
     applyTime(0);
     live.ready.catch(() => {}).then(() => {
       startWalk();
-      go(false);
+      walkTo(present);
     });
   }
   $('loading').classList.add('done');
-  window.hartna = { get home() { return home; }, stadium, mosque, hospital, university, worksite, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  window.hartna = { get home() { return home; }, stadium, mosque, hospital, university, worksite, animals, cars, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away
