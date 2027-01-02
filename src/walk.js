@@ -189,7 +189,9 @@ export class Walker {
     // gliding from one view to the next must not cut through a roof
     const far = (this.view.far = ground.indoors(this.look, dir, this.view.far));
     this.camera.position.copy(this.look).addScaledVector(dir, far);
-    this.camera.lookAt(this.look);
+    // from a seat one looks over one's own head at what happens in front
+    const seat = (this.seated = THREE.MathUtils.lerp(this.seated || 0, drive.sit ? 1 : 0, this.fresh ? 1 : Math.min(1, dt * 5)));
+    this.camera.lookAt(this.look.x + Math.sin(this.yaw) * 16 * seat, this.look.y - (0.5 + drive.y * 0.45) * seat, this.look.z + Math.cos(this.yaw) * 16 * seat);
     this.camera.rotateX(this.up);
     this.fresh = false;
   }

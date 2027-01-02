@@ -34,6 +34,7 @@ import { GiftWheel } from './gift.js';
 import { Stadium, STADIUM_GROUNDS, STADIUM_POS, nearStadium } from './stadium.js';
 import { ltr } from './signs.js';
 import { LIGHT, restartIfLost } from './quality.js';
+import { MatchDay } from './matchday.js';
 import { Bazaar, BAZAAR_AREA, BAZAAR_LANES, BAZAAR_POS, PLACES, kindOf } from './bazaar.js';
 import { CURRENCY, GIFTS, MENTION_REWARD, SHOP, MALL, COMPLEXES, complexOf, CLOTHES, furnitureFor, pieceOf, STYLES, EARN_RULES, EXPENSE_RULES, OVERTIME_HOURS, fmt, moneyNow, workNow, nextShift, incomePerHour, normalizeResidents, rankByWealth, wealthOf, LEADERS, lookOf, outfitName } from './economy.js';
 
@@ -142,6 +143,8 @@ function setMode(m) {
   if (m !== 'orbit') pan.stop();
   document.body.classList.toggle('touring', m === 'cinema');
   document.body.classList.toggle('walking', m === 'walk');
+  document.body.classList.toggle('watching', m === 'match');
+  if (m === 'match') closePanels(), showHome(null), (watch.fresh = true);
   residents.awake = m === 'show' ? followed : null; // the one who shows their clothes
   if (document.body.classList.toggle('showing', m === 'show') === false) for (const w of residents.list) if (w.made) w.body.group.visible = true;
   if (m === 'cinema') {
@@ -713,6 +716,7 @@ function frame() {
     if (home) bloom.strength = HOME_BLOOM;
   }
   updatePlayers(dt);
+  updateMatch(dt);
   residents.update(dt, camera);
   if (home) {
     // the city waits outside
@@ -756,6 +760,8 @@ function frame() {
     lookNow.copy(controls.target);
   } else if (mode === 'cinema') {
     lookNow.copy(cinema.apply(camera, dt));
+  } else if (mode === 'match') {
+    watchBall(dt);
   } else if (mode === 'follow' && followed) {
     if (followed.asleep) goHome(followed); // their work ended while we watched
     const p = followed.pos;
@@ -1092,7 +1098,7 @@ $('leave').onclick = () => {
 $('go-mosque').onclick = () => walkTo(mosque.door);
 $('go-hospital').onclick = () => walkTo(hospital.door);
 $('go-university').onclick = () => walkTo(university.door);
-$('go-stadium').onclick = () => walkTo(stadium.door);
+$('go-stadium').onclick = () => walkTo(stadium.match ? stadium.stairs : stadium.door);
 $('go-home').onclick = () => {
   const door = myDoor();
   door ? walkTo(door) : toast('لسا ما عندك بيت');
@@ -1128,7 +1134,7 @@ function hospitalWelcome() {
 
 function stopWalk() {
   leaveHome();
-  $('enter').hidden = $('gift-near').hidden = true;
+  $('enter').hidden = $('gift-near').hidden = $('sit').hidden = $('my-seat').hidden = true;
   gift.close();
   const w = residentOf(walkName);
   live.stop();
@@ -1154,8 +1160,11 @@ function updatePlayers(dt) {
   const here = live.update(dt).filter(([name]) => name !== walkName && residentOf(name));
   for (const [name, at] of here) {
     const drive = residents.hold(residentOf(name));
+    drive.sit = false;
     Object.assign(drive, at, { y: ground ? ground.heightAt(at.x, at.z) : landmarkAt(at.x, at.z) ? 0.35 : 0 });
   }
+  seated.clear();
+  for (const w of residents.list) if (w.drive && !home) sitDown(w.drive);
   for (const w of residents.list) if (w.drive && w.data.username !== walkName && !live.people.has(w.data.username)) residents.release(w);
   const names = here.map(([name]) => name);
   const text = !live.ok ? 'عم تمشي لحالك، ما في اتصال مع باقي اللاعبين هلّق' : names.length ? `🟢 معك هلّق: ${names.slice(0, 4).map((n) => ltr('@' + n)).join('، ')}${names.length > 4 ? ` و${names.length - 4} غيرهم` : ''}` : 'ما في لاعبين غيرك هلّق';
@@ -1172,8 +1181,94 @@ function updatePlayers(dt) {
   walker.update(dt, w.drive, home ? home.ground : theGround());
   showDoorButton();
   showGiftButton();
+  showSeatButtons(w.drive);
   lookNow.copy(walker.look);
 }
+// ---- The match in the stadium (matchday.js) ---------------------------------------------------------------------
+const matchday = new MatchDay({
+  stadium,
+  names: () => residents.list.map((w) => w.data.username),
+  me: () => walkName || me?.username,
+  changed: () => {
+    ground = null;
+    // whoever stands on the grass when it begins is taken to the stairs
+    const d = residentOf(walkName)?.drive;
+    if (stadium.match && d && !home && stadium.onGrass(d.x, d.z)) walkTo(stadium.stairs);
+  },
+});
+const seated = new Set(); // the seats where players sit now
+// whoever stands still at exactly the place of a seat sits on it; so everybody sees it without telling the server more
+function sitDown(d) {
+  if (d.v > 0.05 || d.jump !== null) return (d.sit = false);
+  const key = d.x + ',' + d.z;
+  if (d.at !== key) Object.assign(d, { at: key, seat: stadium.seatAt(d.x, d.z) });
+  d.sit = !!d.seat;
+  if (d.seat) seated.add(d.seat.id);
+}
+function takeSeat(seat) {
+  if (!seat) return;
+  walkTo({ x: Math.round(seat.x * 100) / 100, z: Math.round(seat.z * 100) / 100, yaw: seat.yaw });
+  walker.dist = 3.6;
+  walker.tilt = 0.32;
+}
+let freeSeat = null;
+function showSeatButtons(d) {
+  const inside = !home && Math.hypot(d.x - STADIUM_POS.x, d.z - STADIUM_POS.z) < 110;
+  freeSeat = inside && !d.sit && theGround().tier(d.x, d.z) ? stadium.seatAt(d.x, d.z, 1.5) : null;
+  if (freeSeat && seated.has(freeSeat.id)) freeSeat = null;
+  $('sit').hidden = !freeSeat;
+  d.quiet = d.sit; // my own name would hide the grass
+  document.body.classList.toggle('sitting', !!d.sit);
+  const mine = inside && !d.sit && matchday.seatOf(walkName);
+  $('my-seat').hidden = !(mine && mine.row < 11);
+}
+$('sit').onclick = () => takeSeat(freeSeat);
+$('my-seat').onclick = () => {
+  const p = matchday.seatOf(walkName);
+  if (p) takeSeat({ ...p, x: p.x + STADIUM_POS.x, z: p.z + STADIUM_POS.z });
+};
+// the camera of the match: high over the western stand, always at the height of the ball
+const watch = { at: new THREE.Vector3(), fresh: true };
+function watchBall(dt) {
+  const tall = camera.aspect < 1;
+  const b = matchday.match.ball;
+  const k = watch.fresh ? 1 : Math.min(1, dt * 1.6);
+  watch.at.lerp(camGoal.set(b.x * 0.8, 0.5, b.z), k);
+  watch.fresh = false;
+  const [x, y, back] = tall ? [-27, 12.5, 0.93] : [-47, 21, 0.7];
+  camera.position.set(STADIUM_POS.x + x + watch.at.x * 0.45, y, STADIUM_POS.z + watch.at.z * back);
+  camera.lookAt(lookNow.set(STADIUM_POS.x + watch.at.x, 0.5, STADIUM_POS.z + watch.at.z));
+}
+let pillAt = 0;
+function updateMatch(dt) {
+  const near = !home && Math.abs(camera.position.x - STADIUM_POS.x) < 120 && Math.abs(camera.position.z - STADIUM_POS.z) < 130;
+  matchday.update(dt, camera, near || mode === 'match', seated);
+  const shown = matchday.on || matchday.over;
+  if (mode === 'match' && !shown) setMode('orbit');
+  const now = performance.now();
+  const shout = matchday.news?.html || '';
+  if (now < pillAt && shout === updateMatch.shout) return;
+  pillAt = now + 500;
+  updateMatch.shout = shout;
+  $('match-pill').hidden = !shown;
+  $('match-ui').hidden = !(shown && (mode === 'match' || (mode === 'walk' && near)));
+  document.body.classList.toggle('at-match', !$('match-ui').hidden);
+  if (!shown) return;
+  const line = matchday.on ? matchday.left() : 'انتهت المباراة';
+  const put = (id, html) => $(id).dataset.was !== html && (($(id).dataset.was = html), ($(id).innerHTML = html));
+  put('match-pill', `<div>${matchday.scoreHtml()}</div><span>${matchday.on ? `⚽ شوف المباراة مباشر · ${line}` : `⚽ ${line}، شوف النتيجة بالملعب`}</span>`);
+  put('score', matchday.scoreHtml());
+  put('match-left', line);
+  put('goal', shout);
+  $('goal').classList.toggle('show', !!shout);
+}
+$('match-pill').onclick = () => setMode('match');
+$('match-exit').onclick = () => setMode('orbit');
+$('match-sit').onclick = () => {
+  startWalk();
+  if (mode === 'walk') walkTo(stadium.stairs);
+  else if (mode === 'match') setMode('orbit'); // the account box is open now: they have to sign in
+};
 $('btn-walk').onclick = startWalk;
 $('walk-exit').onclick = () => setMode('orbit');
 
@@ -2304,17 +2399,18 @@ if (isAdmin && online) {
   }
   if (params.get('mode')) setMode(params.get('mode'));
   if (PREVIEW) {
-    // the preview is about the gift box: start in the square, a few steps from it
-    const present = { x: 12, z: -22, yaw: Math.atan2(-6, 22) };
+    // the preview is about the match: start in front of the stadium's gate
     manualTime = night = nightTarget = 0; // by day one sees more; the button for the night is there too
     applyTime(0);
     live.ready.catch(() => {}).then(() => {
       startWalk();
-      walkTo(present);
+      walkTo(stadium.door);
+      toast('امشي لقدّام وفوت من بوابة الملعب، واطلع الدرج واقعد 🪑', false, 9000);
     });
   }
   $('loading').classList.add('done');
-  window.hartna = { get home() { return home; }, stadium, mosque, hospital, university, worksite, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
+  matchday.start();
+  window.hartna = { renderer, matchday, watch, takeSeat, get home() { return home; }, stadium, mosque, hospital, university, worksite, animals, walker, live, get ground() { return theGround(); }, scene, camera, controls, residents, minaret, setMode, setNight: (t) => { manualTime = night = nightTarget = t; applyTime(t); }, setFollowers: (n) => minaret.setFollowers(n), get city() { return city; } };
   frame();
   loadMe().then(() => {
     // came from the DM link, or came back while waiting: show the account box right away

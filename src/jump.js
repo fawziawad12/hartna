@@ -119,6 +119,17 @@ export function straighten(body) {
   }
 }
 
+// On a seat: the hips go down, the thighs forward, the shins hang. Once is enough, straighten() ends it.
+export const SEAT = 0.36; // how far down
+export function poseSit(body) {
+  straighten(body);
+  body.rest ||= ['body', 'armL', 'armR', 'legL', 'legR'].map((j) => [j, body[j].position.clone().setY(j.startsWith('leg') ? HIP : body[j].position.y)]);
+  for (const j of ['legL', 'legR']) {
+    body[j].rotation.x = -1.5;
+    bend(body, j, 1.5, 0);
+  }
+}
+
 // On top of the walking pose of this frame. t: seconds since the start. walk: how fast they go, 0 to 1.3.
 // step: which leg is in front now, -1 to 1.
 export function poseJump(body, t, walk, step) {
