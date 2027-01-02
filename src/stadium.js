@@ -231,7 +231,7 @@ function tierAt(x, z) {
     const b = dx * s + dz * c - from;
     if (b < -0.45 || b > BACK || a > width / 2 + 0.5) continue;
     if (a < STAIR.in) return undefined;
-    if (b < STAIR.top && a <= WAY.half + 0.4) return ROWS[0].y;
+    if (b < STAIR.top && a <= WAY.half + 0.6) return ROWS[0].y; // past the end of the wall, onto the first row
     if (a <= STAIR.out) return b > STAIR.low ? undefined : 0.11 + ((STAIR.low - b) / (STAIR.low - STAIR.top)) * (ROWS[0].y - 0.11);
     if (a < WAY.half + 0.5 || a > width / 2 - 0.4 || b > WALKWAY) return null;
     return ROWS[THREE.MathUtils.clamp(Math.floor((b + 0.43) / 0.86), 0, HALFWAY - 1)].y;

@@ -2399,12 +2399,13 @@ if (isAdmin && online) {
   }
   if (params.get('mode')) setMode(params.get('mode'));
   if (PREVIEW) {
-    // the preview is about the match: start with the camera on it
+    // the preview is about the match: start in front of the stadium's gate
     manualTime = night = nightTarget = 0; // by day one sees more; the button for the night is there too
     applyTime(0);
     live.ready.catch(() => {}).then(() => {
-      if (params.has('shot')) startWalk();
-      else setMode('match');
+      startWalk();
+      walkTo(stadium.door);
+      toast('امشي لقدّام وفوت من بوابة الملعب، واطلع الدرج واقعد 🪑', false, 9000);
     });
   }
   $('loading').classList.add('done');
