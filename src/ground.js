@@ -161,7 +161,8 @@ export class Ground {
     const sz = (dir.x / flat) * 0.35;
     const hidden = (x, y, z) => {
       const row = this.tier(x, z);
-      if (row === null && y < 10.5 && y > WAY_ROOF && Stadium.wall(x, z)) return true;
+      // higher than a man and lower than the roof one looks through the ways under the stands
+      if (nearStadium(x) && Stadium.wall(x, z) > y && (y > WAY_ROOF || Stadium.wall(x, z) < WAY_ROOF)) return true;
       return (row ?? this.topAt(x, z)) > y;
     };
     far = this.indoors(head, dir, far);

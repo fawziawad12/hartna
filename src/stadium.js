@@ -238,14 +238,20 @@ function tierAt(x, z) {
   }
   return undefined;
 }
-// the high wall behind the walkway, for the camera
-const behindWalkway = (x, z) =>
-  STANDS.some(({ yaw, from, width }) => {
-    const [dx, dz] = [x - STADIUM_POS.x, z - STADIUM_POS.z];
+// how high the walls in the stands are, for the camera: behind the walkway, beside the stairs, in front of the first row
+function wallAt(x, z) {
+  const [dx, dz] = [x - STADIUM_POS.x, z - STADIUM_POS.z];
+  for (const { yaw, from, width } of STANDS) {
     const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    const a = Math.abs(dx * c - dz * s);
     const b = dx * s + dz * c - from;
-    return b > WALKWAY && b < BACK && Math.abs(dx * c - dz * s) < width / 2;
-  });
+    if (b < -0.8 || b > BACK || a > width / 2 || a < STAIR.in) continue;
+    if (b < -0.45) return 2.1;
+    if (b > WALKWAY && (a > WAY.half || b > ROWS[6].z)) return 10.5;
+    if (a > STAIR.out && a < WAY.half + 0.4 && b > STAIR.top && b < ROWS[6].z) return 3.2;
+  }
+  return 0;
+}
 // every second seat is a place for somebody, so that there is room for the shoulders
 const PLACES = STANDS.flatMap(({ yaw, from, width }, stand) => {
   const aisles = Math.round(width / AISLE);
@@ -480,7 +486,7 @@ const STONE = '#d9c39a';
 export class Stadium {
   // for Ground: see tierAt
   static tier = tierAt;
-  static wall = behindWalkway;
+  static wall = wallAt;
   // stages: every step of the building stays a group of its own, to be put together piece by piece for a film
   constructor(scene, renderer, sky, { stages = false } = {}) {
     this.scene = scene;
