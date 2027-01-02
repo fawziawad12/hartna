@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { makeLabel } from './labels.js';
 import { mulberry32, hashString, pick } from './rng.js';
 import { buildPerson, mosqueLook, skinOf } from './clothes.js';
-import { JUMP, airborne, heightAt, poseJump, straighten } from './jump.js';
+import { JUMP, SEAT, airborne, heightAt, poseJump, poseSit, straighten } from './jump.js';
 import { lookOf, workNow } from './economy.js';
 
 const hasHome = (data) => data.assets.some((a) => a.type === 'home' || a.type === 'house' || a.type === 'apartment');
@@ -162,7 +162,7 @@ export class Residents {
     w.pos.set(x, 0, z);
     const g = w.body.group;
     w.floor = THREE.MathUtils.lerp(w.floor, y, Math.min(1, dt * 12));
-    g.position.set(x, w.floor + heightAt(d.jump), z);
+    g.position.set(x, w.floor + heightAt(d.jump) - (d.sit ? SEAT : 0), z);
     this._turn(w, yaw, dt * 12);
     w.dir.set(Math.sin(yaw), 0, Math.cos(yaw));
   }
@@ -237,10 +237,14 @@ export class Residents {
       else this._place(w, dt);
       const walk = w.drive ? Math.min(1.3, w.drive.v / 3) : w.off ? 0.6 : !working || w.pause > 0 ? 0 : 1;
       const s = Math.sin(w.phase) * 0.55 * walk;
-      if (!w.drive || w.drive.jump === null) straighten(b);
-      b.legL.rotation.x = s * b.stride;
-      b.legR.rotation.x = -s * b.stride;
-      b.armL.rotation.x = Math.max(-b.reach, -s * 0.8);
+      const sit = !!w.drive?.sit;
+      if (sit !== !!b.sat) (b.sat = sit) ? poseSit(b) : straighten(b);
+      if (!sit && (!w.drive || w.drive.jump === null)) straighten(b);
+      if (!sit) {
+        b.legL.rotation.x = s * b.stride;
+        b.legR.rotation.x = -s * b.stride;
+      }
+      b.armL.rotation.x = Math.max(-b.reach, sit ? -0.6 : -s * 0.8);
       // right arm holds the phone; lifts it up to look at it when paused
       b.armR.rotation.x = Math.max(-b.reach, w.inMosque ? s * 0.8 : THREE.MathUtils.lerp(-0.35 + s * 0.2, -1.25, w.look));
       if (w.drive && w.drive.jump !== null) poseJump(b, w.drive.jump, walk, Math.sin(w.phase));
@@ -252,7 +256,7 @@ export class Residents {
         w.label.scale.set(w.label.userData.baseScale.x * k, w.label.userData.baseScale.y * k, 1);
         w.label.position.y = 2.3 + k * 0.25;
       }
-      w.label.visible = this.labelsVisible && !w.nameless;
+      w.label.visible = this.labelsVisible && !w.nameless && !w.drive?.quiet;
     }
   }
 

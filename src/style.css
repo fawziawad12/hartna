@@ -342,9 +342,9 @@ body.guiding #hud > :not(#guide, #toast), body.guiding .hint { display: none; }
 #gift-pill b { font-size: 15px; }
 #gift-pill span { font-size: 12.5px; }
 #gift-pill[hidden] { display: none; }
-#gift-near { position: absolute; left: 50%; bottom: calc(200px + env(safe-area-inset-bottom)); transform: translateX(-50%); min-height: 60px; padding: 10px 34px; font: inherit; font-size: 22px; font-weight: 900; white-space: nowrap; color: #2a1606; background: linear-gradient(100deg, #ffe09a, var(--gold)); border: 0; border-radius: 999px; cursor: pointer; pointer-events: auto; box-shadow: 0 0 0 6px rgba(255,197,110,.3), 0 10px 30px rgba(0,0,0,.45); }
-#gift-near[hidden] { display: none; }
-@media (hover: hover) and (pointer: fine) { #gift-near { bottom: 90px; } }
+#gift-near, #sit { position: absolute; left: 50%; bottom: calc(200px + env(safe-area-inset-bottom)); transform: translateX(-50%); min-height: 60px; padding: 10px 34px; font: inherit; font-size: 22px; font-weight: 900; white-space: nowrap; color: #2a1606; background: linear-gradient(100deg, #ffe09a, var(--gold)); border: 0; border-radius: 999px; cursor: pointer; pointer-events: auto; box-shadow: 0 0 0 6px rgba(255,197,110,.3), 0 10px 30px rgba(0,0,0,.45); }
+#gift-near[hidden], #sit[hidden], #my-seat[hidden] { display: none; }
+@media (hover: hover) and (pointer: fine) { #gift-near, #sit { bottom: 90px; } }
 #gift { position: absolute; inset: 0; z-index: 30; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; overflow: auto; text-align: center; background: rgba(18, 9, 4, .82); color: var(--ink); }
 #gift[hidden] { display: none; }
 #gift h2 { margin: 0; font-size: 26px; color: var(--gold); outline: none; }
@@ -357,3 +357,34 @@ body.guiding #hud > :not(#guide, #toast), body.guiding .hint { display: none; }
 #gift .gold { min-height: 52px; min-width: 210px; font-size: 18px; }
 #gift .ghost { min-height: 44px; }
 #gift .w-close { position: absolute; top: 12px; left: 12px; width: 44px; height: 44px; font-size: 18px; color: var(--ink); background: none; border: 0; cursor: pointer; }
+
+/* the match in the stadium: the score over the city, over the match, and over whoever walks there */
+#match-pill { display: block; width: 100%; margin-top: 10px; padding: 8px 14px; font: inherit; text-align: center; color: var(--ink); background: linear-gradient(100deg, #17603a, #0f3f2b); border: 1px solid rgba(255,255,255,.35); border-radius: 18px; cursor: pointer; box-shadow: 0 6px 22px rgba(0,0,0,.35); }
+#match-pill[hidden], #match-ui[hidden] { display: none; }
+#match-pill div, #score { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 900; }
+#match-pill b, #score b { color: var(--gold); font-variant-numeric: tabular-nums; }
+#match-pill i, #score i { font-style: normal; padding: 2px 10px; border-radius: 8px; white-space: nowrap; }
+#match-pill .t0, #score .t0 { background: #f7f6fc; color: #1c2350; }
+#match-pill .t1, #score .t1 { background: linear-gradient(90deg, #a31941 50%, #1d3f94 50%); color: #ffe08a; }
+#match-pill > span { display: block; margin-top: 4px; font-size: 12.5px; }
+#match-ui { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 0; right: 0; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#score { font-size: 19px; padding: 8px 12px; background: rgba(20,10,4,.78); border: 1px solid var(--line); border-radius: 16px; }
+#score b { font-size: 25px; line-height: 1.1; }
+#match-left { font-size: 13px; font-weight: 700; padding: 3px 12px; background: rgba(20,10,4,.6); border-radius: 999px; }
+#goal { display: none; margin-top: 8px; padding: 10px 24px; text-align: center; border-radius: 18px; color: #2a1606; background: linear-gradient(100deg, #ffe09a, var(--gold)); box-shadow: 0 10px 34px rgba(0,0,0,.45); }
+#goal.show { display: block; animation: goal .35s cubic-bezier(.2,1.6,.4,1); }
+#goal b { display: block; font-size: 24px; font-weight: 900; }
+#goal span { font-size: 15px; font-weight: 700; }
+@keyframes goal { from { transform: scale(.6); opacity: 0; } }
+body.at-match #walk-live, body.sitting #walk-go { display: none; }
+body.walking #match-ui { top: 14px; left: auto; right: 14px; align-items: flex-end; }
+body.walking #score { font-size: 14px; padding: 6px 9px; gap: 6px; }
+body.walking #score b { font-size: 19px; }
+#match-bar { display: none; position: absolute; left: 0; right: 0; bottom: calc(22px + env(safe-area-inset-bottom)); justify-content: center; gap: 10px; flex-wrap: wrap; }
+body.watching #match-bar { display: flex; }
+body.watching #hud { display: none; }
+body.watching.clean #match-bar { display: none; }
+#match-exit { min-height: 48px; font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); background: rgba(20,10,4,.75); border: 1px solid var(--line); border-radius: 999px; padding: 8px 18px; cursor: pointer; }
+#match-sit { min-height: 48px; font-size: 16px; border-radius: 999px; }
+#my-seat { position: absolute; right: 14px; bottom: calc(160px + env(safe-area-inset-bottom)); min-height: 44px; font: inherit; font-size: 14px; font-weight: 700; color: var(--ink); background: rgba(20,10,4,.7); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { #goal.show { animation: none; } }

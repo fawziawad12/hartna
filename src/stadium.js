@@ -5,6 +5,8 @@ import { G } from './mall.js';
 import { mulberry32 } from './rng.js';
 import { archFrame, archPath, khatam, paint as paintAny, pane } from './landmark.js';
 import { LIGHT } from './quality.js';
+import { makeLabel } from './labels.js';
+import { Board, Fans, Players } from './players.js';
 
 // The stadium (ملعب أحمد, the most-liked comment on the hospital reel), outside the eastern gate: a full-size pitch between four straight stands under the open
 // sky, inside a rectangular wall of white ribs over golden star lattices. Its signs are painted on sackcloth, and the
@@ -216,6 +218,52 @@ function seatColor(x, row) {
   const k = row + zigzag(x / 12) * 6;
   return k < 6 ? SEATS[4] : k < 7.5 ? SEATS[2] : k < 11 ? SEATS[3] : k < 12.5 ? SEATS[2] : SEATS[row % 6 < 3 ? 0 : 1];
 }
+// From the way through a stand, where it has no roof yet, two stairs lead up to the first row. From there people walk
+// along the rows of the lower half and up to the walkway in its middle.
+const STAIR = { in: WAY.half - 1.3, out: WAY.half - 0.1, low: 4.5, top: 0.45 };
+const WALKWAY = ROWS[HALFWAY - 1].z + 1.75;
+// how high people stand here in the seats: undefined = not in the stands, null = nobody can stand there
+function tierAt(x, z) {
+  const [dx, dz] = [x - STADIUM_POS.x, z - STADIUM_POS.z];
+  for (const { yaw, from, width } of STANDS) {
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    const a = Math.abs(dx * c - dz * s);
+    const b = dx * s + dz * c - from;
+    if (b < -0.45 || b > BACK || a > width / 2 + 0.5) continue;
+    if (a < STAIR.in) return undefined;
+    if (b < STAIR.top && a <= WAY.half + 0.4) return ROWS[0].y;
+    if (a <= STAIR.out) return b > STAIR.low ? undefined : 0.11 + ((STAIR.low - b) / (STAIR.low - STAIR.top)) * (ROWS[0].y - 0.11);
+    if (a < WAY.half + 0.5 || a > width / 2 - 0.4 || b > WALKWAY) return null;
+    return ROWS[THREE.MathUtils.clamp(Math.floor((b + 0.43) / 0.86), 0, HALFWAY - 1)].y;
+  }
+  return undefined;
+}
+// the high wall behind the walkway, for the camera
+const behindWalkway = (x, z) =>
+  STANDS.some(({ yaw, from, width }) => {
+    const [dx, dz] = [x - STADIUM_POS.x, z - STADIUM_POS.z];
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    const b = dx * s + dz * c - from;
+    return b > WALKWAY && b < BACK && Math.abs(dx * c - dz * s) < width / 2;
+  });
+// every second seat is a place for somebody, so that there is room for the shoulders
+const PLACES = STANDS.flatMap(({ yaw, from, width }, stand) => {
+  const aisles = Math.round(width / AISLE);
+  const many = Math.floor(width / PITCHED);
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  return ROWS.flatMap(({ z, y }, row) => {
+    const out = [];
+    for (let k = 1; k < many; k += 2) {
+      const x = (k + 0.5 - many / 2) * (width / many);
+      if (Math.abs(x) < WAY.half + 0.8) continue;
+      const a = ((x / (width - 1.2) + 0.5) * aisles + 0.5) % 1;
+      if ((Math.abs(a - 0.5) * (width - 1.2)) / aisles < 0.85) continue;
+      const q = from + z;
+      out.push({ id: `${stand}.${row}.${k}`, stand, row, x: x * c + q * s, z: -x * s + q * c, y, yaw: yaw + Math.PI });
+    }
+    return out;
+  });
+});
 const seatGeometry = () => {
   const b = new Batch();
   b.add('s', G.box, mat(0, 0.42, 0, 0.45, 0.07, 0.4));
@@ -430,6 +478,9 @@ function treeShapes() {
 const WOOD = '#6b4528';
 const STONE = '#d9c39a';
 export class Stadium {
+  // for Ground: see tierAt
+  static tier = tierAt;
+  static wall = behindWalkway;
   // stages: every step of the building stays a group of its own, to be put together piece by piece for a film
   constructor(scene, renderer, sky, { stages = false } = {}) {
     this.scene = scene;
@@ -468,6 +519,13 @@ export class Stadium {
   get door() {
     return { x: STADIUM_POS.x - HX - 22, z: STADIUM_POS.z, yaw: Math.PI / 2 };
   }
+  // in the way through the western stand, where the stairs to the seats are
+  get stairs() {
+    return { x: STADIUM_POS.x - 46.5, z: STADIUM_POS.z, yaw: Math.PI / 2 };
+  }
+  onGrass(x, z) {
+    return Math.abs(x - STADIUM_POS.x) < 38.3 && Math.abs(z - STADIUM_POS.z) < 56.8;
+  }
   // the roofs over the ways through the stands, for the camera
   get rooms() {
     const { x, z } = STADIUM_POS;
@@ -477,6 +535,66 @@ export class Stadium {
       return { x0: -WAY.half, x1: WAY.half, z0, z1, top: WAY.h, turn, doors: [z0, z1].map((q) => ({ x: 0, z: q, w: WAY.half * 2 + 1, h: WAY.h + 0.4 })) };
     });
   }
+  // somebody at exactly the place of a seat sits on it
+  seatAt(x, z, near = 0.03) {
+    const [a, b] = [x - STADIUM_POS.x, z - STADIUM_POS.z];
+    if (Math.abs(a) > HX || Math.abs(b) > HZ) return null;
+    let best = null;
+    for (const p of PLACES) {
+      const d = Math.hypot(p.x - a, p.z - b);
+      if (d < near && p.row < HALFWAY && !(near > 0.1 && this.fans?.taken?.has(p.id))) (near = d), (best = p);
+    }
+    return best && { ...best, x: best.x + STADIUM_POS.x, z: best.z + STADIUM_POS.z };
+  }
+
+  // The match begins or is over. During it nobody can walk onto the grass: a fence closes the ways at the end of the stairs.
+  setMatch(match) {
+    if (!!match === !!this.match) return false;
+    this.match = match;
+    if (match && !this.players) {
+      this.players = new Players(this.group, match, this.glow);
+      const { lit } = this.players;
+      // the best places of each team: low, near the middle of its half, first on the side that the camera sees
+      const good = (team) => PLACES.filter((p) => p.z > 0 === !team && Math.abs(p.z) > 3.5)
+        .map((p) => ({ ...p, worth: p.row * 1.5 + Math.abs(Math.abs(p.z) - 15) * 0.3 + [0, 13, 22, 22][p.stand], matrix: mat(p.x, p.y, p.z, 1, 1, 1, 0, p.yaw) }))
+        .sort((a, b) => a.worth - b.worth);
+      this.fans = new Fans(this.group, [good(0), good(1)], lit);
+      const back = ROWS[ROWS.length - 1];
+      this.board = new Board(this.group, STANDS.slice(2).map(({ yaw, from }) => mat(Math.sin(yaw) * from, 0, Math.cos(yaw) * from, 1, 1, 1, 0, yaw).multiply(mat(0, back.y + 7.6, back.z + 0.6, 1, 1, 1, 0, Math.PI))), lit);
+      const b = new Batch();
+      this.fence = new THREE.Group();
+      // across the four ways, and across the gaps between the stands in the corners: [where, how wide]
+      const gaps = [
+        ...STANDS.map(({ yaw, from }) => [mat(Math.sin(yaw) * from, 0, Math.cos(yaw) * from, 1, 1, 1, 0, yaw).multiply(mat(0, 0, -0.62)), STAIR.in * 2, WAY.half * 2]),
+        ...[-1, 1].flatMap((x) => [-1, 1].map((z) => [mat(x * 37.35, 0, z * 55.6, 1, 1, 1, 0, Math.atan2(x * 2.2, z * 1.8)), 3.2, 3.6])),
+      ];
+      for (const [F, w] of gaps) {
+        b.add('wood', G.box, F.clone().multiply(mat(0, 1.15, 0, w, 0.1, 0.12)), '#8a5a34');
+        b.add('wood', G.box, F.clone().multiply(mat(0, 0.65, 0, w, 0.1, 0.08)), '#8a5a34');
+        for (const x of [-1, 0, 1]) b.add('wood', G.box, F.clone().multiply(mat(x * (w / 2 - 0.06), 0.62, 0, 0.12, 1.24, 0.12)), WOOD);
+      }
+      for (const m of Object.values(b.build({ wood: this.m.wood }))) this.fence.add(m);
+      for (const { yaw, from } of STANDS)
+        for (const s of [-1, 1]) {
+          const tag = makeLabel('⬆️ المدرجات', { height: 0.42 });
+          tag.position.set(Math.sin(yaw) * (from + 3) + Math.cos(yaw) * s * 1.9, 2.9, Math.cos(yaw) * (from + 3) - Math.sin(yaw) * s * 1.9);
+          this.fence.add(tag);
+        }
+      this.group.add(this.fence);
+      this.bar = new THREE.Group();
+      for (const [F, , w] of gaps) {
+        const m = new THREE.Mesh(G.box);
+        m.applyMatrix4(F.clone().multiply(mat(0, 0.9, 0, w, 1.6, 0.25)));
+        this.bar.add(m);
+      }
+    }
+    if (this.players) this.players.group.visible = this.fence.visible = !!match;
+    if (match) this.solid.add(this.bar);
+    else this.bar?.removeFromParent();
+    this.solid.updateMatrixWorld(true);
+    return true;
+  }
+
   _solids() {
     const box = (F, x, y, z, w, h, d) => {
       const m = new THREE.Mesh(G.box);
@@ -704,7 +822,21 @@ export class Stadium {
     for (const s of [-1, 1]) {
       box('white', s * (half - 0.06), h / 2, (z0 + z1) / 2, 0.12, h, z1 - z0, '#f1e6cd');
       box('gold', s * (half - 0.14), 1.25, (z0 + z1) / 2, 0.05, 0.1, z1 - z0, '#cfa556');
-      box('white', s * (half + 0.15), 1.6, (z0 - 0.75) / 2, 0.36, 3.2, z0 + 0.75, '#f1e6cd'); // beside the open part in front
+      // beside the open part in front, with the opening from the stairs to the first row
+      box('white', s * (half + 0.15), 1.6, (z0 + STAIR.top) / 2, 0.36, 3.2, z0 - STAIR.top, '#f1e6cd');
+      box('white', s * (half + 0.15), 1.05, -0.6, 0.36, 2.1, 0.3, '#f1e6cd');
+      const steps = 7;
+      const [wide, deep] = [STAIR.out - STAIR.in + 0.1, (STAIR.low - STAIR.top) / steps];
+      for (let k = 0; k < steps; k++) {
+        const up = 0.11 + ((k + 1) / steps) * (ROWS[0].y - 0.11);
+        box('concrete', s * (STAIR.in + wide / 2), up / 2, STAIR.low - (k + 0.5) * deep, wide, up, deep, k % 2 ? '#e4d6b8' : '#d8c8a6');
+      }
+      box('concrete', s * (STAIR.in + wide / 2), ROWS[0].y / 2, (STAIR.top - 0.45) / 2, wide, ROWS[0].y, STAIR.top + 0.45, '#e4d6b8');
+      box('white', s * (STAIR.in + wide / 2), 1.05, -0.6, wide, 2.1, 0.3, '#f1e6cd');
+      const slope = Math.atan2(ROWS[0].y - 0.11, STAIR.low - STAIR.top);
+      box('gold', s * (STAIR.in - 0.02), ROWS[0].y + 0.85, 0, 0.07, 0.07, 0.9, '#cfa556');
+      this.add('gold', G.box, F.clone().multiply(mat(s * (STAIR.in - 0.02), (ROWS[0].y + 0.11) / 2 + 0.85, (STAIR.low + STAIR.top) / 2, 0.07, 0.07, Math.hypot(STAIR.low - STAIR.top, 1.2), slope)), '#cfa556');
+      for (const [z, y] of [[STAIR.low - 0.1, 0.1], [STAIR.top, ROWS[0].y]]) box('gold', s * (STAIR.in - 0.02), y + 0.42, z, 0.07, 0.86, 0.07, '#cfa556');
       for (const z of [z0, z1]) box('white', s * (half + 0.2), h / 2, z, 0.6, h, 0.5, '#fbf3df');
       for (let z = z0 + 2.2; z < z1; z += 4) box('lamp', s * (half - 0.2), 2.7, z, 0.16, 0.5, 0.3, '#ffb65c');
     }

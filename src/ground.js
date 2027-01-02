@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { R } from './city.js';
 import { BAZAAR_AREA } from './bazaar.js';
-import { STADIUM_EDGE, onStadium } from './stadium.js';
+import { STADIUM_EDGE, Stadium, nearStadium, onStadium } from './stadium.js';
 import { UNIVERSITY_EDGE, onUniversity } from './university.js';
 
 // Where a player can stand: a top view of the city in small cells, drawn from the real walls, stalls,
@@ -9,6 +9,7 @@ import { UNIVERSITY_EDGE, onUniversity } from './university.js';
 const CELL = 0.25;
 const KNEE = 0.45; // lower things (kerbs, pavements) are stepped on
 const HEAD = 1.7; // higher things (awnings, arches) are walked under
+const WAY_ROOF = 4.5; // lower than this one looks through the ways under the stands
 const BODY = 0.3; // radius of a person
 const X0 = BAZAAR_AREA.x0 - 4;
 const X1 = STADIUM_EDGE.x;
@@ -98,14 +99,36 @@ export class Ground {
     return cx < 0 || cz < 0 || cx >= NX || cz >= NZ ? 0 : this.top[cz * NX + cx] / 10;
   }
 
+  // the rows of seats in the stadium are steps that no top view can show
+  tier(x, z) {
+    return nearStadium(x) ? Stadium.tier(x, z) : undefined;
+  }
+
   heightAt(x, z) {
+    const row = this.tier(x, z);
+    if (row !== undefined) return row || 0;
     return (this.step[Math.floor((z - Z0) / CELL) * NX + Math.floor((x - X0) / CELL)] || 0) / 100;
   }
 
   free(x, z) {
     if (!inCity(x, z) && !inMarket(x, z) && !onStadium(x, z) && !onUniversity(x, z)) return false;
+    const around = (k) => [x + Math.cos((k * Math.PI) / 4) * BODY, z + Math.sin((k * Math.PI) / 4) * BODY];
+    if (nearStadium(x)) {
+      // here one can also fall: from a row down to the way
+      const level = (a, b) => {
+        const row = this.tier(a, b);
+        return row !== undefined ? row : this.topAt(a, b) ? null : this.heightAt(a, b);
+      };
+      const here = level(x, z);
+      if (here === null) return false;
+      for (let k = 0; k < 8; k++) {
+        const there = level(...around(k));
+        if (there === null || Math.abs(there - here) > 0.55) return false;
+      }
+      return true;
+    }
     if (this.topAt(x, z)) return false;
-    for (let k = 0; k < 8; k++) if (this.topAt(x + Math.cos((k * Math.PI) / 4) * BODY, z + Math.sin((k * Math.PI) / 4) * BODY)) return false;
+    for (let k = 0; k < 8; k++) if (this.topAt(...around(k))) return false;
     return true;
   }
 
@@ -136,7 +159,11 @@ export class Ground {
     const flat = Math.hypot(dir.x, dir.z) || 1;
     const sx = (-dir.z / flat) * 0.35;
     const sz = (dir.x / flat) * 0.35;
-    const hidden = (x, y, z) => this.topAt(x, z) > y;
+    const hidden = (x, y, z) => {
+      const row = this.tier(x, z);
+      if (row === null && y < 10.5 && y > WAY_ROOF && Stadium.wall(x, z)) return true;
+      return (row ?? this.topAt(x, z)) > y;
+    };
     far = this.indoors(head, dir, far);
     for (let d = 0.2; d <= far; d += 0.2) {
       const [x, y, z] = [head.x + dir.x * d, head.y + dir.y * d, head.z + dir.z * d];

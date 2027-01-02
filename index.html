@@ -32,6 +32,7 @@
         <div><b id="residents">0</b><span>ساكن 🚶</span></div>
         <div><b id="free">0</b><span>بيت هدية باقي 🎁</span></div>
       </div>
+      <button id="match-pill" hidden></button>
       <button id="gift-pill" hidden></button>
     </header>
     <div class="find">
@@ -122,10 +123,18 @@
     <button id="leave">🚪 اطلع من البيت</button>
     <button id="enter" hidden></button>
     <button id="gift-near" hidden>🎁 خذ هديتك</button>
+    <button id="sit" hidden>🪑 اقعد هون</button>
+    <button id="my-seat" hidden>🪑 كرسيّي</button>
     <button id="swap" hidden></button>
     <div id="stick" aria-label="عصا المشي"><i></i></div>
     <button id="jump" aria-label="نط">⬆️<span>نط</span></button>
   </div>
+  <div id="match-ui" hidden>
+    <div id="score" dir="rtl"></div>
+    <div id="match-left"></div>
+    <div id="goal" aria-live="polite"></div>
+  </div>
+  <div id="match-bar"><button id="match-exit">↩️ رجوع للمدينة</button><button id="match-sit" class="gold">🪑 ادخل واقعد بالمدرجات</button></div>
   <div id="blink"></div>
   <section id="gift" role="dialog" aria-labelledby="gift-title" hidden></section>
   <section id="wardrobe" aria-label="غرفة القياس" hidden></section>
